@@ -1,0 +1,30 @@
+[package]
+name = "cd-sync"
+version.workspace = true
+edition.workspace = true
+description = "QUIC-based cross-device pairing and synchronization protocol"
+
+[dependencies]
+cd-core = { path = "../cd-core" }
+cd-proto = { path = "../cd-proto" }
+cd-transport = { path = "../cd-transport" }
+cd-store = { path = "../cd-store" }
+serde.workspace = true
+serde_json.workspace = true
+quinn.workspace = true
+blake3.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "sync", "macros"] }
+instant.workspace = true
+hex.workspace = true
+bs58.workspace = true
+rand.workspace = true
+parking_lot.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+tokio-test = "0.4"
+
+[build-dependencies]
+cc = "1"

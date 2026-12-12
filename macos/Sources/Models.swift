@@ -1,0 +1,211 @@
+import Foundation
+
+enum Page: String, CaseIterable, Identifiable {
+    case home = "工作台", devices = "配对设备", activity = "活动记录", settings = "本机资料"
+    var id: Self { self }
+    var icon: String {
+        switch self {
+        case .home: return "square.grid.2x2"
+        case .devices: return "desktopcomputer"
+        case .activity: return "clock.arrow.circlepath"
+        case .settings: return "desktopcomputer"
+        }
+    }
+}
+
+enum Flow: String, Identifiable, CaseIterable {
+    case pair = "配对设备", send = "发送文件", inbox = "本机收件箱", note = "协作便笺"
+    var id: Self { self }
+    var icon: String {
+        switch self {
+        case .pair: return "link"
+        case .send: return "paperplane"
+        case .inbox: return "tray.and.arrow.down"
+        case .note: return "square.and.pencil"
+        }
+    }
+    var port: String {
+        switch self {
+        case .pair: return "49180"
+        case .inbox, .send: return "49181"
+        case .note: return "49182"
+        }
+    }
+}
+
+enum Action {
+    case pairHost, pairJoin, send, inbox, noteHost, noteJoin
+    var flow: Flow {
+        switch self {
+        case .pairHost, .pairJoin: return .pair
+        case .send: return .send
+        case .inbox: return .inbox
+        case .noteHost, .noteJoin: return .note
+        }
+    }
+    var listening: Bool { self == .pairHost || self == .inbox || self == .noteHost }
+}
+enum RunStatus { case working, success, failed, cancelled }
+struct SendItem: Identifiable {
+    let id = UUID()
+    let url: URL
+    var name: String
+    var size: Int64
+    var status: RunStatus?
+    var message = ""
+
+    init(_ url: URL, as name: String? = nil) {
+        self.url = url.standardizedFileURL
+        self.name = name ?? url.lastPathComponent
+        self.size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    }
+    var validation: String? {
+        guard url.isFileURL, (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+              FileManager.default.isReadableFile(atPath: url.path) else {
+            return "找不到可读的文件。请移除后重新选择，文件夹需先压缩。"
+        }
+        guard size <= 4 * 1024 * 1024 * 1024 else { return "单个文件不能超过 4 GiB。" }
+        guard !name.isEmpty, name.utf8.count <= 255, !name.hasSuffix(" "), !name.hasSuffix("."),
+              name.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters)) == nil,
+              name.range(of: #"(?i)^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])\s*(\.|$)"#,
+                         options: .regularExpression) == nil else { return "请改用有效的文件名，最多 255 个 UTF-8 字节。" }
+        return nil
+    }
+}
+
+extension Array where Element == SendItem {
+    var totalSize: Int64 { reduce(0) { $0 + $1.size } }
+    var unsaved: [SendItem] { filter { $0.status != .success }.map { SendItem($0.url, as: $0.name) } }
+    var savedCount: Int { filter { $0.status == .success }.count }
+    mutating func appendFiles(_ urls: [URL]) {
+        var existing = Set(map(\.url))
+        for url in urls where existing.insert(url.standardizedFileURL).inserted {
+            append(SendItem(url))
+        }
+    }
+}
+
+struct DeskRun: Identifiable {
+    let id = UUID()
+    let action: Action
+    let endpoint: String
+    var peer: String
+    var path: URL?
+    let started = Date()
+    var status = RunStatus.working
+    var title = "正在启动"
+    var detail = ""
+    var diagnostic = ""
+    var address: String?
+    var candidateName = ""
+    var candidateHost = ""
+    var code: String?
+    var answered = false
+    var stopping = false
+    var receipt = false
+    var phase: String?
+    var bytes: Int64?
+    var total: Int64?
+    var items: [SendItem] = []
+    var index = 0
+    var receivedCount = 0
+    var receivedBytes: Int64 = 0
+    var attachments = false
+    var active: Bool { status == .working }
+    var current: SendItem? { items.indices.contains(index) ? items[index] : nil }
+    var fraction: Double? {
+        guard let bytes, let total else { return nil }
+        let part = total == 0 ? 1 : min(1, Double(bytes) / Double(total))
+        return items.isEmpty ? part : (Double(index) + part) / Double(items.count)
+    }
+}
+enum ActivityKind: String, Codable, CaseIterable {
+    case pairing = "设备", file = "文件", note = "便笺"
+    var icon: String {
+        switch self {
+        case .pairing: return "link"
+        case .file: return "doc"
+        case .note: return "square.and.pencil"
+        }
+    }
+}
+enum Outcome: String, Codable, CaseIterable { case done = "done", failed = "failed", cancelled = "cancelled"
+    var label: String {
+        switch self {
+        case .done: return "已完成"
+        case .failed: return "未完成"
+        case .cancelled: return "已取消"
+        }
+    }
+}
+struct Activity: Identifiable, Codable {
+    var id = UUID()
+    var date = Date()
+    let kind: ActivityKind
+    let title: String
+    let detail: String
+    var outcome = Outcome.done
+    var path: String?
+    var peerID: String?
+    var sentName: String?
+    var received: Bool?
+    func matches(_ search: String, kind filter: ActivityKind?, result: Outcome?) -> Bool {
+        guard filter == nil || kind == filter, result == nil || result == outcome else { return false }
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return query.isEmpty || [title, detail, sentName ?? "", path ?? ""].contains {
+            $0.localizedStandardContains(query)
+        }
+    }
+}
+struct DeviceInfo: Codable {
+    var name = ""
+    var alias: String?
+    var host = ""
+    var fileAddress: String?
+    var noteAddress: String?
+}
+struct DeskStorage: Codable {
+    var devices: [String: DeviceInfo] = [:]
+    var activities: [Activity] = []
+    var selectedPeer: String?
+    var inboxPath: String?
+    var notePath: String?
+    var ports: [String: String] = [:]
+}
+func briefID(_ id: String) -> String {
+    id.count > 16 ? "\(id.prefix(7))…\(id.suffix(6))" : id
+}
+func byteLabel(_ value: Int64) -> String {
+    if value < 1024 { return "\(value) B" }
+    return ByteCountFormatter.string(fromByteCount: value, countStyle: .binary)
+}
+func errorAdvice(_ raw: String, action: Action?) -> String {
+    let message = raw.lowercased()
+    if message.contains("already exists") { return "收件箱已有同名文件。请改名后再发送。" }
+    if message.contains("address already in use") { return "这个端口正在使用。请更换监听端口，再把新地址告诉对方。" }
+    if message.contains("timed out") || message.contains("elapsed") {
+        return action?.flow == .pair ? "配对超时。请在两端重新开始配对，并在 60 秒内核对。" :
+            "连接超时。请确认两台设备在同一网络，对方已开启相应功能，地址和端口一致。"
+    }
+    if message.contains("permission") || message.contains("not permitted") { return "无法访问所选文件或目录。请检查访问权限，或选择其他位置。" }
+    if message.contains("denied") || message.contains("revoked") || message.contains("pair this peer") || message.contains("unexpected input peer") {
+        return action?.flow == .pair ? "配对未获双方确认。请重新连接并核对两端显示的六位数字。" :
+            "对端没有授权这次连接。请核对所选设备和地址，必要时重新配对。"
+    }
+    if message.contains("4 gib") { return "单个文件最大为 4 GiB，请选择较小的文件。" }
+    if message.contains("invalid file name") { return "文件名含不支持的字符，请重命名后重试。" }
+    if message.contains("file shrank") || message.contains("file grew") { return "发送期间文件大小发生变化。请先完成编辑，再次发送。" }
+    if message.contains("checksum") || message.contains("incomplete file") { return "文件校验未通过，未保存文件。请重新发送。" }
+    if message.contains("space left") { return "磁盘空间不足，请释放空间或选择其他接收目录。" }
+    if message.contains("could not receive") { return "对方无法保存文件，请检查接收目录权限和可用空间。" }
+    if message.contains("connection") || message.contains("refused") || message.contains("unreachable") || message.contains("closed") {
+        return "连接已断开。请确认对方仍在等待，核对网络和地址后重试。"
+    }
+    if message.contains("no such file") { return "找不到文件或目录，请重新选择。" }
+    if message.contains("identity") { return "设备身份无法读取或验证。请在「本机资料」检查所选资料目录。" }
+    if message.contains("separate from") { return "请选择独立于设备资料目录的收件箱。" }
+    if message.contains("lock note") { return "这份便笺已被占用。请结束其他编辑会话，或选择另一份文件。" }
+    if message.contains("utf-8") { return "请选择 UTF-8 编码的纯文本文件。" }
+    if raw.contains("便笺") { return raw }
+    return "操作未完成，请检查设备状态和所选位置后重试。"
+}

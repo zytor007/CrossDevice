@@ -1,0 +1,12 @@
+[package]
+name = "cd-core"
+version.workspace = true
+edition.workspace = true
+description = "Core CrossDevice functionality including input ownership management"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+instant.workspace = true
+

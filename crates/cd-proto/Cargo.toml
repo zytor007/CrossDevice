@@ -1,0 +1,17 @@
+[package]
+name = "cd-proto"
+version.workspace = true
+edition.workspace = true
+description = "Protocol definitions for CrossDevice communication"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+bs58.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+hex.workspace = true
+rand.workspace = true
+x25519-dalek.workspace = true
+bincode.workspace = true
+blake3.workspace = true

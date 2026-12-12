@@ -1,0 +1,418 @@
+use std::path::Path;
+use std::process::Stdio;
+use std::time::Duration;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::process::{Child, ChildStdout, Command};
+use tokio::time::timeout;
+
+const LIMIT: Duration = Duration::from_secs(15);
+
+struct Peer {
+    child: Child,
+    lines: Lines<BufReader<ChildStdout>>,
+    fingerprint: String,
+}
+
+impl Peer {
+    async fn start(dir: &Path, args: &[&str]) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_cd-peer"))
+            .env("CROSSDEVICE_TEST_BACKGROUND", "1")
+            .arg(dir)
+            .arg(dir.file_name().unwrap())
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let mut peer = Self {
+            child,
+            lines,
+            fingerprint: String::new(),
+        };
+        peer.fingerprint = peer.field("IDENTITY ").await;
+        peer
+    }
+
+    async fn field(&mut self, prefix: &str) -> String {
+        let line = timeout(LIMIT, self.lines.next_line())
+            .await
+            .expect("peer output timed out")
+            .unwrap();
+        let Some(line) = line else {
+            let mut reason = String::new();
+            self.child
+                .stderr
+                .take()
+                .unwrap()
+                .read_to_string(&mut reason)
+                .await
+                .unwrap();
+            panic!("peer exited before {prefix}: {reason}");
+        };
+        line.strip_prefix(prefix)
+            .unwrap_or_else(|| panic!("expected {prefix}, got {line}"))
+            .to_owned()
+    }
+
+    async fn answer(&mut self, code: &str) {
+        self.child
+            .stdin
+            .as_mut()
+            .unwrap()
+            .write_all(format!("{code}\n").as_bytes())
+            .await
+            .unwrap();
+    }
+
+    async fn exit(self, success: bool) -> String {
+        let out = timeout(LIMIT, self.child.wait_with_output())
+            .await
+            .expect("peer did not exit")
+            .unwrap();
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(out.status.success(), success, "{stderr}");
+        stderr
+    }
+}
+
+async fn pair(alice: &Path, bob: &Path, approve: bool) -> (String, String) {
+    let mut server = Peer::start(bob, &["pair-listen", "127.0.0.1:0"]).await;
+    let addr = server.field("LISTENING ").await;
+    let mut client = Peer::start(alice, &["pair", &addr]).await;
+    let (server_prompt, client_prompt) =
+        tokio::join!(server.field("COMPARE "), client.field("COMPARE "));
+    let (server_code, server_peer) = server_prompt.split_once(' ').unwrap();
+    let (client_code, client_peer) = client_prompt.split_once(' ').unwrap();
+    assert_eq!(server_code, client_code);
+    assert_eq!(client_code.len(), 6);
+    assert!(client_code.bytes().all(|c| c.is_ascii_digit()));
+    assert_eq!(server_peer, client.fingerprint);
+    assert_eq!(client_peer, server.fingerprint);
+    server.answer(client_code).await;
+    client.answer(if approve { server_code } else { "" }).await;
+    if approve {
+        let (accepted, paired) = tokio::join!(server.field("PAIRED "), client.field("PAIRED "));
+        assert_eq!(accepted, client.fingerprint);
+        assert_eq!(paired, server.fingerprint);
+    }
+    let ids = (client.fingerprint.clone(), server.fingerprint.clone());
+    let (server_result, client_result) = tokio::join!(server.exit(approve), client.exit(approve));
+    if !approve {
+        assert!(server_result.contains("denied"), "{server_result}");
+        assert!(client_result.contains("denied"), "{client_result}");
+    }
+    ids
+}
+
+async fn reconnect(
+    alice: &Path,
+    bob: &Path,
+    ids: &(String, String),
+    expected_peer: &str,
+    success: bool,
+) {
+    let mut listener = Peer::start(bob, &["listen", "127.0.0.1:0"]).await;
+    assert_eq!(listener.fingerprint, ids.1);
+    let addr = listener.field("LISTENING ").await;
+    let mut client = Peer::start(alice, &["connect", &addr, expected_peer]).await;
+    assert_eq!(client.fingerprint, ids.0);
+    if success {
+        assert_eq!(client.field("CONNECTED ").await, ids.1);
+        assert_eq!(listener.field("CONNECTED ").await, ids.0);
+    }
+    let (server_result, client_result) = tokio::join!(listener.exit(success), client.exit(success));
+    if !success {
+        assert!(server_result.contains("denied"), "{server_result}");
+        assert!(client_result.contains("denied"), "{client_result}");
+    }
+}
+
+#[tokio::test]
+async fn separate_processes_pair_restart_reconnect_and_revoke() {
+    let directory = tempfile::tempdir().unwrap();
+    let alice = directory.path().join("Alice");
+    let bob = directory.path().join("Bob");
+    let ids = pair(&alice, &bob, true).await;
+    reconnect(&alice, &bob, &ids, &ids.1, true).await;
+    reconnect(&alice, &bob, &ids, &ids.0, false).await;
+    let mut listening = Peer::start(&bob, &["listen", "127.0.0.1:0"]).await;
+    let addr = listening.field("LISTENING ").await;
+    Peer::start(&bob, &["forget", &ids.0])
+        .await
+        .exit(true)
+        .await;
+    let revoked = Peer::start(&alice, &["connect", &addr, &ids.1]).await;
+    let (server_error, client_error) = tokio::join!(listening.exit(false), revoked.exit(false));
+    assert!(server_error.contains("denied"), "{server_error}");
+    assert!(client_error.contains("denied"), "{client_error}");
+    reconnect(&alice, &bob, &ids, &ids.1, false).await;
+    // The initiator still remembers Bob. Fresh consent on both sides repairs the partial trust.
+    assert_eq!(pair(&alice, &bob, true).await, ids);
+    reconnect(&alice, &bob, &ids, &ids.1, true).await;
+}
+
+#[tokio::test]
+async fn ordinary_listener_and_declined_pairing_leave_both_profiles_untrusted() {
+    let directory = tempfile::tempdir().unwrap();
+    let alice = directory.path().join("Alice");
+    let bob = directory.path().join("Bob");
+    let mut listener = Peer::start(&bob, &["listen", "127.0.0.1:0"]).await;
+    let addr = listener.field("LISTENING ").await;
+    let client = Peer::start(&alice, &["pair", &addr]).await;
+    let (server_result, client_result) = tokio::join!(listener.exit(false), client.exit(false));
+    assert!(server_result.contains("denied"), "{server_result}");
+    assert!(client_result.contains("denied"), "{client_result}");
+    pair(&alice, &bob, false).await;
+    assert!(!alice.join("whitelist.json").exists());
+    assert!(!bob.join("whitelist.json").exists());
+}
+
+#[tokio::test]
+async fn offer_an_alternate_name_without_replacing_the_source_or_destination() {
+    let root = tempfile::tempdir().unwrap();
+    let alice = root.path().join("Alice");
+    let bob = root.path().join("Bob");
+    let inbox = root.path().join("inbox");
+    let (_, b) = pair(&alice, &bob, true).await;
+    let mut listener = Peer::start(&bob, &["serve", "127.0.0.1:0", inbox.to_str().unwrap()]).await;
+    let addr = listener.field("LISTENING ").await;
+    let source = root.path().join("稿件.txt");
+    std::fs::write(&source, "新内容").unwrap();
+    std::fs::write(inbox.join("稿件.txt"), "旧内容").unwrap();
+    for (name, expected) in [
+        ("../outside.txt", false),
+        ("稿件.txt", false),
+        ("稿件 2.txt", true),
+    ] {
+        let sender = Peer::start(
+            &alice,
+            &["send", &addr, &b, source.to_str().unwrap(), "--as", name],
+        )
+        .await;
+        sender.exit(expected).await;
+    }
+    assert!(listener
+        .field("RECEIVED ")
+        .await
+        .ends_with("\"稿件 2.txt\""));
+    assert!(!root.path().join("outside.txt").exists());
+    assert_eq!(std::fs::read_to_string(source).unwrap(), "新内容");
+    assert_eq!(
+        std::fs::read_to_string(inbox.join("稿件.txt")).unwrap(),
+        "旧内容"
+    );
+    assert_eq!(
+        std::fs::read_to_string(inbox.join("稿件 2.txt")).unwrap(),
+        "新内容"
+    );
+    listener.child.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn file_server_survives_conflicts_and_receives_multiple_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("Alice");
+    let bob = dir.path().join("Bob");
+    let inbox = dir.path().join("inbox");
+    let (a, b) = pair(&alice, &bob, true).await;
+    let mut peers = Peer::start(&alice, &["peers"]).await;
+    assert_eq!(peers.field("PEER ").await, b);
+    peers.exit(true).await;
+    let mut listener = Peer::start(&bob, &["serve", "127.0.0.1:0", inbox.to_str().unwrap()]).await;
+    let addr = listener.field("LISTENING ").await;
+    let source = dir.path().join("跨设备 sample.bin");
+    let contents: Vec<_> = (0..1_048_593).map(|n| (n % 251) as u8).collect();
+    std::fs::write(&source, &contents).unwrap();
+    let args = ["send", &addr, &b, source.to_str().unwrap()];
+    let mut sender = Peer::start(&alice, &args).await;
+    assert_eq!(
+        sender.field("SENT ").await,
+        format!("{} {b}", contents.len())
+    );
+    sender.exit(true).await;
+    assert_eq!(
+        listener.field("RECEIVED ").await,
+        format!("{} {a} \"跨设备 sample.bin\"", contents.len())
+    );
+    std::fs::write(&source, b"second version").unwrap();
+    assert!(Peer::start(&alice, &args)
+        .await
+        .exit(false)
+        .await
+        .contains("already exists"));
+    assert_eq!(
+        std::fs::read(inbox.join(source.file_name().unwrap())).unwrap(),
+        contents
+    );
+    let empty = dir.path().join("empty.txt");
+    std::fs::write(&empty, []).unwrap();
+    Peer::start(&alice, &["send", &addr, &b, empty.to_str().unwrap()])
+        .await
+        .exit(true)
+        .await;
+    assert_eq!(
+        listener.field("RECEIVED ").await,
+        format!("0 {a} \"empty.txt\"")
+    );
+    assert_eq!(std::fs::read_dir(&inbox).unwrap().count(), 2);
+    listener.child.kill().await.unwrap();
+}
+
+async fn input_pair(alice: &Path, bob: &Path, a: &str, b: &str, options: &[&str]) -> (Peer, Peer) {
+    let mut args = vec!["control-listen", "127.0.0.1:0", a];
+    args.extend(options);
+    let mut receiver = Peer::start(bob, &args).await;
+    let addr = receiver.field("LISTENING ").await;
+    let mut controller = Peer::start(alice, &["control", &addr, b]).await;
+    assert_eq!(receiver.field("STATE ").await, "local 0");
+    assert_eq!(controller.field("STATE ").await, "local 0");
+    (controller, receiver)
+}
+
+async fn both_state(a: &mut Peer, b: &mut Peer, state: &str) {
+    let (left, right) = tokio::join!(a.field("STATE "), b.field("STATE "));
+    assert_eq!(left, state);
+    assert_eq!(right, state);
+}
+
+#[tokio::test]
+async fn input_requires_a_current_grant_and_returns_on_takeover_and_revocation() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("Alice");
+    let bob = dir.path().join("Bob");
+    let (a, b) = pair(&alice, &bob, true).await;
+    let (mut ctl, mut dst) = input_pair(&alice, &bob, &a, &b, &[]).await;
+    ctl.answer("text premature").await;
+    ctl.field("IGNORED ").await;
+    ctl.answer("edge").await;
+    both_state(&mut ctl, &mut dst, "pending 1").await;
+    dst.answer("reject 1").await;
+    both_state(&mut ctl, &mut dst, "local 1").await;
+    ctl.answer("handoff").await;
+    both_state(&mut ctl, &mut dst, "pending 2").await;
+    dst.answer("accept 1").await;
+    dst.field("IGNORED ").await;
+    dst.answer("accept 2").await;
+    both_state(&mut ctl, &mut dst, "remote 2").await;
+    ctl.answer("text 你好 🖱").await;
+    assert_eq!(dst.field("INPUT ").await, "Text(\"你好 🖱\")");
+    ctl.answer("move 60000 30").await;
+    assert_eq!(dst.field("INPUT ").await, "Move { x: 60000, y: 30 }");
+    dst.answer("take").await;
+    both_state(&mut ctl, &mut dst, "local 2").await;
+    ctl.answer("text stale").await;
+    ctl.field("IGNORED ").await;
+    ctl.answer("edge").await;
+    both_state(&mut ctl, &mut dst, "pending 3").await;
+    dst.answer("accept 3").await;
+    both_state(&mut ctl, &mut dst, "remote 3").await;
+    ctl.answer("return").await;
+    assert_eq!(ctl.field("STATE ").await, "returning 3");
+    both_state(&mut ctl, &mut dst, "local 3").await;
+    ctl.answer("handoff").await;
+    both_state(&mut ctl, &mut dst, "pending 4").await;
+    dst.answer("accept 4").await;
+    both_state(&mut ctl, &mut dst, "remote 4").await;
+    Peer::start(&bob, &["forget", &a]).await.exit(true).await;
+    both_state(&mut ctl, &mut dst, "local 4").await;
+    let (_, receiver_error) = tokio::join!(ctl.exit(false), dst.exit(false));
+    assert!(receiver_error.contains("revoked"), "{receiver_error}");
+}
+
+#[tokio::test]
+async fn input_session_file_receipt_and_abrupt_disconnect_return_control() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("A");
+    let bob = dir.path().join("B");
+    let folder = dir.path().join("inbox");
+    let source = dir.path().join("会话附件.txt");
+    std::fs::write(&source, "来自会话").unwrap();
+    let (a, b) = pair(&alice, &bob, true).await;
+    let (mut ctl, mut dst) =
+        input_pair(&alice, &bob, &a, &b, &["--inbox", folder.to_str().unwrap()]).await;
+    ctl.answer("handoff").await;
+    both_state(&mut ctl, &mut dst, "pending 1").await;
+    dst.answer("accept 1").await;
+    both_state(&mut ctl, &mut dst, "remote 1").await;
+    ctl.answer(&format!("file {}", source.display())).await;
+    assert_eq!(ctl.field("SENT ").await, "12 \"会话附件.txt\"");
+    assert_eq!(dst.field("RECEIVED ").await, "12 \"会话附件.txt\"");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("会话附件.txt")).unwrap(),
+        "来自会话"
+    );
+    ctl.answer("text 仍可输入").await;
+    assert_eq!(dst.field("INPUT ").await, "Text(\"仍可输入\")");
+    ctl.child.kill().await.unwrap();
+    assert_eq!(dst.field("STATE ").await, "local 1");
+    assert!(dst.exit(false).await.contains("timed out"));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "opens an AppKit window in the current graphical login session"]
+fn macos_pad_emits_unicode_pointer_and_handoff_commands() {
+    let temp = tempfile::tempdir().unwrap();
+    let executable = temp.path().join("pad-test");
+    let compiled = std::process::Command::new("xcrun")
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args([
+            "clang",
+            "-fobjc-arc",
+            "-Inative",
+            "tests/native_pad.m",
+            "-framework",
+            "AppKit",
+            "-framework",
+            "Foundation",
+            "-o",
+        ])
+        .arg(&executable)
+        .status()
+        .unwrap();
+    assert!(compiled.success());
+    assert!(std::process::Command::new(executable)
+        .status()
+        .unwrap()
+        .success());
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+#[ignore = "opens an AppKit window in the current graphical login session"]
+async fn macos_editor_saves_remote_unicode_and_navigation() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("Alice");
+    let bob = dir.path().join("Bob");
+    let note = dir.path().join("note.txt");
+    std::fs::write(&note, "已有便笺\n").unwrap();
+    let (a, b) = pair(&alice, &bob, true).await;
+    let (mut ctl, mut dst) =
+        input_pair(&alice, &bob, &a, &b, &["--editor", note.to_str().unwrap()]).await;
+    ctl.answer("handoff").await;
+    both_state(&mut ctl, &mut dst, "pending 1").await;
+    dst.answer("accept 1").await;
+    both_state(&mut ctl, &mut dst, "remote 1").await;
+    for command in [
+        "text 一起编写",
+        "key enter",
+        "text A🦀B",
+        "key left",
+        "key backspace",
+        "text 好",
+        "return",
+    ] {
+        ctl.answer(command).await;
+    }
+    assert_eq!(ctl.field("STATE ").await, "returning 1");
+    both_state(&mut ctl, &mut dst, "local 1").await;
+    ctl.answer("quit").await;
+    tokio::join!(ctl.exit(true), dst.exit(true));
+    assert_eq!(
+        std::fs::read_to_string(note).unwrap(),
+        "已有便笺\n一起编写\nA好B"
+    );
+}

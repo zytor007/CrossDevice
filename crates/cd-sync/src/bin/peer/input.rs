@@ -1,0 +1,165 @@
+use super::Output;
+use cd_sync::input::{self, Button, Command, EditKey, InputEvent, Notice, Phase, Role};
+use cd_sync::{NetworkNode, TrustedConnection};
+use serde_json::json;
+use std::error::Error;
+use std::io::{self, BufRead, Write};
+use std::path::Path;
+use tokio::sync::mpsc;
+
+#[cfg(target_os = "macos")]
+#[path = "macos.rs"]
+mod macos;
+
+const COMMANDS: &str = "handoff | edge | accept N | reject N | return | take | suspend | resume | text TEXT | move X Y | click left/right | scroll N | key enter/tab/backspace/left/right/up/down | file PATH | quit";
+
+#[derive(Default)]
+pub(super) struct Options<'a> {
+    native: bool,
+    note: Option<&'a str>,
+    pub(super) inbox: Option<&'a Path>,
+}
+
+impl<'a> Options<'a> {
+    pub(super) fn from_args(operation: &str, args: &'a [String]) -> Option<Self> {
+        let mut options = Self::default();
+        let mut args = args.iter().map(String::as_str);
+        while let Some(flag) = args.next() {
+            match (operation, flag) {
+                ("control", "--pad") if !options.native => options.native = true,
+                ("control-listen", "--editor") if !options.native => {
+                    options.native = true;
+                    options.note = Some(args.next()?);
+                }
+                ("control-listen", "--inbox") if options.inbox.is_none() => {
+                    options.inbox = Some(Path::new(args.next()?));
+                }
+                _ => return None,
+            }
+        }
+        Some(options)
+    }
+
+    pub(super) fn check_platform(&self) -> Result<(), Box<dyn Error>> {
+        if self.native && !cfg!(target_os = "macos") {
+            return Err("the input pad and note window require macOS".into());
+        }
+        Ok(())
+    }
+}
+
+fn parse(line: &str) -> Option<Command> {
+    if let Some(path) = line.strip_prefix("file ").filter(|p| !p.is_empty()) {
+        return Some(Command::File(path.into()));
+    }
+    if let Some(text) = line.strip_prefix("text ") {
+        let event = InputEvent::Text(text.to_owned());
+        return event.is_valid().then_some(Command::Input(event));
+    }
+    let words: Vec<_> = line.split_whitespace().collect();
+    Some(match words.as_slice() {
+        ["handoff"] => Command::Handoff,
+        ["edge"] => Command::Edge,
+        ["accept", id] => Command::Accept(id.parse().ok()?),
+        ["reject", id] => Command::Reject(id.parse().ok()?),
+        ["return"] => Command::Return,
+        ["take"] => Command::Take,
+        ["suspend"] => Command::Suspend,
+        ["resume"] => Command::Resume,
+        ["fullscreen", "on"] => Command::Fullscreen(true),
+        ["fullscreen", "off"] => Command::Fullscreen(false),
+        ["drag", "on"] => Command::Drag(true),
+        ["drag", "off"] => Command::Drag(false),
+        ["quit"] => Command::Quit,
+        ["move", x, y] => Command::Input(InputEvent::Move {
+            x: x.parse().ok()?,
+            y: y.parse().ok()?,
+        }),
+        ["click", "left"] => Command::Input(InputEvent::Click(Button::Left)),
+        ["click", "right"] => Command::Input(InputEvent::Click(Button::Right)),
+        ["scroll", lines] => Command::Input(InputEvent::Scroll(lines.parse().ok()?)),
+        ["key", key] => Command::Input(InputEvent::Key(match *key {
+            "enter" => EditKey::Enter,
+            "tab" => EditKey::Tab,
+            "backspace" => EditKey::Backspace,
+            "left" => EditKey::Left,
+            "right" => EditKey::Right,
+            "up" => EditKey::Up,
+            "down" => EditKey::Down,
+            _ => return None,
+        })),
+        _ => return None,
+    })
+}
+
+fn terminal_commands(tx: mpsc::Sender<Command>) {
+    // A terminal read must not block process shutdown when the other device quits.
+    std::thread::spawn(move || {
+        for line in io::stdin().lock().lines() {
+            let Ok(line) = line else { break };
+            if let Some(cmd) = parse(&line) {
+                let quit = matches!(cmd, Command::Quit);
+                if tx.blocking_send(cmd).is_err() || quit {
+                    break;
+                }
+            } else {
+                eprintln!("{COMMANDS}");
+            }
+        }
+    });
+}
+
+fn phase_name(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Local => "local",
+        Phase::Pending => "pending",
+        Phase::Remote => "remote",
+        Phase::Returning => "returning",
+        Phase::Suspended => "suspended",
+    }
+}
+
+pub(super) async fn run(
+    node: &std::sync::Arc<NetworkNode>,
+    session: &TrustedConnection,
+    role: Role,
+    options: &Options<'_>,
+    out: Output,
+) -> Result<(), Box<dyn Error>> {
+    let (tx, rx) = mpsc::channel(32);
+    #[cfg(target_os = "macos")]
+    if options.native {
+        return macos::run(node, session, role, options, tx, rx, out).await;
+    }
+    eprintln!("{COMMANDS}");
+    terminal_commands(tx);
+    input::run_session(node, session, role, options.inbox, rx, |notice| {
+        match notice {
+            Notice::State(phase, id) => out.line(
+                json!({"event":"state","phase":phase_name(phase),"serial":id}),
+                format_args!("STATE {} {id}", phase_name(phase)),
+            ),
+            Notice::Input(event) => out.line(
+                json!({"event":"input", "input":event}),
+                format_args!("INPUT {event:?}"),
+            ),
+            Notice::Ignored(reason) => out.line(
+                json!({"event":"ignored", "message":reason}),
+                format_args!("IGNORED {reason}"),
+            ),
+            Notice::FileSupport(true) => eprintln!("The receiver has enabled its file inbox."),
+            Notice::FileSupport(false) => {}
+            Notice::DropTargetReady => eprintln!("Drop the file to send it."),
+            Notice::File { sent, path, bytes } => {
+                out.file(sent, bytes, &path, &session.peer_fingerprint, true);
+            }
+            Notice::FileError(error) => out.line(
+                json!({"event":"file_error","message":error}),
+                format_args!("FILE_ERROR {error}"),
+            ),
+        }
+        io::stdout().flush()
+    })
+    .await?;
+    Ok(())
+}
