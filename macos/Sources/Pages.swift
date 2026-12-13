@@ -47,22 +47,63 @@ struct DevicesPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("已配对 \(desk.peers.count) 台 · 连接时会重新验证身份").foregroundStyle(Ink.muted)
+                Label(desk.peers.isEmpty ? "使用双向数字核对建立信任" : "已配对 \(desk.peers.count) 台 · 连接时会重新验证身份",
+                      systemImage: "checkmark.shield")
+                    .foregroundStyle(desk.peers.isEmpty ? Ink.muted : Ink.green)
                 Spacer()
                 Button { desk.refresh() } label: { Label("刷新", systemImage: "arrow.clockwise") }
                     .buttonStyle(.plain).foregroundStyle(Ink.accent).disabled(desk.refreshing)
             }
             if desk.peers.isEmpty {
-                VStack(spacing: 12) {
-                    SymbolTile(symbol: "link", size: 54)
-                    Text("添加协作设备").font(.title3.weight(.semibold))
-                    Text("在同一网络的两台设备上打开 CrossDevice，一台等待，另一台连接。")
-                        .foregroundStyle(Ink.muted)
+                VStack(alignment: .leading, spacing: 15) {
+                    HStack(alignment: .bottom) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("把另一台设备接入你的工作台")
+                                .font(.system(size: 21, weight: .semibold, design: .rounded)).tracking(-0.4)
+                            Text("两台设备需要同时在线。选一台发起，再由另一台加入。")
+                                .font(.system(size: 11)).foregroundStyle(Ink.muted)
+                        }
+                        Spacer()
+                    }
+                    HStack(spacing: 12) {
+                        PairingRouteCard(
+                            index: "01",
+                            title: "在本机等待",
+                            detail: "把这台 Mac 设为发起设备。另一台可在附近查找，或输入本机地址。",
+                            action: "创建配对入口",
+                            symbol: "dot.radiowaves.left.and.right",
+                            color: Ink.accent,
+                            fill: Ink.tint
+                        ) { desk.open(.pair) }
+                        PairingRouteCard(
+                            index: "02",
+                            title: "连接另一台设备",
+                            detail: "查找正在等待的设备，也可以粘贴对方显示的配对地址。",
+                            action: "查找并连接",
+                            symbol: "arrow.down.left",
+                            color: Ink.green,
+                            fill: Ink.greenTint
+                        ) { desk.open(.pair, join: true) }
+                    }
                     HStack(spacing: 10) {
-                        Button("在本机等待") { desk.open(.pair) }.buttonStyle(ActionStyle(primary: true))
-                        Button("连接对方") { desk.open(.pair, join: true) }.buttonStyle(ActionStyle())
-                    }.padding(.top, 6)
-                }.padding(38).frame(maxWidth: .infinity).surface()
+                        Image(systemName: "number.square.fill")
+                            .font(.system(size: 14)).foregroundStyle(Ink.orange)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("核对两边屏幕上的六位数字")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text("只有你们亲自看到并确认的代码，才能完成配对。")
+                                .font(.system(size: 9)).foregroundStyle(Ink.muted)
+                        }
+                        Spacer()
+                        Text("60 秒内完成")
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Ink.muted).padding(.horizontal, 8).padding(.vertical, 5)
+                            .background(Ink.well, in: Capsule())
+                    }
+                    .padding(.horizontal, 13).padding(.vertical, 11)
+                    .background(Ink.well, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .padding(18).surface(radius: 14, fill: Ink.panel, border: Ink.line)
             }
             ForEach(desk.peers, id: \.self) { peer in
                 DeviceRow(desk: desk, peer: peer) { removing = peer }
@@ -72,6 +113,51 @@ struct DevicesPage: View {
             Button("取消", role: .cancel) {}
             Button("移除配对", role: .destructive) { desk.forget(peer) }
         } message: { peer in Text("移除「\(desk.label(peer))」会终止它对本机的访问。再次协作需要重新配对。") }
+    }
+}
+
+private struct PairingRouteCard: View {
+    let index: String
+    let title: String
+    let detail: String
+    let action: String
+    let symbol: String
+    let color: Color
+    let fill: Color
+    let perform: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: perform) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    SymbolTile(symbol: symbol, color: color, fill: fill, size: 43)
+                    Spacer()
+                    Text(index).font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(color.opacity(0.78))
+                }
+                Spacer(minLength: 14)
+                Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.text)
+                Text(detail).font(.system(size: 10)).foregroundStyle(Ink.muted)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 5)
+                HStack(spacing: 6) {
+                    Text(action).font(.system(size: 10, weight: .semibold))
+                    Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold))
+                    Spacer()
+                }
+                .foregroundStyle(color).padding(.top, 12)
+            }
+            .padding(15).frame(maxWidth: .infinity, minHeight: 174, alignment: .leading)
+            .background(LinearGradient(colors: [fill.opacity(0.52), Ink.panel], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(hovering ? color.opacity(0.52) : Ink.line, lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityHint(detail)
     }
 }
 
