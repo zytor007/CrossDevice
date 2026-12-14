@@ -2,10 +2,11 @@
 
 from pathlib import Path
 import sys
+import socket
 from tempfile import TemporaryDirectory
 import time
 
-from crossdevice import GLib, Gtk, Workspace, tr
+from crossdevice import GLib, Gtk, Gdk, Gio, Workspace, tr, style
 
 
 def until(condition, *windows):
@@ -55,6 +56,7 @@ def pair(a, b, approve):
 def check(peer, root):
     app = Gtk.Application()
     app.register()
+    style()
 
     def open_window(name):
         w = Workspace(
@@ -75,6 +77,11 @@ def check(peer, root):
     try:
         pair(a, b, False)
         pair(a, b, True)
+        peer_b = b.identity.get_text()
+        a.rename(peer_b, "书房")
+        a.local_label.set_text("手提电脑")
+        a.set_label()
+        a.theme.set_selected(2)
         b.close()
         b = open_window("工作站 B")
         assert b.devices.get_selected_item().get_string() == a.identity.get_text()
@@ -96,20 +103,75 @@ def check(peer, root):
         assert a.progress.get_fraction() == b.incoming.get_fraction() == 1
         saved = b.inbox / file.name
         assert saved.read_bytes() == file.read_bytes()
+        assert a.queue[0].saved
+        addr = a.destination.get_text()
+        a.close()
+        a = open_window("Studio A")
+        assert a.label(peer_b) == "书房"
+        assert a.theme.get_selected() == 2
+        assert a.identity.get_text() == b.trusted[0]
+        assert a.device.get_text() == "手提电脑"
+        assert a.destination.get_text() == addr
+        assert len(a.history) == 1 and a.history[0]["file"] == file.name
+        assert (a.metadata.stat().st_mode & 0o777) == 0o600
         file.write_bytes(b"replacement")
+        a.retry(a.history[0])
         a.send.emit("clicked")
         until(lambda: "send" not in a.jobs, a)
-        assert "already exists" in a.status["send"].get_text()
+        assert tr("already exists", "同名文件已存在") in a.status["send"].get_text(), (
+            a.status["send"].get_text()
+        )
         assert saved.read_bytes() == b"data\x00" * 65537
+        small = root / "空 文件.txt"
+        small.write_bytes(b"")
+        other = root / "Slide 01.pdf"
+        other.write_bytes(b"pages")
+        a.clear_queue()
+        dropped = Gdk.FileList.new_from_list(
+            [Gio.File.new_for_path(str(p)) for p in (small, file, other)]
+        )
+        assert a.drop.emit("drop", dropped, 0.0, 0.0)
+        a.send.emit("clicked")
+        until(lambda: "send" not in a.jobs, a, b)
+        assert [d.saved for d in a.queue] == [True, False, True]
+        assert (b.inbox / small.name).read_bytes() == b""
+        assert (b.inbox / other.name).read_bytes() == b"pages"
+        assert len(a.history) == 5
+        a.queue[1].name = "新文件 2.txt"
+        a.send_file(a.queue[1])
+        until(lambda: not a.jobs, a, b)
+        assert all(d.saved for d in a.queue) and len(a.history) == 6
+        assert (b.inbox / a.queue[1].name).read_bytes() == file.read_bytes()
+        assert saved.read_bytes() == b"data\x00" * 65537
+        a.select_file(other)
+        a.destination.set_text("127.0.0.1:1")
+        a.send.emit("clicked")
+        a.stop_send.emit("clicked")
+        until(lambda: not a.jobs, a)
+        assert not a.queue[0].saved and a.queue[0].status == tr("Stopped", "已停止")
+        a.destination.set_text(addr)
+        b.forget(a.identity.get_text())
+        until(lambda: "forget" not in b.jobs, b)
+        assert not b.trusted and b.devices.get_selected_item() is None
+        a.queue[0].name = "revoked.pdf"
+        a.send.emit("clicked")
+        until(lambda: not a.jobs, a, b)
+        assert not a.queue[0].saved and not (b.inbox / "revoked.pdf").exists()
         b.receive.emit("clicked")
         until(lambda: not b.jobs, b)
         b.receive.emit("clicked")
         until(lambda: "127.0.0.1:" in b.status["serve"].get_text(), b)
+        port = int(b.bound.get_text().split(":")[-1])
         listener = b.jobs["serve"].process
         b.close()
         until(lambda: listener.poll() is not None, b)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.bind(("127.0.0.1", port))
+        a.forget(peer_b)
+        until(lambda: not a.jobs, a)
+        assert not a.trusted and peer_b not in a.contacts
         print(
-            "GTK: denial, pairing, restart, receipts, conflict, stop and close passed"
+            "GTK: pairing, settings, restart, queue, drop, receipts, rename, cancel, revoke, stop and close passed"
         )
     finally:
         for window in app.get_windows():

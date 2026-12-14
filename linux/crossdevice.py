@@ -2,23 +2,98 @@
 """GTK 4 client for the current cd-peer JSON event interface."""
 
 import argparse
+from dataclasses import dataclass
+from datetime import datetime
+import fcntl
 import json
 import locale
 import os
 from pathlib import Path
 import signal
 import socket
+import struct
 import subprocess
+from tempfile import NamedTemporaryFile
 import threading
 
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import GLib, Gtk, Pango  # noqa: E402
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 
 def tr(en, zh):
     return zh if (locale.getlocale()[0] or "").startswith("zh") else en
+
+
+def addresses():
+    """Enumerate local IPv4 interfaces without contacting an external host."""
+    addresses = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            for _, name in socket.if_nameindex():
+                try:
+                    request = struct.pack("256s", os.fsencode(name)[:15])
+                    raw = fcntl.ioctl(sock.fileno(), 0x8915, request)  # SIOCGIFADDR
+                    ip = socket.inet_ntoa(raw[20:24])
+                    if not ip.startswith("127.") and ip not in addresses:
+                        addresses.append(ip)
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    return addresses
+
+
+def read_settings(path):
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    if (
+        not isinstance(value, dict)
+        or not isinstance(value.get("devices", {}), dict)
+        or not isinstance(value.get("history", []), list)
+        or not all(
+            isinstance(value.get(k, ""), str)
+            for k in ("label", "inbox", "selected", "theme")
+        )
+        or any(
+            not isinstance(d, dict) or not all(isinstance(v, str) for v in d.values())
+            for d in value.get("devices", {}).values()
+        )
+        or any(
+            not isinstance(item, dict)
+            or not all(
+                isinstance(item.get(k), str)
+                for k in ("file", "path", "peer", "time", "status", "direction")
+            )
+            for item in value.get("history", [])
+        )
+    ):
+        raise ValueError(tr("Invalid workspace settings", "工作台设置格式异常"))
+    return value
+
+
+def save_settings(path, data):
+    with NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        temp = Path(handle.name)
+        try:
+            handle.write(json.dumps(data, ensure_ascii=False).encode("utf-8"))
+            handle.flush()
+            os.fsync(handle.fileno())
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+@dataclass
+class Draft:
+    path: Path
+    name: str
+    status: str = ""
+    saved: bool = False
 
 
 class Job:
@@ -27,10 +102,14 @@ class Job:
     def __init__(self, command, deliver):
         self.deliver = deliver
         self.cancelled = False
-        self.error = False
+        self.error = ""
         self.process = subprocess.Popen(
             command,
-            env={**os.environ, "CROSSDEVICE_WORKSPACE_PID": str(os.getpid())},
+            env={
+                **os.environ,
+                "CROSSDEVICE_WORKSPACE_PID": str(os.getpid()),
+                "CROSSDEVICE_WORKSPACE_STDIN": "1",
+            },
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             encoding="utf-8",
@@ -56,7 +135,14 @@ class Job:
             pass
 
     def stop(self):
+        if self.cancelled:
+            return
         self.cancelled = True
+        try:
+            self.process.stdin.close()
+        except (OSError, ValueError):
+            pass
+        # Older Unix helpers only handle SIGINT.
         self.process.send_signal(signal.SIGINT)
 
 
@@ -76,7 +162,7 @@ def text(value="", style=None):
     label = Gtk.Label(
         label=value, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR
     )
-    label.set_max_width_chars(58)
+    label.set_max_width_chars(64)
     if style:
         label.add_css_class(style)
     return label
@@ -94,6 +180,58 @@ def address(port):
     return Gtk.Entry(placeholder_text=f"192.168.1.20:{port}", hexpand=True)
 
 
+def scroll(child, height=0):
+    widget = Gtk.ScrolledWindow(
+        child=child, hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=height
+    )
+    return widget
+
+
+def section(*items):
+    box = row(*items, vertical=True)
+    box.add_css_class("surface")
+    return box
+
+
+def clear(box):
+    while (child := box.get_first_child()) is not None:
+        box.remove(child)
+
+
+def style():
+    provider = Gtk.CssProvider()
+    provider.load_from_data(b"""
+    .cd-sidebar { background: #172426; color: #f2f7f3; padding: 20px 15px; }
+    .cd-sidebar .address { color: #aab9ae; font-size: 0.94em; }
+    .cd-sidebar .light { color: #d6f16a; font-weight: bold; }
+    .cd-sidebar button { color: #e3ece8; background: transparent; border: none;
+      padding: 12px; border-radius: 8px; box-shadow: none; text-shadow: none; }
+    .cd-sidebar button:hover { background: #243638; }
+    .cd-sidebar button:checked { background: #2d4142; color: #d6f16a; font-weight: bold; }
+    .cd-content { padding: 22px 28px; }
+    .cd-content .headline { font-size: 1.65em; font-weight: bold; }
+    .cd-content .surface { padding: 16px; border: 1px solid alpha(currentColor,0.15);
+      border-radius: 10px; background: alpha(currentColor,0.025); }
+    .cd-content button.suggested-action { color: white; background: #175b58;
+      text-shadow: none; padding: 8px 16px; border: none; }
+    .cd-content button.suggested-action:hover { background: #236f6b; }
+    .cd-content button.suggested-action:disabled { opacity: 0.48; }
+    .cd-content button { padding: 7px 12px; border-radius: 7px; }
+    .cd-content entry { padding: 3px 8px; }
+    .cd-content progressbar progress { background: #319684; }
+    .cd-content .drop { border: 1px dashed alpha(currentColor, 0.38);
+      padding: 12px; border-radius: 9px; }
+    .cd-content .drop:drop(active) { background: alpha(#319684,0.2); }
+    .cd-content list { background: transparent; }
+    .cd-content list > row { padding: 8px 6px; border-radius: 6px; }
+    .cd-content .error { color: @error_color; }
+    .cd-content .saved { color: #319684; font-weight: bold; }
+    """)
+    Gtk.StyleContext.add_provider_for_display(
+        Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+    )
+
+
 class Workspace(Gtk.ApplicationWindow):
     def __init__(
         self,
@@ -101,54 +239,305 @@ class Workspace(Gtk.ApplicationWindow):
         peer,
         profile,
         name,
-        inbox,
+        inbox=None,
         pair_bind="0.0.0.0:49180",
         inbox_bind="0.0.0.0:49181",
     ):
-        super().__init__(application=app, title="CrossDevice", default_width=600)
+        super().__init__(
+            application=app, title="CrossDevice", default_width=960, default_height=720
+        )
         self.command = [str(peer), "--events", str(profile), name]
+        self.metadata = profile / "gtk.json"
         self.jobs = {}
         self.pair_bind = pair_bind
         self.inbox_bind = inbox_bind
-        self.inbox = inbox
-        self.source = None
         self.closed = False
+        self.loading = True
         self.connect("close-request", self.close_workspace)
-
+        self.problem = text("", "error")
+        try:
+            self.data = read_settings(self.metadata)
+        except (OSError, ValueError) as error:
+            self.problem.set_text(str(error))
+            self.metadata = None  # preserve an unreadable file
+            self.data = {}
+        self.contacts = self.data.setdefault("devices", {})
+        self.history = self.data.setdefault("history", [])[:100]
+        self.trusted = []
+        self.prompt = None
+        self.queue = []
+        self.pending = []
+        self.current = None
+        self.batch_peer = ""
+        self.incoming_item = None
+        self.inbox = inbox or (
+            Path(self.data["inbox"]) if self.data.get("inbox") else default_inbox()
+        )
         self.device = text(name, "title-3")
+        self.device.set_max_width_chars(20)
         self.identity = text("", "dim-label")
         self.identity.set_selectable(True)
         self.identity.set_focusable(False)
-        self.pages = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
-        self.pages.add_titled(self.pair_page(), "pair", tr("Pair", "配对设备"))
-        self.pages.add_titled(self.send_page(), "send", tr("Send", "发送文件"))
-        self.pages.add_titled(self.inbox_page(), "serve", tr("Inbox", "收件箱"))
+        self.local_ip = text("", "address")
+        self.local_ip.set_max_width_chars(20)
+        self.inbox_status = text(tr("Inbox off", "收件已关闭"), "light")
+        self.inbox_status.set_max_width_chars(21)
         self.status = {key: text() for key in ("pair", "send", "serve")}
-        for key, label in self.status.items():
+        for label in self.status.values():
             label.set_selectable(True)
-            self.pages.get_child_by_name(key).append(label)
-        self.inbox_status = text(tr("Inbox off", "收件已关闭"), "dim-label")
-        self.inbox_status.set_hexpand(True)
-        top = row(
-            Gtk.Image(file=str(Path(__file__).with_suffix(".svg")), pixel_size=52),
-            row(self.device, self.identity, vertical=True),
+        self.pages = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.nav = {}
+        brand = row(
+            Gtk.Image(file=str(Path(__file__).with_suffix(".svg")), pixel_size=42),
+            text("CrossDevice", "title-2"),
         )
-        layout = row(
-            top,
-            Gtk.Separator(),
-            Gtk.StackSwitcher(stack=self.pages, halign=Gtk.Align.CENTER),
-            self.pages,
-            Gtk.Separator(),
+        brand.set_margin_bottom(20)
+        sidebar = row(brand, vertical=True)
+        sidebar.set_spacing(6)
+        sidebar.set_size_request(188, -1)
+        sidebar.add_css_class("cd-sidebar")
+        for key, title, icon, page in [
+            ("pair", tr("Devices", "配对设备"), "computer-symbolic", self.pair_page()),
+            (
+                "send",
+                tr("Send files", "发送文件"),
+                "mail-send-symbolic",
+                self.send_page(),
+            ),
+            (
+                "serve",
+                tr("Inbox", "本机收件箱"),
+                "folder-download-symbolic",
+                self.inbox_page(),
+            ),
+            (
+                "history",
+                tr("Activity", "活动记录"),
+                "document-open-recent-symbolic",
+                self.history_page(),
+            ),
+            (
+                "settings",
+                tr("This device", "本机资料"),
+                "preferences-system-symbolic",
+                self.settings_page(),
+            ),
+        ]:
+            nav = Gtk.ToggleButton(child=row(Gtk.Image(icon_name=icon), text(title)))
+            nav.connect("clicked", lambda _, key=key: self.go(key))
+            self.nav[key] = nav
+            sidebar.append(nav)
+            page.set_valign(Gtk.Align.START)
+            page.set_spacing(16)
+            self.pages.add_named(page, key)
+        self.pages.connect("notify::visible-child-name", self.navigate)
+        footer = row(
             self.inbox_status,
+            Gtk.Separator(),
+            self.device,
+            self.local_ip,
             vertical=True,
         )
-        layout.set_spacing(20)
-        for edge in ("top", "bottom", "start", "end"):
-            layout.set_property("margin-" + edge, 24)
+        footer.set_vexpand(True)
+        footer.set_valign(Gtk.Align.END)
+        footer.set_margin_start(10)
+        sidebar.append(footer)
+        self.viewport = scroll(self.pages)
+        self.viewport.set_vexpand(True)
+        content = row(self.viewport, self.problem, vertical=True)
+        content.set_hexpand(True)
+        content.add_css_class("cd-content")
+        content.set_size_request(510, 420)
+        layout = row(sidebar, content)
+        layout.set_spacing(0)
         self.set_child(layout)
         self.set_titlebar(Gtk.HeaderBar())
         self.pages.set_sensitive(False)
+        self.refresh_addresses()
+        self.show_history()
+        self.navigate()
         self.run_peer("peers")
+
+    def go(self, key):
+        self.pages.set_visible_child_name(key)
+        self.navigate()
+
+    def navigate(self, *_):
+        key = self.pages.get_visible_child_name()
+        for page, nav in self.nav.items():
+            nav.set_active(page == key)
+        self.viewport.get_vadjustment().set_value(0)
+        if key == "settings":
+            self.refresh_addresses()
+
+    def refresh_addresses(self):
+        self.ips = addresses()
+        self.local_ip.set_text(
+            self.ips[0] if self.ips else tr("No LAN address", "暂无局域网地址")
+        )
+        self.lan.set_text("  ·  ".join(self.ips) or self.local_ip.get_text())
+
+    def persist(self):
+        if self.loading or self.closed or not self.metadata:
+            return
+        self.data["history"] = self.history
+        try:
+            save_settings(self.metadata, self.data)
+        except OSError as error:
+            self.problem.set_text(str(error))
+
+    def settings_page(self):
+        self.lan = text()
+        self.lan.set_selectable(True)
+        self.cert_name = text()
+        self.local_label = Gtk.Entry(
+            hexpand=True, max_length=40, text=self.data.get("label", "")
+        )
+        self.theme = Gtk.DropDown(
+            model=Gtk.StringList.new(
+                [tr("System", "跟随系统"), tr("Light", "浅色"), tr("Dark", "深色")]
+            )
+        )
+        self.theme.set_selected({"light": 1, "dark": 2}.get(self.data.get("theme"), 0))
+        self.change_theme()
+        self.theme.connect("notify::selected", self.change_theme)
+        return row(
+            text(tr("This device", "本机资料"), "headline"),
+            section(
+                text(
+                    tr("Certificate name and fingerprint", "证书名称与指纹"), "title-3"
+                ),
+                self.cert_name,
+                self.identity,
+            ),
+            section(
+                text(tr("Local display name", "本机显示名"), "title-3"),
+                row(self.local_label, button(tr("Save", "保存"), self.set_label, True)),
+                text(
+                    tr(
+                        "Only affects this workspace. Your certificate and trust stay the same.",
+                        "仅用于本机显示，证书与配对记录保持不变。",
+                    ),
+                    "dim-label",
+                ),
+            ),
+            section(text(tr("LAN addresses", "局域网地址"), "title-3"), self.lan),
+            row(Gtk.Label(label=tr("Appearance", "外观")), self.theme),
+            vertical=True,
+        )
+
+    def set_label(self):
+        self.data["label"] = self.local_label.get_text().strip()
+        self.device.set_text(self.data["label"] or self.cert_name.get_text())
+        self.persist()
+
+    def change_theme(self, *_):
+        mode = self.theme.get_selected()
+        settings = Gtk.Settings.get_default()
+        key = "gtk-application-prefer-dark-theme"
+        if mode == 0:
+            settings.reset_property(key)
+        else:
+            settings.set_property(key, mode == 2)
+        self.data["theme"] = ["system", "light", "dark"][mode]
+        self.persist()
+
+    def label(self, peer):
+        info = self.contacts.get(peer, {})
+        return info.get("alias") or info.get("name") or peer[:12]
+
+    def refresh_devices(self, selected=None):
+        selected = selected or self.data.get("selected")
+        clear(self.device_rows)
+        self.no_devices.set_visible(not self.trusted)
+        for peer in self.trusted:
+            info = text(f"{self.label(peer)}   ·   {peer[:12]}", "title-4")
+            info.set_hexpand(True)
+            fp = text(peer, "dim-label")
+            fp.set_selectable(True)
+            alias = Gtk.Entry(
+                placeholder_text=tr("Local label", "本机备注"),
+                text=self.contacts.get(peer, {}).get("alias", ""),
+                max_length=40,
+                hexpand=True,
+            )
+            self.device_rows.append(
+                section(
+                    row(
+                        info,
+                        button(
+                            tr("Send", "发送文件"), lambda p=peer: self.pick_device(p)
+                        ),
+                    ),
+                    fp,
+                    row(
+                        alias,
+                        button(
+                            tr("Save", "保存备注"),
+                            lambda p=peer, a=alias: self.rename(p, a.get_text()),
+                        ),
+                        button(
+                            tr("Revoke", "撤销信任"), lambda p=peer: self.ask_forget(p)
+                        ),
+                    ),
+                )
+            )
+        self.devices.set_model(Gtk.StringList.new(self.trusted))
+        if selected in self.trusted:
+            self.devices.set_selected(self.trusted.index(selected))
+        self.select_device()
+
+    def pick_device(self, peer):
+        if peer in self.trusted and not self.pending and not self.current:
+            self.devices.set_selected(self.trusted.index(peer))
+        self.pages.set_visible_child_name("send")
+
+    def rename(self, peer, value):
+        self.contacts.setdefault(peer, {})["alias"] = value.strip()[:40]
+        self.refresh_devices()
+        self.persist()
+
+    def ask_forget(self, peer):
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            buttons=Gtk.ButtonsType.YES_NO,
+            text=tr(
+                f"Revoke trust for {self.label(peer)}?",
+                f"撤销对「{self.label(peer)}」的信任？",
+            ),
+            secondary_text=peer,
+        )
+        dialog.set_default_response(Gtk.ResponseType.NO)
+
+        def response(dialog, answer):
+            dialog.destroy()
+            if answer == Gtk.ResponseType.YES:
+                self.forget(peer)
+
+        dialog.connect("response", response)
+        dialog.present()
+
+    def forget(self, peer):
+        if (
+            peer in self.trusted
+            and "pair" not in self.jobs
+            and "forget" not in self.jobs
+        ):
+            if peer == self.batch_peer and "send" in self.jobs:
+                self.cancel_batch()
+            self.forgetting = peer
+            self.run_peer("forget", peer)
+
+    def select_device(self, *_):
+        item = self.devices.get_selected_item()
+        peer = item.get_string() if item else ""
+        self.peer_label.set_text(
+            self.label(peer) if peer else tr("Pair a device first", "请先配对设备")
+        )
+        self.destination.set_text(self.contacts.get(peer, {}).get("address", ""))
+        self.data["selected"] = peer
+        self.persist()
 
     def pair_page(self):
         self.target = address(49180)
@@ -208,49 +597,188 @@ class Workspace(Gtk.ApplicationWindow):
         )
         self.challenge.set_visible(False)
         self.cancel.set_visible(False)
+        self.no_devices = text(
+            tr("No paired devices yet", "暂无已配对设备"), "dim-label"
+        )
+        self.device_rows = row(vertical=True)
         return row(
-            text(tr("Pair a device", "建立信任"), "title-2"),
-            self.start_pair,
-            self.challenge,
-            self.cancel,
+            text(tr("Devices", "配对设备"), "headline"),
+            section(self.start_pair, self.challenge, self.cancel, self.status["pair"]),
+            text(tr("Trusted devices", "已配对设备"), "title-3"),
+            self.no_devices,
+            self.device_rows,
             vertical=True,
         )
 
     def send_page(self):
         self.devices = Gtk.DropDown(model=Gtk.StringList.new([]), hexpand=True)
         self.destination = address(49181)
-        self.file = text(
-            tr("Choose a single file, up to 4 GiB.", "请选择单个文件，最大 4 GiB。"),
-            "dim-label",
-        )
+        self.peer_label = text("", "title-3")
+        self.devices.connect("notify::selected", self.select_device)
         self.select = button(
-            tr("Choose file…", "选择文件…"), lambda: self.choose(False)
+            tr("Choose files…", "选择文件…"), lambda: self.choose(False)
         )
-        self.send = button(tr("Send file", "发送文件"), self.send_file, True)
-        self.stop_send = button(
-            tr("Cancel", "取消发送"), lambda: self.jobs["send"].stop()
-        )
+        self.send = button(tr("Send queue", "发送队列"), self.send_file, True)
+        self.stop_send = button(tr("Cancel sending", "取消发送"), self.cancel_batch)
         self.stop_send.set_visible(False)
+        self.file_rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+        self.drop.connect("drop", self.drop_files)
+        self.list_scroll = scroll(self.file_rows)
+        self.list_scroll.set_propagate_natural_height(True)
+        self.list_scroll.set_max_content_height(168)
+        self.queue_area = section(
+            row(
+                self.select,
+                button(tr("Clear", "清空"), self.clear_queue),
+                text(
+                    tr(
+                        "Drop files here · 4 GiB per file",
+                        "将文件拖到此处 · 单个文件上限 4 GiB",
+                    ),
+                    "dim-label",
+                ),
+            ),
+            self.list_scroll,
+        )
+        self.queue_area.add_css_class("drop")
+        self.queue_area.add_controller(self.drop)
         self.send_form = row(
-            text(tr("Trusted fingerprint", "已配对设备指纹")),
-            self.devices,
-            text(tr("Remote inbox address", "对方收件地址")),
-            self.destination,
-            row(self.select, self.file),
-            self.send,
+            section(
+                self.peer_label,
+                self.devices,
+                row(
+                    Gtk.Label(label=tr("Remote inbox", "对方收件地址")),
+                    self.destination,
+                ),
+            ),
+            self.queue_area,
             vertical=True,
         )
         self.progress = Gtk.ProgressBar()
+        self.render_queue()
         return row(
-            text(tr("Send a file", "发送文件"), "title-2"),
+            text(tr("Send files", "发送文件"), "headline"),
             self.send_form,
-            self.stop_send,
             self.progress,
+            row(self.send, self.stop_send),
+            self.status["send"],
             vertical=True,
         )
 
+    def drop_files(self, _, value, *args):
+        paths = [
+            Path(p)
+            for f in value.get_files()
+            if (p := f.get_path()) and Path(p).is_file()
+        ]
+        if not paths or self.current:
+            return False
+        self.add_files(paths)
+        return True
+
+    def add_files(self, paths):
+        if self.current:
+            return
+        self.queue.extend(Draft(p, p.name) for p in paths)
+        self.progress.set_fraction(0)
+        self.status["send"].set_text("")
+        self.render_queue()
+
+    def select_file(self, path):
+        self.clear_queue()
+        self.add_files([path])
+
+    def clear_queue(self):
+        if not self.current:
+            self.queue.clear()
+            self.render_queue()
+            self.progress.set_fraction(0)
+            self.status["send"].set_text("")
+
+    def render_queue(self):
+        clear(self.file_rows)
+        self.list_scroll.set_visible(bool(self.queue))
+        self.send.set_sensitive(any(not item.saved for item in self.queue))
+        for item in self.queue:
+            if item.saved:
+                filename = Gtk.Label(
+                    label=item.name,
+                    xalign=0,
+                    hexpand=True,
+                    ellipsize=Pango.EllipsizeMode.MIDDLE,
+                )
+                filename.set_tooltip_text(str(item.path))
+                self.file_rows.append(
+                    row(
+                        text("✓", "saved"),
+                        filename,
+                        Gtk.Label(label=item.status),
+                    )
+                )
+                continue
+            name = Gtk.Entry(text=item.name, hexpand=True)
+            name.set_tooltip_text(str(item.path))
+            name.connect(
+                "changed", lambda entry, d=item: setattr(d, "name", entry.get_text())
+            )
+            send = button(
+                tr("Retry", "重试") if item.status else tr("Send only", "仅发此项"),
+                lambda d=item: self.send_file(d),
+            )
+            line = row(name, send)
+            if item.status:
+                line = row(line, text(item.status, "dim-label"), vertical=True)
+            self.file_rows.append(line)
+
+    def send_file(self, only=None):
+        if self.current or "forget" in self.jobs or "pair" in self.jobs:
+            return
+        selected = self.devices.get_selected_item()
+        items = [only] if only else [d for d in self.queue if not d.saved]
+        addr = self.destination.get_text().strip()
+        if not selected or not items or not addr:
+            self.status["send"].set_text(
+                tr(
+                    "Check device, address and files.",
+                    "请先选择设备、填写收件地址并添加文件。",
+                )
+            )
+            return
+        self.pending = items
+        self.batch_peer = selected.get_string()
+        self.batch_address = addr
+        self.next_item()
+
+    def next_item(self):
+        while self.pending and not self.closed:
+            self.current = self.pending.pop(0)
+            self.progress.set_fraction(0)
+            item = self.current
+            item.status = tr("Connecting…", "正在连接…")
+            if self.run_peer(
+                "send",
+                self.batch_address,
+                self.batch_peer,
+                str(item.path),
+                "--as",
+                item.name,
+            ):
+                self.render_queue()
+                return
+            item.status = self.status["send"].get_text()
+            self.record(item.path, item.name, self.batch_peer, item.status, "send")
+        self.current = None
+        self.busy("send", False)
+        self.render_queue()
+
+    def cancel_batch(self):
+        self.pending.clear()
+        if job := self.jobs.get("send"):
+            job.stop()
+
     def inbox_page(self):
-        self.folder = text(str(self.inbox), "dim-label")
+        self.folder = text(str(self.inbox))
         self.folder.set_selectable(True)
         self.browse = button(
             tr("Choose folder…", "选择目录…"), lambda: self.choose(True)
@@ -259,68 +787,142 @@ class Workspace(Gtk.ApplicationWindow):
             tr("Start receiving", "开启收件"), self.toggle_inbox, True
         )
         self.incoming = Gtk.ProgressBar()
+        self.bound = text("", "title-3")
+        self.bound.set_selectable(True)
         return row(
-            text(tr("Local inbox", "本机收件箱"), "title-2"),
+            text(tr("Local inbox", "本机收件箱"), "headline"),
             text(
                 tr(
-                    "While open, any paired device can send files to this folder. Existing files are kept.",
-                    "开启后，所有已配对的设备均可发来文件。同名文件会被拒收。",
-                )
+                    "Any paired device can send to this folder while the inbox is open. Existing files are kept.",
+                    "开启后，所有已配对设备都可发来文件。同名文件会被拒收。",
+                ),
+                "dim-label",
             ),
-            row(self.browse, self.folder),
-            self.receive,
-            self.incoming,
+            section(
+                text(tr("Save to", "保存位置"), "title-3"),
+                self.folder,
+                row(
+                    self.browse, button(tr("Open folder", "打开目录"), self.open_folder)
+                ),
+            ),
+            section(self.bound, self.receive, self.incoming, self.status["serve"]),
             vertical=True,
         )
 
+    def open_folder(self):
+        try:
+            self.inbox.mkdir(parents=True, exist_ok=True)
+            Gio.AppInfo.launch_default_for_uri(self.inbox.absolute().as_uri(), None)
+        except (OSError, GLib.Error) as error:
+            self.status["serve"].set_text(str(error))
+
     def choose(self, folder):
-        title = (
-            tr("Inbox folder", "收件目录")
-            if folder
-            else tr("Select a file", "选择文件")
-        )
         action = (
             Gtk.FileChooserAction.SELECT_FOLDER
             if folder
             else Gtk.FileChooserAction.OPEN
         )
-        dialog = Gtk.FileChooserNative.new(title, self, action, None, None)
+        dialog = Gtk.FileChooserNative.new(
+            tr("Inbox folder", "收件目录")
+            if folder
+            else tr("Choose files", "选择文件"),
+            self,
+            action,
+            None,
+            None,
+        )
         dialog.set_modal(True)
+        dialog.set_select_multiple(not folder)
 
         def selected(chooser, result):
-            if result == Gtk.ResponseType.ACCEPT and chooser.get_file():
-                path = chooser.get_file().get_path()
-                if path:
-                    if folder:
-                        self.inbox = Path(path)
-                        self.folder.set_text(path)
-                    else:
-                        self.select_file(Path(path))
-            chooser.destroy()
+            try:
+                if result == Gtk.ResponseType.ACCEPT and not self.closed:
+                    paths = [
+                        Path(path)
+                        for f in chooser.get_files()
+                        if (path := f.get_path())
+                    ]
+                    if folder and paths and "serve" not in self.jobs:
+                        self.inbox = paths[0]
+                        self.folder.set_text(str(self.inbox))
+                        self.data["inbox"] = str(self.inbox)
+                        self.persist()
+                    elif not folder:
+                        self.add_files(paths)
+            finally:
+                chooser.destroy()
 
         dialog.connect("response", selected)
         dialog.show()
 
-    def select_file(self, path):
-        self.source = path
-        self.file.set_text(path.name)
-        self.file.set_tooltip_text(str(path))
-        self.progress.set_fraction(0)
-        self.status["send"].set_text("")
+    def history_page(self):
+        self.history_rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.no_history = text(tr("No transfers yet", "暂无收发记录"), "dim-label")
+        return row(
+            text(tr("Activity", "活动记录"), "headline"),
+            text(
+                tr(
+                    "Last 100 transfers, stored on this device.",
+                    "最近 100 条收发记录，仅保存在本机。",
+                ),
+                "dim-label",
+            ),
+            self.no_history,
+            self.history_rows,
+            vertical=True,
+        )
 
-    def send_file(self):
-        selected = self.devices.get_selected_item()
-        if not selected or not self.source:
+    def record(self, path, name, peer, status, direction):
+        self.history.insert(
+            0,
+            dict(
+                time=datetime.now().astimezone().strftime("%Y-%m-%d %H:%M"),
+                file=name,
+                path=str(path),
+                peer=peer,
+                status=status,
+                direction=direction,
+            ),
+        )
+        del self.history[100:]
+        self.persist()
+        self.show_history()
+
+    def show_history(self):
+        clear(self.history_rows)
+        self.no_history.set_visible(not self.history)
+        for item in self.history:
+            title = text(item["file"], "title-3")
+            title.set_hexpand(True)
+            title.set_tooltip_text(item["path"])
+            top = row(title)
+            if item["direction"] == "send" and item["peer"] in self.trusted:
+                top.append(
+                    button(tr("Send again", "再次发送"), lambda i=item: self.retry(i))
+                )
+            meta = f"{item['time']}   ·   {self.label(item['peer'])}"
+            self.history_rows.append(
+                section(top, text(item["status"]), text(meta, "dim-label"))
+            )
+
+    def retry(self, item):
+        peer = item["peer"]
+        self.pages.set_visible_child_name("send")
+        if peer not in self.trusted or self.current:
+            return
+        if any(not d.saved for d in self.queue) and peer != self.data.get("selected"):
             self.status["send"].set_text(
-                tr("Pair a device and select a file first.", "请先配对设备并选择文件。")
+                tr("Finish the current queue first.", "请先处理当前设备的队列。")
             )
             return
-        self.progress.set_fraction(0)
-        self.run_peer(
-            "send",
-            self.destination.get_text().strip(),
-            selected.get_string(),
-            str(self.source),
+        self.pick_device(peer)
+        self.queue.append(Draft(Path(item["path"]), item["file"]))
+        self.render_queue()
+        self.status["send"].set_text(
+            tr(
+                "Added to queue. Check the address and file name.",
+                "已添加到队列，请核对收件地址与文件名。",
+            )
         )
 
     def toggle_inbox(self):
@@ -363,54 +965,116 @@ class Workspace(Gtk.ApplicationWindow):
             self.send_form.set_sensitive(not active)
             self.stop_send.set_visible(active)
 
+        self.start_pair.set_sensitive(
+            not any(k in self.jobs for k in ("forget", "send"))
+        )
+        self.device_rows.set_sensitive(
+            not any(k in self.jobs for k in ("pair", "forget", "send"))
+        )
+        self.send_form.set_sensitive(
+            not any(k in self.jobs for k in ("pair", "forget", "send"))
+        )
+        self.send.set_visible(self.send_form.get_sensitive())
+
     def run_peer(self, operation, *args):
         key = "pair" if operation == "pair-listen" else operation
-        if key in self.jobs:
-            return
+        if self.closed or key in self.jobs:
+            return False
+        status = self.status.get("pair" if key == "forget" else key, self.problem)
         try:
             self.jobs[key] = Job(
                 [*self.command, operation, *args], lambda event: self.handle(key, event)
             )
-        except OSError as error:
-            self.status.get(key, self.inbox_status).set_text(str(error))
-            return
+        except (OSError, ValueError) as error:
+            status.set_text(str(error))
+            return False
         self.busy(key, True)
         if key != "peers":
-            self.status[key].set_text(tr("Connecting…", "正在连接…"))
+            status.set_text(tr("Connecting…", "正在连接…"))
+        return True
+
+    def finish(self, key, code, status):
+        job = self.jobs.pop(key)
+        if job.cancelled and not (key == "send" and self.current.saved):
+            status.set_text(tr("Stopped", "已停止"))
+        elif code and not job.error:
+            status.set_text(tr("cd-peer exited unexpectedly", "cd-peer 意外退出"))
+        if key == "send":
+            if not self.current.saved:
+                if not code and not job.cancelled:
+                    status.set_text(
+                        tr(
+                            "No save receipt. Check the inbox.",
+                            "没有收到保存回执，请核对收件箱。",
+                        )
+                    )
+                self.current.status = status.get_text()
+                self.record(
+                    self.current.path,
+                    self.current.name,
+                    self.batch_peer,
+                    self.current.status,
+                    "send",
+                )
+            self.next_item()
+            return
+        self.busy(key, False)
+        if key == "peers" and not code and self.identity.get_text():
+            self.refresh_devices()
+            self.show_history()
+            self.loading = False
+            self.pages.set_sensitive(True)
+            if self.trusted:
+                self.pages.set_visible_child_name("send")
+        elif key == "forget" and not code:
+            self.trusted.remove(self.forgetting)
+            self.contacts.pop(self.forgetting, None)
+            self.refresh_devices()
+            self.show_history()
+            self.persist()
+            status.set_text(tr("Trust revoked", "已撤销信任"))
+        elif key == "pair":
+            self.prompt = None
+        elif key == "serve":
+            self.bound.set_text("")
+            self.incoming_item = None
 
     def handle(self, key, event):
         if self.closed:
             return
         kind = event["event"]
-        status = self.status.get(key, self.inbox_status)
+        status = self.status.get("pair" if key == "forget" else key, self.problem)
+        job = self.jobs[key]
         if kind == "exit":
-            job = self.jobs.pop(key)
-            self.busy(key, False)
-            if job.cancelled:
-                status.set_text(tr("Stopped", "已停止"))
-            elif event["status"] and not job.error:
-                status.set_text(tr("cd-peer exited unexpectedly", "cd-peer 意外退出"))
-            elif key == "peers" and not event["status"]:
-                self.pages.set_sensitive(True)
-                if self.devices.get_selected_item():
-                    self.pages.set_visible_child_name("send")
+            self.finish(key, event["status"], status)
+            return
+        if job.cancelled and kind not in ("paired", "sent", "received"):
             return
         if kind == "identity" and key == "peers":
             self.identity.set_text(event["fingerprint"])
-            self.device.set_text(event["name"])
-        elif kind in ("peer", "paired"):
-            model = self.devices.get_model()
+            self.cert_name.set_text(event["name"])
+            self.device.set_text(self.data.get("label") or event["name"])
+        elif kind == "peer" and key == "peers":
+            self.trusted.append(event["fingerprint"])
+        elif kind == "paired" and key == "pair" and self.prompt:
             peer = event["fingerprint"]
-            items = [item.get_string() for item in model]
-            if peer not in items:
-                model.append(peer)
-            if kind == "paired":
-                self.devices.set_selected(
-                    items.index(peer) if peer in items else len(items)
-                )
-                status.set_text(tr("Paired · ", "已配对 · ") + peer)
-                self.clear_code()
+            if self.prompt["fingerprint"] != peer:
+                return
+            if peer not in self.trusted:
+                self.trusted.append(peer)
+            info = self.contacts.setdefault(peer, {})
+            info["name"] = self.prompt["name"]
+            info.setdefault(
+                "address", self.prompt["address"].rsplit(":", 1)[0] + ":49181"
+            )
+            self.refresh_devices(peer)
+            self.show_history()
+            self.persist()
+            status.set_text(tr("Paired · ", "已配对 · ") + self.label(peer))
+            self.clear_code()
         elif kind == "compare":
+            self.prompt = event
+            self.pages.set_visible_child_name("pair")
             self.code.set_text(event["code"])
             status.set_text(
                 f"{event['name']} · {event['address']}\n{event['fingerprint']}"
@@ -418,52 +1082,79 @@ class Workspace(Gtk.ApplicationWindow):
             self.challenge.set_visible(True)
             self.digits.grab_focus()
         elif kind == "listening":
-            if key == "serve":
-                self.inbox_status.set_text(
-                    tr("Inbox on · UDP ", "正在收件 · UDP ")
-                    + event["address"].rsplit(":", 1)[1]
-                )
             addr = event["address"]
+            port = addr.rsplit(":", 1)[1]
+            self.refresh_addresses()
             if addr.startswith("0.0.0.0:"):
-                port = addr.split(":")[1]
-                status.set_text(
-                    tr(
-                        f"Use this device’s LAN address and UDP port {port} on the other device.",
-                        f"请在对方设备输入本机的局域网 IP 和端口 {port}。",
-                    )
+                addr = "  ·  ".join(f"{ip}:{port}" for ip in self.ips) or tr(
+                    f"LAN IP + UDP {port}", f"局域网 IP 与 UDP 端口 {port}"
                 )
-            else:
-                status.set_text(tr("Listening on ", "正在监听 ") + addr)
+            if key == "serve":
+                self.inbox_status.set_text(tr("Inbox · UDP ", "正在收件 · UDP ") + port)
+                self.bound.set_text(addr)
+            status.set_text(tr("Listening on ", "正在监听 ") + addr)
         elif kind in ("progress", "receiving"):
             bar = self.progress if key == "send" else self.incoming
             bar.set_fraction(event["bytes"] / max(1, event["total"]))
-            status.set_text(f"{event['bytes']:,} / {event['total']:,} B")
+            if kind == "receiving":
+                self.incoming_item = event
+            message = f"{event['bytes']:,} / {event['total']:,} B"
+            if event["bytes"] == event["total"]:
+                message += tr(" · Waiting for receipt", " · 等待保存回执")
+            status.set_text(message)
         elif kind in ("sent", "received"):
             sent = kind == "sent"
+            peer = event["fingerprint"]
+            path = Path(event["path"])
+            if sent and (peer != self.batch_peer or path != self.current.path):
+                return
             (self.progress if sent else self.incoming).set_fraction(1)
             saved = (
                 tr("Saved by receiver", "对方已保存")
                 if sent
-                else tr("Saved locally", "已保存到本机")
+                else tr("Saved locally", "本机已保存")
             )
-            status.set_text(
-                f"{saved} · {Path(event['path']).name} · {event['bytes']:,} B\n{event['fingerprint']}"
-            )
+            result = f"{saved} · {event['bytes']:,} B"
+            name = self.current.name if sent else path.name
+            status.set_text(f"{result} · {name}\n{peer}")
+            if sent:
+                self.current.saved = True
+                self.current.status = result
+                self.contacts.setdefault(peer, {})["address"] = self.batch_address
+            else:
+                self.incoming_item = None
+            self.record(path, name, peer, result, "send" if sent else "receive")
         elif kind == "error":
-            self.jobs[key].error = True
-            status.set_text(event["message"])
+            job.error = event["message"]
+            message = job.error
+            if "already exists" in message:
+                message = tr(
+                    "A file already exists. Retry with a new name.",
+                    "同名文件已存在，请改名重试。",
+                )
+            status.set_text(message)
             if key == "pair":
                 self.clear_code()
+            elif key == "serve" and self.incoming_item:
+                info = self.incoming_item
+                path = Path(info["path"])
+                self.record(path, path.name, info["fingerprint"], message, "receive")
+                self.incoming_item = None
 
     def close_workspace(self, *_):
         self.closed = True
+        self.pending.clear()
         for job in self.jobs.values():
             job.stop()
 
 
+def default_inbox():
+    downloads = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
+    return Path(downloads or Path.home() / "Downloads") / "CrossDevice"
+
+
 def main():
     peer = Path(__file__).resolve().with_name("cd-peer")
-    downloads = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--peer", type=Path, default=peer)
     parser.add_argument(
@@ -477,7 +1168,6 @@ def main():
     parser.add_argument(
         "--inbox",
         type=Path,
-        default=Path(downloads or Path.home() / "Downloads") / "CrossDevice",
     )
     args = parser.parse_args()
     app = Gtk.Application(application_id="app.crossdevice.Peer")
@@ -494,6 +1184,7 @@ def main():
         )
         window.present()
 
+    app.connect("startup", lambda _: style())
     app.connect("activate", activate)
     return app.run([])
 
