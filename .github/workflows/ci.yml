@@ -65,19 +65,29 @@ jobs:
         run: ./macos/test.sh
 
   windows:
-    name: Windows · MSVC CLI build / tests
+    name: Windows · MSVC CLI / QUIC process tests
     runs-on: windows-2022
+    env:
+      CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: x86_64-pc-windows-msvc
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Build CLI targets
-        run: cargo check --locked --all-targets --target x86_64-pc-windows-msvc
+      - name: Build cd-peer.exe
+        run: cargo build --locked -p cd-sync --bin cd-peer
 
-      - name: Test CLI workspace
-        run: cargo test --locked --target x86_64-pc-windows-msvc
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      # Default members include cd-sync/tests/quic_process.rs. Cargo runs the
+      # actual MSVC executable with isolated profiles and loopback UDP sockets.
+      - name: Test CLI workspace including pairing, receipts, disconnect and restart
+        run: cargo test --locked --all-targets

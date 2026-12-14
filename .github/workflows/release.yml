@@ -49,7 +49,7 @@ jobs:
         run: |
           mkdir dist
           tar -czf dist/cd-peer-linux-x86_64.tar.gz -C target/release cd-peer
-          sha256sum dist/cd-peer-linux-x86_64.tar.gz > dist/SHA256SUMS-linux.txt
+          (cd dist && sha256sum cd-peer-linux-x86_64.tar.gz > SHA256SUMS-linux.txt)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -79,8 +79,8 @@ jobs:
           arch="$(uname -m)"
           mkdir dist
           ditto -c -k --sequesterRsrc --keepParent target/macos/CrossDevice.app "dist/CrossDevice-macos-${arch}.zip"
-          tar -czf "dist/cd-peer-macos-${arch}.tar.gz" -C target/release cd-peer
-          shasum -a 256 dist/CrossDevice-macos-*.zip dist/cd-peer-macos-*.tar.gz > dist/SHA256SUMS-macos.txt
+          tar -czf "dist/cd-peer-macos-${arch}.tar.gz" -C target/macos/CrossDevice.app/Contents/Helpers cd-peer
+          (cd dist && shasum -a 256 CrossDevice-macos-*.zip cd-peer-macos-*.tar.gz > SHA256SUMS-macos.txt)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -104,6 +104,9 @@ jobs:
       - name: Build CLI
         run: cargo build --locked --release -p cd-sync --bin cd-peer --target x86_64-pc-windows-msvc
 
+      - name: Test the release MSVC peer before packaging
+        run: cargo test --locked --release -p cd-sync --test quic_process --target x86_64-pc-windows-msvc
+
       - name: Package
         shell: pwsh
         run: |
@@ -116,7 +119,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
-          path: dist/*
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS-windows.txt
           if-no-files-found: error
 
   draft-release:

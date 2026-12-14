@@ -212,6 +212,81 @@ async fn offer_an_alternate_name_without_replacing_the_source_or_destination() {
 }
 
 #[tokio::test]
+async fn interrupted_upload_can_be_retried_after_restart_in_both_directions() {
+    use cd_proto::collaboration::{FileReply, FileRequest, COLLAB_VERSION};
+    use cd_sync::TransportLayer;
+    use cd_transport::quic::{read_frame, write_frame};
+
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("电脑 A");
+    let bob = dir.path().join("电脑 B");
+    let inbox = bob.with_file_name("收件箱 B");
+    let (a, b) = pair(&alice, &bob, true).await;
+    let name = "报告 🦀 01.bin";
+    let contents = b"complete\0payload";
+
+    // Interrupt a real CLI receiver after Ready, without racing a fast loopback copy.
+    let mut receiver =
+        Peer::start(&bob, &["receive", "127.0.0.1:0", inbox.to_str().unwrap()]).await;
+    let addr = receiver.field("LISTENING ").await.parse().unwrap();
+    timeout(LIMIT, async {
+        let client = TransportLayer::open_profile(&alice, "电脑 A")
+            .unwrap()
+            .bind("127.0.0.1:0".parse().unwrap())
+            .unwrap();
+        let session = client.connect_trusted(addr, &b).await.unwrap();
+        let (mut tx, mut rx) = session.connection.open_bi().await.unwrap();
+        write_frame(
+            &mut tx,
+            &FileRequest::Offer {
+                version: COLLAB_VERSION,
+                name: name.into(),
+                bytes: contents.len() as u64,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            read_frame(&mut rx).await.unwrap(),
+            FileReply::Ready
+        ));
+        tx.write_all(&contents[..3]).await.unwrap();
+        session.connection.close(1u32.into(), b"interrupted");
+        receiver.exit(false).await;
+    })
+    .await
+    .expect("interrupted receiver did not exit");
+    assert_eq!(std::fs::read_dir(&inbox).unwrap().count(), 0);
+
+    let source = dir.path().join(name);
+    std::fs::write(&source, contents).unwrap();
+    let reply = alice.with_file_name("收件箱 A");
+    for (from, to, sender_id, receiver_id, file, dest) in [
+        (&alice, &bob, &a, &b, source, &inbox),
+        (&bob, &alice, &b, &a, inbox.join(name), &reply),
+    ] {
+        let mut listener =
+            Peer::start(to, &["receive", "127.0.0.1:0", dest.to_str().unwrap()]).await;
+        assert_eq!(&listener.fingerprint, receiver_id);
+        let addr = listener.field("LISTENING ").await;
+        let mut sender =
+            Peer::start(from, &["send", &addr, receiver_id, file.to_str().unwrap()]).await;
+        assert_eq!(&sender.fingerprint, sender_id);
+        let bytes = contents.len();
+        assert_eq!(
+            sender.field("SENT ").await,
+            format!("{bytes} {receiver_id}")
+        );
+        assert_eq!(
+            listener.field("RECEIVED ").await,
+            format!("{bytes} {sender_id} {name:?}")
+        );
+        tokio::join!(sender.exit(true), listener.exit(true));
+        assert_eq!(std::fs::read(dest.join(name)).unwrap(), contents);
+    }
+}
+
+#[tokio::test]
 async fn file_server_survives_conflicts_and_receives_multiple_files() {
     let dir = tempfile::tempdir().unwrap();
     let alice = dir.path().join("Alice");
