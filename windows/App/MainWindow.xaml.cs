@@ -152,6 +152,39 @@ public partial class MainWindow : Window
         ShowRecovery();
     }
 
+    private sealed record Checkpoint(string Label, string Id, string Revision);
+    private bool checking;
+    private async void LoadCheckpoints(object sender, RoutedEventArgs e) => await Checkpoints(null);
+    private async void DiscardCheckpoint(object sender, RoutedEventArgs e)
+    {
+        if (CheckpointList.SelectedItem is not Checkpoint selected || checking) return;
+        if (MessageBox.Show(this, $"清理 {selected.Label}？这部分进度将无法恢复。", "清理检查点",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning,MessageBoxResult.No) == MessageBoxResult.Yes)
+            await Checkpoints(selected);
+    }
+
+    private async Task Checkpoints(Checkpoint? discard)
+    {
+        if (checking || closing) return;
+        checking = true;
+        CheckpointList.Items.Clear();
+        CheckpointHint.Text = "";
+        try
+        {
+            if (discard != null) await peer.Run(_ => { }, "discard",discard.Id,discard.Revision);
+            await peer.Run(ev =>
+            {
+                if (ev.Event != "partial" || ev.Id.Length != 68 || ev.Revision.Length == 0) return;
+                var kind = ev.Id.StartsWith("inc-") ? "接收暂存" : "发送记录";
+                CheckpointList.Items.Add(new Checkpoint($"{kind} · {ev.Id[4..14]} · {ev.Bytes:N0} B",ev.Id,ev.Revision));
+            }, "partials");
+            if (CheckpointList.Items.Count == 0) CheckpointHint.Text = "暂无检查点";
+            else CheckpointList.SelectedIndex = 0;
+        }
+        catch (Exception) { CheckpointHint.Text = "检查点正在使用、已变化或不可用，请刷新。"; }
+        finally { checking = false; }
+    }
+
     private void SetLabel(object sender, RoutedEventArgs e)
     {
         settings.LocalLabel = LocalName.Text.Trim();

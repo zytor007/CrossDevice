@@ -783,7 +783,7 @@ async fn restart_checks_source_prefix_grants_and_corrupt_blocks() {
         server.exit(false).await;
         assert_eq!(fs::read_dir(&inbox).unwrap().count(), 0);
         assert_eq!(
-            resume::pending(&bob).unwrap()[0].1,
+            resume::pending(&bob).unwrap()[0].bytes,
             if bad { 0 } else { BLOCK }
         );
     }
@@ -811,7 +811,7 @@ async fn restart_checks_source_prefix_grants_and_corrupt_blocks() {
     fs::write(&source, &payload).unwrap();
     let path = bob
         .join("resume-v1")
-        .join(&resume::pending(&bob).unwrap()[0].0);
+        .join(&resume::pending(&bob).unwrap()[0].id);
     fs::write(&path, &changed[..BLOCK as usize]).unwrap();
     let (server, addr) = start().await;
     assert!(send(addr, false).await.contains("checkpoint checksum"));

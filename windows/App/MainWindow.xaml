@@ -296,6 +296,14 @@
             <TextBlock Style="{StaticResource Title}" Text="本机资料"/>
             <TextBlock Style="{StaticResource Caption}" Text="证书名称与指纹"/>
             <TextBox x:Name="Identity" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0" Background="Transparent"/>
+            <TextBlock Style="{StaticResource Caption}" Text="续传检查点"/>
+            <TextBlock Style="{StaticResource Hint}" Text="仅清理本地进度。源文件和已保存文件会保留。"/>
+            <WrapPanel Margin="0,8">
+              <Button Content="查看检查点" Click="LoadCheckpoints"/>
+              <ComboBox x:Name="CheckpointList" DisplayMemberPath="Label" MinWidth="220" Margin="10,0"/>
+              <Button Content="清理所选项" Click="DiscardCheckpoint"/>
+            </WrapPanel>
+            <TextBlock x:Name="CheckpointHint" Style="{StaticResource Hint}"/>
             <TextBlock Style="{StaticResource Caption}" Text="本机显示名"/>
             <DockPanel>
               <Button DockPanel.Dock="Right" Content="保存" Click="SetLabel" Margin="12,0,0,0"/>

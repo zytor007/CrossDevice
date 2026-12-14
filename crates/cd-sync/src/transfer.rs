@@ -184,8 +184,14 @@ pub async fn send_prepared(
         .await?
         .map_err(TransportError::from)?;
     send.finish().map_err(TransportError::from)?;
-    if !matches!(reply(&mut recv).await?, FileReply::Saved) {
-        return Err(TransferError::Invalid("missing saved receipt"));
+    match reply(&mut recv).await {
+        Ok(FileReply::Saved) => {}
+        Err(e @ TransferError::Rejected(_)) => return Err(e),
+        _ => {
+            return Err(TransferError::Invalid(
+                "missing saved receipt; check the receiver inbox before retrying",
+            ))
+        }
     }
     if let Some(source) = source {
         source.complete();
@@ -334,6 +340,14 @@ async fn receive_stream(
     let reply = match &result {
         Ok(_) => FileReply::Saved,
         Err(TransferError::Invalid(reason)) => FileReply::Rejected((*reason).into()),
+        Err(TransferError::Io(e))
+            if matches!(
+                e.kind(),
+                io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+            ) =>
+        {
+            FileReply::Rejected("insufficient disk space".into())
+        }
         Err(_) => FileReply::Rejected("could not receive the file".into()),
     };
     if timeout(IDLE, write_frame(&mut send, &reply))

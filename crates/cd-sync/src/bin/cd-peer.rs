@@ -169,7 +169,8 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         "layout" => out.events && rest.len() == 2,
         "discover" => out.events && rest.is_empty(),
         "id" | "peers" | "partials" => rest.is_empty(),
-        "discard" | "forget" | "pair" | "listen" | "pair-listen" => rest.len() == 1,
+        "discard" => matches!(rest, [_] | [_, _]),
+        "forget" | "pair" | "listen" | "pair-listen" => rest.len() == 1,
         "connect" | "receive" | "serve" => rest.len() == 2,
         "clipboard-send" | "clipboard-listen" | "clipboard-sync" | "clipboard-sync-listen" => {
             rest.len() == 2 && clipboard::private_pipes(out)
@@ -204,16 +205,25 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         return discovery::run(local, out).await;
     }
     if operation == "partials" {
-        for (id, size) in resume::pending(Path::new(directory))? {
+        for resume::Checkpoint {
+            id,
+            bytes: size,
+            revision,
+        } in resume::pending(Path::new(directory))?
+        {
             out.line(
-                json!({"event":"partial","id":id,"bytes":size}),
+                json!({"event":"partial","id":id,"bytes":size,"revision":revision}),
                 format_args!("PARTIAL {id} {size}"),
             );
         }
         return Ok(());
     }
     if operation == "discard" {
-        resume::discard(Path::new(directory), &rest[0])?;
+        resume::discard_if_current(
+            Path::new(directory),
+            &rest[0],
+            rest.get(1).map(String::as_str),
+        )?;
         return Ok(());
     }
     if operation == "id" {

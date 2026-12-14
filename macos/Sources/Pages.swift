@@ -214,6 +214,8 @@ struct ProfilePage: View {
                 Button("管理收件箱") { desk.open(.inbox) }.buttonStyle(ActionStyle())
             }.padding(20).surface()
             VStack(alignment: .leading, spacing: 10) {
+                Checkpoints(desk: desk).id(desk.profile)
+                Divider()
                 SectionTitle(text: "资料目录")
                 Text(desk.profile.path).textSelection(.enabled).foregroundStyle(Ink.muted)
                 Text("此目录含本机私钥，请妥善保管。可选择含 identity.json 的已有目录，沿用对应的身份和配对。")
@@ -274,5 +276,55 @@ private struct DiscoveryPanel: View {
                 }.font(.callout).help(item.addresses.joined(separator: "  "))
             }
         }.padding(14).surface()
+    }
+}
+
+private struct Checkpoints: View {
+    @ObservedObject var desk: Workspace
+    @State private var job: PeerProcess?
+    @State private var rows: [PeerEvent] = []
+    @State private var choice: PeerEvent?
+    @State private var hint = "清理仅移除本机的续传进度，保留源文件和已保存文件。"
+
+    private func load(_ discard: PeerEvent? = nil) {
+        guard job == nil else { return }
+        rows = []
+        hint = "正在读取…"
+        var args = ["partials"]
+        if let id = discard?.id, let revision = discard?.revision { args = ["discard", id, revision] }
+        do {
+            job = try PeerProcess(executable: desk.executable, arguments: [desk.profile.path, desk.name] + args) { event in
+                if event.event == "partial", event.id != nil, event.revision != nil { rows.append(event) }
+            } finished: { status in
+                job = nil
+                if status != 0 { hint = "检查点正在使用、已变化或不可用，请刷新。" }
+                else if discard != nil { load() }
+                else { hint = rows.isEmpty ? "暂无检查点" : "发送记录仅占用少量元数据，接收暂存为已写入的文件数据。" }
+            }
+        } catch { hint = "无法读取检查点。" }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                SectionTitle(text: "续传检查点")
+                Spacer()
+                Button("查看检查点") { load() }.buttonStyle(ActionStyle())
+            }
+            Text(hint).foregroundStyle(Ink.muted)
+            ForEach(rows, id: \.id) { row in
+                HStack {
+                    Text(row.id?.hasPrefix("inc-") == true ? "接收暂存" : "发送记录")
+                    Text(String((row.id ?? "").dropFirst(4).prefix(10))).monospaced()
+                    Text(byteLabel(row.bytes ?? 0))
+                    Spacer()
+                    Button("清理") { choice = row }.buttonStyle(ActionStyle())
+                }
+            }
+        }.disabled(job != nil)
+            .alert("清理这项本地续传进度？", isPresented: Binding(get: { choice != nil }, set: { if !$0 { choice = nil } }), presenting: choice) { row in
+                Button("清理", role: .destructive) { load(row) }
+                Button("取消", role: .cancel) {}
+            } message: { row in Text("保留源文件和已保存文件。\n" + (row.id ?? "")) }
+            .onDisappear { job?.stop() }
     }
 }

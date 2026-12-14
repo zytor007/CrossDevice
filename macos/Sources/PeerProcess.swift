@@ -3,6 +3,7 @@ import Foundation
 
 struct PeerEvent: Decodable {
     let event: String
+    var id: String?
     var fingerprint: String?
     var name: String?
     var text: String?

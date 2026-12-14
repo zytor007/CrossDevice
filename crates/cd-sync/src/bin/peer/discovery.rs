@@ -3,7 +3,8 @@
 use super::Output;
 use cd_sync::TransportLayer;
 use mdns_sd::{
-    instance_name_unescaped, ResolvedService, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo,
+    instance_name_unescaped, DaemonEvent, ResolvedService, ScopedIp, ServiceDaemon, ServiceEvent,
+    ServiceInfo,
 };
 use serde::Serialize;
 use serde_json::json;
@@ -202,6 +203,8 @@ pub(super) async fn run(local: TransportLayer, out: Output) -> Result<(), Box<dy
     let daemon = &publisher.daemon;
     daemon.set_ip_check_interval(3)?;
     let mut streams = [daemon.browse(TYPES[0])?, daemon.browse(TYPES[1])?];
+    let changes = daemon.monitor()?;
+    let mut refresh = false;
     let (tx, mut rx) = tokio::sync::mpsc::channel(16);
     std::thread::spawn(move || {
         for line in io::stdin().lock().lines().map_while(Result::ok) {
@@ -210,7 +213,7 @@ pub(super) async fn run(local: TransportLayer, out: Output) -> Result<(), Box<dy
             }
         }
     });
-    let mut records = BTreeMap::new();
+    let mut records = BTreeMap::<String, _>::new();
     let mut previous = None;
     let mut tick = tokio::time::interval(Duration::from_millis(300));
     let mut trust_check = tokio::time::interval(Duration::from_secs(2));
@@ -224,18 +227,32 @@ pub(super) async fn run(local: TransportLayer, out: Output) -> Result<(), Box<dy
             line=rx.recv()=>{
                 let Some(line)=line else {break};
                 if line=="refresh" {
-                    for (i,stream) in streams.iter_mut().enumerate(){
-                        publisher.daemon.stop_browse(TYPES[i])?;
-                        *stream=publisher.daemon.browse(TYPES[i])?;
-                    }
-                    records.clear();
-                    previous=None;
+                    refresh=true;
                 }else if let Some((kind,value))=line.split_once(' '){
                     if let Some(i)=SERVICES.iter().position(|x|*x==kind){publisher.set(i,value)?;}
                 }
             },
             _=trust_check.tick()=>trusted=local.trusted_peers().unwrap_or_default(),
             _=tick.tick()=>{
+                for event in changes.try_iter().take(64) {
+                    if matches!(event,DaemonEvent::IpAdd(_)|DaemonEvent::IpDel(_)) {refresh=true;}
+                }
+                if refresh {
+                    refresh=false;
+                    // Forget prior interface hints immediately. Verify cached instances
+                    // so lost goodbye packets do not keep stale routes indefinitely.
+                    for name in records.keys().take(128) {
+                        let _=publisher.daemon.verify(name.clone(), Duration::from_secs(4));
+                    }
+                    for (i,stream) in streams.iter_mut().enumerate(){
+                        publisher.daemon.stop_browse(TYPES[i])?;
+                        *stream=publisher.daemon.browse(TYPES[i])?;
+                    }
+                    records.clear();
+                    previous=Some(vec![]);
+                    out.event(json!({"event":"nearby","devices":[]}));
+                    continue;
+                }
                 for (i,stream) in streams.iter().enumerate(){
                     for event in stream.try_iter().take(128){
                         match event {

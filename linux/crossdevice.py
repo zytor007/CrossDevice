@@ -640,7 +640,35 @@ class Workspace(Gtk.ApplicationWindow):
             sample.pop("target")
             self.run_peer("layout", peer, json.dumps(sample))
 
+    def checkpoints(self):
+        if "partials" in self.jobs or "discard" in self.jobs:
+            return
+        clear(self.partial_list)
+        self.run_peer("partials")
+
+    def confirm_discard(self, event):
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            buttons=Gtk.ButtonsType.YES_NO,
+            text=tr("Discard this local checkpoint?", "清理这项本地续传进度？"),
+            secondary_text=event["id"]
+            + " · "
+            + tr("The original and saved files are kept.", "保留源文件和已保存文件。"),
+        )
+        dialog.set_default_response(Gtk.ResponseType.NO)
+
+        def answer(d, result):
+            d.destroy()
+            if result == Gtk.ResponseType.YES and "partials" not in self.jobs:
+                self.run_peer("discard", event["id"], event["revision"])
+
+        dialog.connect("response", answer)
+        dialog.present()
+
     def settings_page(self):
+        self.partial_list = row(vertical=True)
+        self.status["partials"] = self.status["discard"] = text("", "dim-label")
         self.lan = text()
         self.lan.set_selectable(True)
         self.cert_name = text()
@@ -674,6 +702,14 @@ class Workspace(Gtk.ApplicationWindow):
                     ),
                     "dim-label",
                 ),
+            ),
+            section(
+                row(
+                    text(tr("Transfer checkpoints", "续传检查点"), "title-3"),
+                    button(tr("Check", "查看检查点"), self.checkpoints),
+                ),
+                self.status["partials"],
+                self.partial_list,
             ),
             section(text(tr("LAN addresses", "局域网地址"), "title-3"), self.lan),
             row(Gtk.Label(label=tr("Appearance", "外观")), self.theme),
@@ -2132,6 +2168,23 @@ class Workspace(Gtk.ApplicationWindow):
 
     def finish(self, key, code, status):
         job = self.jobs.pop(key)
+        if key in ("discard", "partials"):
+            if code:
+                status.set_text(
+                    tr(
+                        "In use or changed. Refresh and try again.",
+                        "检查点正在使用、已变化或不可用，请刷新。",
+                    )
+                )
+            elif key == "discard":
+                self.checkpoints()
+            else:
+                status.set_text(
+                    ""
+                    if self.partial_list.get_first_child()
+                    else tr("No checkpoints", "暂无检查点")
+                )
+            return
         if key == "discover":
             self.display_nearby([])
             if job.cancelled and self.scan.get_active():
@@ -2221,6 +2274,19 @@ class Workspace(Gtk.ApplicationWindow):
         job = self.jobs[key]
         if kind == "exit":
             self.finish(key, event["status"], status)
+            return
+        if key == "partials" and kind == "partial":
+            kind_label = (
+                tr("Incoming", "接收暂存")
+                if event["id"].startswith("inc-")
+                else tr("Outgoing record", "发送记录")
+            )
+            self.partial_list.append(
+                row(
+                    text(f"{kind_label} · {event['id'][4:14]} · {event['bytes']:,} B"),
+                    button(tr("Discard", "清理"), lambda: self.confirm_discard(event)),
+                )
+            )
             return
         if job.cancelled and kind not in ("paired", "sent", "received"):
             return
@@ -2364,11 +2430,22 @@ class Workspace(Gtk.ApplicationWindow):
         elif kind == "error":
             job.error = event["message"]
             message = job.error
-            if "already exists" in message:
+            if "missing saved receipt" in message:
+                message = tr(
+                    "No save receipt. Check the receiver inbox before retrying.",
+                    "未收到回执，请先核对对方收件箱。",
+                )
+            elif "insufficient disk space" in message or "No space left" in message:
+                message = tr(
+                    "Free space for the checkpoint and the final file.",
+                    "磁盘空间不足，请为暂存和最终保存预留空间。",
+                )
+            elif "already exists" in message:
                 message = tr(
                     "A file already exists. Retry with a new name.",
                     "同名文件已存在，请改名重试。",
                 )
+            job.error = message
             status.set_text(message)
             if key == "pair":
                 self.clear_code()

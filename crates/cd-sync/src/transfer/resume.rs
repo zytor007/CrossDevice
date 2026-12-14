@@ -73,15 +73,39 @@ fn valid(id: &str) -> bool {
 
 /// Only exact local checkpoint ids can be discarded. Never accept a path.
 pub fn discard(profile: &Path, id: &str) -> io::Result<()> {
+    discard_if_current(profile, id, None)
+}
+
+fn revision(meta: &fs::Metadata) -> io::Result<String> {
+    let ns = meta
+        .modified()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    Ok(format!("{:x}-{ns:x}", meta.len()))
+}
+
+/// A desktop confirmation must still describe the file under the exclusive lock.
+pub fn discard_if_current(profile: &Path, id: &str, expected: Option<&str>) -> io::Result<()> {
     if !valid(id) {
         return Err(io::Error::other("invalid transfer id"));
     }
     let path = root(profile)?.join(id);
-    let _guard = locked(&path, false)?;
+    let guard = locked(&path, false)?;
+    if let Some(value) = expected {
+        if revision(&guard.metadata()?)? != value {
+            return Err(io::Error::other("checkpoint changed; refresh the list"));
+        }
+    }
     fs::remove_file(path)
 }
 
-pub fn pending(profile: &Path) -> io::Result<Vec<(String, u64)>> {
+pub struct Checkpoint {
+    pub id: String,
+    pub bytes: u64,
+    pub revision: String,
+}
+pub fn pending(profile: &Path) -> io::Result<Vec<Checkpoint>> {
     let mut items = Vec::new();
     for entry in fs::read_dir(root(profile)?)? {
         let entry = entry?;
@@ -89,12 +113,22 @@ pub fn pending(profile: &Path) -> io::Result<Vec<(String, u64)>> {
         if !valid(&id) || !entry.file_type()?.is_file() {
             continue;
         }
-        let meta = entry.metadata()?;
-        if meta.modified()?.elapsed().unwrap_or_default() >= EXPIRY && discard(profile, &id).is_ok()
+        let meta = match entry.metadata() {
+            Ok(m) => m,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        };
+        let revision = revision(&meta)?;
+        if meta.modified()?.elapsed().unwrap_or_default() >= EXPIRY
+            && discard_if_current(profile, &id, Some(&revision)).is_ok()
         {
             continue;
         }
-        items.push((id, meta.len()));
+        items.push(Checkpoint {
+            id,
+            bytes: meta.len(),
+            revision,
+        });
     }
     Ok(items)
 }
@@ -331,6 +365,23 @@ impl Partial {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stale_confirmation_must_not_discard_resumed_bytes() {
+        let profile = tempfile::tempdir().unwrap();
+        let id = format!("inc-{}", "a".repeat(64));
+        let path = root(profile.path()).unwrap().join(&id);
+        let mut file = locked(&path, true).unwrap();
+        let before = pending(profile.path()).unwrap().remove(0);
+        assert!(discard_if_current(profile.path(), &id, Some(&before.revision)).is_err());
+        file.write_all(b"append").unwrap();
+        drop(file);
+        assert!(discard_if_current(profile.path(), &id, Some(&before.revision)).is_err());
+        let now = pending(profile.path()).unwrap().remove(0);
+        assert_eq!(now.bytes, 6);
+        discard_if_current(profile.path(), &id, Some(&now.revision)).unwrap();
+        assert!(!path.exists());
+    }
+
     #[test]
     fn cleanup_preserves_live_recent_unrelated_and_linked_files() {
         let profile = tempfile::tempdir().unwrap();
