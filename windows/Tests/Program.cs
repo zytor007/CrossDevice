@@ -116,6 +116,54 @@ try
     pa.CancelClipboard();
     await Failed(cancelClip);
     Console.WriteLine("Desktop: private clipboard pipe, apply receipt and cancellation passed");
+    async Task Control()
+    {
+        var host = new InputSession(pb, true);
+        var guest = new InputSession(pa, false);
+        var ready = Signal();
+        var connected = Signal();
+        var rejected = Signal();
+        var active = Signal();
+        var receivedText = Signal();
+        var moved = Signal();
+        var returned = Signal();
+        var server = host.Run("127.0.0.1:0", a.Fingerprint, e =>
+        {
+            if (e.Event == "listening") ready.TrySetResult(e.Address);
+            if (e.Phase == "pending") host.Decide(e.Serial == 2);
+            if (e.Event != "input") return;
+            if (e.Input.TryGetProperty("Text", out var text)) receivedText.TrySetResult(text.GetString()!);
+            if (e.Input.TryGetProperty("Move", out var point)) moved.TrySetResult(point.GetProperty("x").ToString());
+        });
+        var endpoint = await ready.Task;
+        var client = guest.Run(endpoint, b.Fingerprint, e =>
+        {
+            if (e.Phase == "local" && e.Serial == 0) connected.TrySetResult("");
+            if (e.Phase == "local" && e.Serial == 1) rejected.TrySetResult("");
+            if (e.Phase == "remote") active.TrySetResult("");
+            if (e.Phase == "local" && e.Serial == 2) returned.TrySetResult("");
+        });
+        await connected.Task;
+        guest.Send("premature");
+        guest.Request();
+        await rejected.Task;
+        guest.Request();
+        await active.Task;
+        try { guest.Send("bad\ntake"); throw new Exception("accepted multiline input"); }
+        catch (ArgumentException) { }
+        guest.Send("协作 🦀");
+        guest.Move(3210, 17);
+        Check(await receivedText.Task == "协作 🦀" && await moved.Task == "3210", "input text and pointer");
+        host.Take();
+        await returned.Task;
+        Check(!guest.Sending && host.Phase == "local", "local control");
+        host.End();
+        try { await Task.WhenAll(server, client); }
+        catch (IOException) { } // Stopping either pipe also closes the opposite connection.
+        using var released = new UdpClient(IPEndPoint.Parse(endpoint));
+    }
+    await Control().WaitAsync(TimeSpan.FromSeconds(20));
+    Console.WriteLine("Desktop: explicit input consent, pointer, text, take back and port release passed");
     await b.Forget(a.Fingerprint);
     var revoked = new Draft(path, "revoked.bin");
     await a.Send(addr, target, [revoked], (_, _) => { });

@@ -11,11 +11,11 @@ use tokio::sync::mpsc;
 #[path = "macos.rs"]
 mod macos;
 
-const COMMANDS: &str = "handoff | edge | accept N | reject N | return | take | suspend | resume | text TEXT | move X Y | click left/right | scroll N | key enter/tab/backspace/left/right/up/down | file PATH | quit";
+const COMMANDS: &str = "handoff | edge | accept N | reject N | return | take | suspend | resume | lock | unlock | permission on/off | text TEXT | move X Y | click left/right | scroll N | key enter/tab/backspace/left/right/up/down | file PATH | quit";
 
 #[derive(Default)]
 pub(super) struct Options<'a> {
-    native: bool,
+    pub(super) native: bool,
     note: Option<&'a str>,
     pub(super) inbox: Option<&'a Path>,
 }
@@ -66,6 +66,10 @@ fn parse(line: &str) -> Option<Command> {
         ["take"] => Command::Take,
         ["suspend"] => Command::Suspend,
         ["resume"] => Command::Resume,
+        ["lock"] => Command::Locked(true),
+        ["unlock"] => Command::Locked(false),
+        ["permission", "on"] => Command::Permission(true),
+        ["permission", "off"] => Command::Permission(false),
         ["fullscreen", "on"] => Command::Fullscreen(true),
         ["fullscreen", "off"] => Command::Fullscreen(false),
         ["drag", "on"] => Command::Drag(true),
@@ -92,7 +96,8 @@ fn parse(line: &str) -> Option<Command> {
     })
 }
 
-fn terminal_commands(tx: mpsc::Sender<Command>) {
+fn terminal_commands(tx: mpsc::Sender<Command>) -> tokio::sync::oneshot::Receiver<()> {
+    let (closed, eof) = tokio::sync::oneshot::channel();
     // A terminal read must not block process shutdown when the other device quits.
     std::thread::spawn(move || {
         for line in io::stdin().lock().lines() {
@@ -106,7 +111,15 @@ fn terminal_commands(tx: mpsc::Sender<Command>) {
                 eprintln!("{COMMANDS}");
             }
         }
+        let _ = closed.send(());
     });
+    eof
+}
+
+pub(super) fn workspace_commands() -> (mpsc::Receiver<Command>, tokio::sync::oneshot::Receiver<()>)
+{
+    let (tx, rx) = mpsc::channel(32);
+    (rx, terminal_commands(tx))
 }
 
 fn phase_name(phase: Phase) -> &'static str {
@@ -125,22 +138,31 @@ pub(super) async fn run(
     role: Role,
     options: &Options<'_>,
     out: Output,
+    commands: Option<mpsc::Receiver<Command>>,
 ) -> Result<(), Box<dyn Error>> {
-    let (tx, rx) = mpsc::channel(32);
     #[cfg(target_os = "macos")]
     if options.native {
+        let (tx, rx) = mpsc::channel(32);
         return macos::run(node, session, role, options, tx, rx, out).await;
     }
-    eprintln!("{COMMANDS}");
-    terminal_commands(tx);
+    let rx = commands.unwrap_or_else(|| {
+        if !out.events {
+            eprintln!("{COMMANDS}");
+        }
+        workspace_commands().0
+    });
+    let mut serial = 0;
     input::run_session(node, session, role, options.inbox, rx, |notice| {
         match notice {
-            Notice::State(phase, id) => out.line(
-                json!({"event":"state","phase":phase_name(phase),"serial":id}),
-                format_args!("STATE {} {id}", phase_name(phase)),
-            ),
+            Notice::State(phase, id) => {
+                serial = id;
+                out.line(
+                    json!({"event":"state","phase":phase_name(phase),"serial":id}),
+                    format_args!("STATE {} {id}", phase_name(phase)),
+                )
+            }
             Notice::Input(event) => out.line(
-                json!({"event":"input", "input":event}),
+                json!({"event":"input", "input":event,"serial":serial}),
                 format_args!("INPUT {event:?}"),
             ),
             Notice::Ignored(reason) => out.line(

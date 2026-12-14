@@ -7,7 +7,8 @@ namespace CrossDevice;
 
 public record PeerEvent(string Event, string Fingerprint = "", string Name = "",
     string Address = "", string Code = "", string Path = "", long Bytes = 0,
-    long Total = 0, string Message = "", string Text = "", string Digest = "")
+    long Total = 0, string Message = "", string Text = "", string Digest = "",
+    string Phase = "", ulong Serial = 0, JsonElement Input = default)
 {
     public override string ToString() => Event;
 }
@@ -74,6 +75,13 @@ public sealed class Peer(string executable, string profile, string name) : IAsyn
         if (!done) throw new IOException("未收到剪贴板写入回执。");
     }
 
+    internal void Command(string value)
+    {
+        if (value.Any(char.IsControl)) throw new ArgumentException("仅支持一行文字。");
+        if (!running.TryGetValue("control", out var child)) throw new InvalidOperationException("会话已结束。");
+        child.StandardInput.WriteLine(value);
+    }
+
     public void Stop(string slot)
     {
         if (!running.TryGetValue(slot, out var p)) return;
@@ -84,7 +92,12 @@ public sealed class Peer(string executable, string profile, string name) : IAsyn
     public async Task Run(Action<PeerEvent> publish, string operation, params string[] args)
     {
         ObjectDisposedException.ThrowIf(closed, this);
-        var slot = operation == "pair-listen" ? "pair" : operation;
+        var slot = operation switch
+        {
+            "pair-listen" => "pair",
+            "control-listen" => "control",
+            _ => operation
+        };
         var info = new ProcessStartInfo(executable)
         {
             UseShellExecute = false, CreateNoWindow = true,

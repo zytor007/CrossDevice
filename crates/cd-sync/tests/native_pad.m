@@ -25,6 +25,19 @@ int main(void) {
         assert(strcmp(cd_ui_command(), "click left") == 0);
         [ui.primary performClick:nil];
         assert(strcmp(cd_ui_command(), "return") == 0);
+        cd_ui_state("pending", 2);
+        [ui windowDidResignKey:[NSNotification notificationWithName:NSWindowDidResignKeyNotification object:ui.window]];
+        assert(strcmp(cd_ui_command(), "take") == 0);
+        cd_ui_state("remote", 2);
+        assert(!ui.active);
+        [ui lockSession:nil];
+        [ui sleep:nil];
+        [ui wake:nil];
+        [ui unlockSession:nil];
+        assert(strcmp(cd_ui_command(), "lock") == 0);
+        assert(strcmp(cd_ui_command(), "suspend") == 0);
+        assert(strcmp(cd_ui_command(), "resume") == 0);
+        assert(strcmp(cd_ui_command(), "unlock") == 0);
         cd_ui_close();
     }
 }

@@ -1,0 +1,121 @@
+using System.Net;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+
+namespace CrossDevice;
+
+public partial class MainWindow
+{
+    private InputSession? session;
+    private long lastMove;
+    private bool ending;
+
+    private void SelectInputPeer(object sender, SelectionChangedEventArgs e)
+    {
+        var device = InputDevices.SelectedItem as Device;
+        InputFingerprint.Text = device?.Fingerprint ?? "请先配对设备。";
+        InputAddress.Text = IPEndPoint.TryParse(device?.Address ?? "", out var endpoint)
+            ? new IPEndPoint(endpoint.Address, 49182).ToString() : "";
+    }
+
+    private void ShowInput()
+    {
+        var current = session;
+        InputForm.IsEnabled = current == null;
+        EndInput.Visibility = current == null ? Visibility.Collapsed : Visibility.Visible;
+        Request.Visibility = current is { Hosting: false, Phase: "local" } ? Visibility.Visible : Visibility.Collapsed;
+        Accept.Visibility = Reject.Visibility = current is { Hosting: true, Phase: "pending" } ?
+            Visibility.Visible : Visibility.Collapsed;
+        Take.Visibility = current is { Phase: "remote" } or { Hosting: false, Phase: "pending" }
+            ? Visibility.Visible : Visibility.Collapsed;
+        InputLine.IsEnabled = SendLine.IsEnabled = current?.Sending == true;
+        Editor.IsReadOnly = current?.Hosting == false;
+        if (current?.Phase != "remote") Marker.Visibility = Visibility.Collapsed;
+        InputState.Text = current?.Phase switch
+        {
+            "pending" => "等待接收端确认",
+            "remote" => current.Hosting ? "对方正在控制本页协作区，本机编辑即可收回" : "正在控制对方协作区",
+            "local" => "本机控制",
+            "suspended" => "会话已暂停",
+            "deciding" => "正在确认…",
+            null => "会话已结束",
+            _ => "正在连接…"
+        };
+    }
+
+    private async void Host(object sender, RoutedEventArgs e) => await StartInput(true);
+    private async void Join(object sender, RoutedEventArgs e) => await StartInput(false);
+
+    private async Task StartInput(bool host)
+    {
+        if (session != null) return;
+        if (InputDevices.SelectedItem is not Device d) { InputState.Text = "请先配对设备。"; return; }
+        ending = false;
+        session = new InputSession(peer, host);
+        ShowInput();
+        string? error = null;
+        try
+        {
+            await session.Run(host ? "0.0.0.0:49182" : InputAddress.Text.Trim(), d.Fingerprint, ev =>
+            {
+                if (ending || closing) return;
+                if (ev.Event == "listening") InputState.Text = "等待加入   ·   " + LocalEndpoint(ev.Address);
+                if (ev.Event == "state") ShowInput();
+                if (ev.Event != "input") return;
+                if (ev.Input.TryGetProperty("Text", out var text))
+                {
+                    var caret = Editor.CaretIndex;
+                    Editor.Select(caret, 0);
+                    var value = text.GetString()!;
+                    Editor.SelectedText = value;
+                    Editor.CaretIndex = caret + value.Length;
+                }
+                if (ev.Input.TryGetProperty("Move", out var move))
+                {
+                    Canvas.SetLeft(Marker, move.GetProperty("x").GetDouble() / 65535 * Math.Max(0, Pad.ActualWidth - Marker.Width));
+                    Canvas.SetTop(Marker, move.GetProperty("y").GetDouble() / 65535 * Math.Max(0, Pad.ActualHeight - Marker.Height));
+                    Marker.Visibility = Visibility.Visible;
+                }
+            });
+        }
+        catch (Exception ex) { if (!ending) error = ex.Message; }
+        finally
+        {
+            session = null;
+            InputLine.Clear();
+            ShowInput();
+            if (error != null) InputState.Text = error;
+        }
+    }
+
+    private void FinishInput()
+    {
+        ending = true;
+        session?.End();
+        Marker.Visibility = Visibility.Collapsed;
+    }
+
+    private void InputAction(Action<InputSession> action)
+    {
+        if (session == null || ending) return;
+        try { action(session); }
+        catch (ArgumentException e) { InputState.Text = e.Message; }
+        catch (Exception e) { FinishInput(); InputState.Text = e.Message; }
+    }
+
+    private void RequestControl(object sender, RoutedEventArgs e) => InputAction(s => s.Request());
+    private void DecideControl(object sender, RoutedEventArgs e) => InputAction(s => { s.Decide(sender == Accept); ShowInput(); });
+    private void TakeControl(object? sender, EventArgs e) => InputAction(s => { s.Take(); ShowInput(); });
+    private void EndSession(object sender, RoutedEventArgs e) => FinishInput();
+    private void SendInput(object sender, RoutedEventArgs e) => InputAction(s => { s.Send(InputLine.Text); InputLine.Clear(); });
+
+    private void MovePointer(object sender, MouseEventArgs e)
+    {
+        if (session?.Sending != true || Environment.TickCount64 - lastMove < 16) return;
+        lastMove = Environment.TickCount64;
+        var point = e.GetPosition(Pad);
+        static ushort Scale(double p, double size) => (ushort)(Math.Clamp(p / Math.Max(1, size), 0, 1) * 65535);
+        InputAction(s => s.Move(Scale(point.X, Pad.ActualWidth), Scale(point.Y, Pad.ActualHeight)));
+    }
+}

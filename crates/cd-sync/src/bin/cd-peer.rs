@@ -237,13 +237,20 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         );
         io::stdout().flush()?;
     }
+    let mut commands = None;
     let (answer, closed) = if out.events
         && !clipboard
-        && !operation.starts_with("control")
+        && !input_options.native
         && std::env::var("CROSSDEVICE_WORKSPACE_STDIN").as_deref() == Ok("1")
     {
-        let (answer, closed) = workspace_pipe(operation.starts_with("pair"));
-        (Some(answer), Some(closed))
+        if operation.starts_with("control") {
+            let (rx, closed) = input::workspace_commands();
+            commands = Some(rx);
+            (None, Some(closed))
+        } else {
+            let (answer, closed) = workspace_pipe(operation.starts_with("pair"));
+            (Some(answer), Some(closed))
+        }
     } else {
         (None, None)
     };
@@ -340,7 +347,7 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
                         Role::Controller,
                     )
                 };
-                input::run(&node, &session, role, &input_options, out).await?;
+                input::run(&node, &session, role, &input_options, out, commands).await?;
             }
             _ => unreachable!(),
         }

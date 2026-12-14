@@ -9,6 +9,7 @@ description = "QUIC-based cross-device pairing and synchronization protocol"
 
 [dependencies]
 cd-core.workspace = true
+cd-geometry.workspace = true
 cd-proto.workspace = true
 cd-transport.workspace = true
 cd-store.workspace = true

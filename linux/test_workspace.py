@@ -110,6 +110,47 @@ def check(peer, root):
             print(
                 "GTK: isolated clipboard text, OS write receipt and cancellation passed"
             )
+        a.go("control")
+        b.go("control")
+        b.input_bind = "127.0.0.1:0"
+        b.start_input(True)
+        until(lambda: "127.0.0.1:" in b.input_status.get_text(), b)
+        bind = b.input_status.get_text().split()[-1]
+        a.input_address.set_text(bind)
+        a.start_input(False)
+
+        def phase(value):
+            until(lambda: a.control_phase == b.control_phase == value, a, b)
+
+        phase("local")
+        a.input_request.emit("clicked")
+        phase("pending")
+        b.input_reject.emit("clicked")
+        phase("local")
+        a.input_request.emit("clicked")
+        phase("pending")
+        b.input_accept.emit("clicked")
+        phase("remote")
+        a.input_line.set_text("编辑 🦀")
+        a.input_send.emit("clicked")
+        a.move_input(None, 15, 15)
+        until(lambda: b.input_buffer.get_char_count() and b.marker.get_visible(), a, b)
+        assert b.input_buffer.get_text(*b.input_buffer.get_bounds(), False) == "编辑 🦀"
+        b.take_input()
+        b.input_event(dict(event="state", phase="remote", serial=b.control_serial))
+        b.input_event(
+            dict(event="input", serial=b.control_serial, input={"Text": "late"})
+        )
+        assert not b.control_allowed and not b.marker.get_visible()
+        assert b.input_buffer.get_text(*b.input_buffer.get_bounds(), False) == "编辑 🦀"
+        phase("local")
+        a.go("send")
+        until(lambda: not a.jobs and not b.jobs, a, b)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.bind(("127.0.0.1", int(bind.split(":")[-1])))
+        print(
+            "GTK: explicit handoff, rejection, app-only input, take back and session cleanup passed"
+        )
         peer_b = b.identity.get_text()
         a.rename(peer_b, "书房")
         a.local_label.set_text("手提电脑")

@@ -514,6 +514,7 @@ dependencies = [
  "cc",
  "cd-core",
  "cd-files",
+ "cd-geometry",
  "cd-proto",
  "cd-store",
  "cd-transport",

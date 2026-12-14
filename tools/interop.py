@@ -145,6 +145,32 @@ class Worker:
             self.start("forget", args[0])
             self.end(True)
             return
+        if action in ("control-listen", "control"):
+            self.start(action, *args)
+            if action == "control-listen":
+                return self.event("listening")["address"]
+            return
+        if action == "phase":
+            event = self.event("state")
+            check(
+                [event["phase"], event["serial"]] == list(args),
+                "Unexpected control state",
+            )
+            return
+        if action == "input":
+            event = self.event("input")
+            check(
+                event["serial"] == 2 and event["input"] == {"Text": "Test 交接"},
+                "Unexpected app input",
+            )
+            return
+        if action == "stop-control":
+            self.close()
+            return
+        if action == "disconnected":
+            self.event("state", "error")
+            self.end(False)
+            return
         if action in ("clipboard-listen", "clipboard-send"):
             address, peer = args
             self.start(action, address, peer)
@@ -185,7 +211,7 @@ class Worker:
             e = self.event("compare")
             return [e["fingerprint"], e["code"]]
         if action == "answer":
-            self.child.stdin.write(args[0].encode("ascii") + b"\n")
+            self.child.stdin.write(args[0].encode("utf-8") + b"\n")
             self.child.stdin.flush()
             return
         if action == "done":
@@ -328,6 +354,44 @@ def transfer(a, b, name, alias=None, failure=None):
     )
 
 
+def collaboration(sender, receiver):
+    address = receiver.call(
+        "control-listen", f"{receiver.bind}:{49180 if receiver.fixed else 0}", sender.fp
+    )
+    sender.call(
+        "control", receiver.connect + ":" + address.rsplit(":", 1)[1], receiver.fp
+    )
+
+    def phase(name, serial):
+        for device in (sender, receiver):
+            device.call("phase", name, serial)
+
+    phase("local", 0)
+    sender.call("answer", "handoff")
+    phase("pending", 1)
+    receiver.call("answer", "reject 1")
+    phase("local", 1)
+    sender.call("answer", "handoff")
+    phase("pending", 2)
+    receiver.call("answer", "accept 2")
+    phase("remote", 2)
+    sender.call("answer", "text Test 交接")
+    receiver.call("input")
+    receiver.call("answer", "take")
+    phase("local", 2)
+    sender.call("answer", "handoff")
+    phase("pending", 3)
+    receiver.call("answer", "accept 3")
+    phase("remote", 3)
+    sender.call("stop-control")
+    receiver.call("phase", "local", 3)
+    receiver.call("disconnected")
+    print(
+        "  app-only control, rejection, grant, text, local priority and disconnect passed",
+        flush=True,
+    )
+
+
 def suite(a, b):
     check(a.fp != b.fp, "Identities must be independent")
     for sender, receiver in ((a, b), (b, a)):
@@ -352,6 +416,7 @@ def suite(a, b):
         sender.call("done", "clipboard_done", receiver.fp)
         receiver.call("done", "clipboard_done", sender.fp)
         print("  synthetic text and apply acknowledgement passed", flush=True)
+        collaboration(sender, receiver)
         transfer(sender, receiver, EMPTY)
         transfer(sender, receiver, SMALL)
         sender.call("change")

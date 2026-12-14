@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="CrossDevice" Icon="CrossDevice.ico" Width="998" Height="740"
     MinWidth="800" MinHeight="540" WindowStartupLocation="CenterScreen"
-    UseLayoutRounding="True" FontSize="14" Closing="OnClosing" Loaded="Start">
+    UseLayoutRounding="True" FontSize="14" Closing="OnClosing" Loaded="Start" Deactivated="TakeControl">
   <Window.Resources>
     <Style x:Key="Title" TargetType="TextBlock">
       <Setter Property="FontSize" Value="28"/>
@@ -84,6 +84,7 @@
         <ListBoxItem Tag="&#xE896;">本机收件箱</ListBoxItem>
         <ListBoxItem Tag="&#xE81C;">活动记录</ListBoxItem>
         <ListBoxItem Tag="&#xE77F;">剪贴板</ListBoxItem>
+        <ListBoxItem Tag="&#xE765;">应用内协作</ListBoxItem>
         <ListBoxItem Tag="&#xE713;">本机资料</ListBoxItem>
       </ListBox>
     </DockPanel>
@@ -203,6 +204,39 @@
             </Border>
             <TextBlock Margin="0,18,0,12" x:Name="ClipState" Style="{StaticResource Hint}"/>
             <Button x:Name="CancelText" Click="StopText" Visibility="Collapsed" Content="取消授权"/>
+          </StackPanel>
+
+          <StackPanel Visibility="Collapsed" x:Name="InputPage">
+            <TextBlock Style="{StaticResource Title}" Text="应用内协作"/>
+            <TextBlock Style="{StaticResource Hint}" Text="接收端逐次确认。只共享本页文字和指针，不会控制其他应用。切换页面将结束会话。"/>
+            <Border Style="{StaticResource Section}">
+              <StackPanel x:Name="InputForm">
+                <ComboBox x:Name="InputDevices" SelectionChanged="SelectInputPeer" AutomationProperties.Name="协作设备"/>
+                <TextBlock x:Name="InputFingerprint" Style="{StaticResource Hint}" Margin="0,6"/>
+                <TextBox x:Name="InputAddress" AutomationProperties.Name="对方协作地址" ToolTip="例如 192.168.1.20:49182"/>
+                <WrapPanel Margin="0,16,0,0">
+                  <Button Click="Host" Style="{StaticResource MainAction}" Content="共享本机协作区"/>
+                  <Button Click="Join" Margin="10,0,0,0" Content="加入对方"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+            <TextBlock x:Name="InputState" Style="{StaticResource Caption}" Text="会话已关闭" TextWrapping="Wrap"/>
+            <WrapPanel>
+              <Button x:Name="Request" Content="申请交接" Visibility="Collapsed" Click="RequestControl"/>
+              <Button x:Name="Accept" Content="允许本次交接" Visibility="Collapsed" Click="DecideControl"/>
+              <Button x:Name="Reject" Content="拒绝" Margin="10,0,0,0" Visibility="Collapsed" Click="DecideControl"/>
+              <Button x:Name="Take" Content="本机收回" Visibility="Collapsed" Click="TakeControl"/>
+              <Button x:Name="EndInput" Content="结束会话" Margin="10,0,0,0" Visibility="Collapsed" Click="EndSession"/>
+            </WrapPanel>
+            <TextBox x:Name="Editor" Height="126" Margin="0,12" AcceptsReturn="True" TextWrapping="Wrap"
+                 PreviewKeyDown="TakeControl" PreviewMouseDown="TakeControl" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="协作文字"/>
+            <Canvas x:Name="Pad" Height="62" Background="#28319684" MouseMove="MovePointer" ClipToBounds="True">
+              <Ellipse x:Name="Marker" Width="14" Height="14" Fill="#319684" Visibility="Collapsed"/>
+            </Canvas>
+            <DockPanel Margin="0,12,0,0">
+              <Button x:Name="SendLine" DockPanel.Dock="Right" Content="发送文字" Click="SendInput" Margin="10,0,0,0" IsEnabled="False"/>
+              <TextBox x:Name="InputLine" AutomationProperties.Name="发给对方的一行文字" IsEnabled="False"/>
+            </DockPanel>
           </StackPanel>
 
           <StackPanel Visibility="Collapsed">

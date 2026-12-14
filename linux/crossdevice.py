@@ -312,6 +312,12 @@ class Workspace(Gtk.ApplicationWindow):
                 self.inbox_page(),
             ),
             (
+                "control",
+                tr("Collaboration", "应用内协作"),
+                "input-keyboard-symbolic",
+                self.input_page(),
+            ),
+            (
                 "clipboard",
                 tr("Clipboard", "剪贴板"),
                 "edit-paste-symbolic",
@@ -363,6 +369,10 @@ class Workspace(Gtk.ApplicationWindow):
         self.refresh_addresses()
         self.show_history()
         self.navigate()
+        self.connect(
+            "notify::is-active",
+            lambda *_: self.take_input() if not self.is_active() else None,
+        )
         self.run_peer("peers")
 
     def go(self, key):
@@ -371,6 +381,8 @@ class Workspace(Gtk.ApplicationWindow):
 
     def navigate(self, *_):
         key = self.pages.get_visible_child_name()
+        if key != "control" and self.control_peer:
+            self.stop_input()
         if key != "clipboard" and self.clip_peer:
             self.stop_clip()
         for page, nav in self.nav.items():
@@ -497,6 +509,10 @@ class Workspace(Gtk.ApplicationWindow):
         self.clip_devices.set_model(Gtk.StringList.new(self.trusted))
         if selected in self.trusted:
             self.clip_devices.set_selected(self.trusted.index(selected))
+        self.input_devices.set_model(Gtk.StringList.new(self.trusted))
+        if selected in self.trusted:
+            self.input_devices.set_selected(self.trusted.index(selected))
+        self.input_selection()
         self.clip_selection()
         self.select_device()
 
@@ -539,6 +555,8 @@ class Workspace(Gtk.ApplicationWindow):
         ):
             if peer == self.batch_peer and "send" in self.jobs:
                 self.cancel_batch()
+            if self.control_peer == peer:
+                self.stop_input()
             if self.clip_peer == peer:
                 self.stop_clip()
             self.forgetting = peer
@@ -869,6 +887,283 @@ class Workspace(Gtk.ApplicationWindow):
 
         dialog.connect("response", selected)
         dialog.show()
+
+    def input_page(self):
+        self.control_peer = ""
+        self.control_phase = "local"
+        self.control_serial = 0
+        self.control_allowed = False
+        self.control_join = False
+        self.input_devices = Gtk.DropDown(model=Gtk.StringList.new([]))
+        self.input_address = address(49182)
+        self.input_status = text(tr("Session off", "会话已关闭"), "title-3")
+        self.status["control"] = self.input_status
+        self.input_bind = "0.0.0.0:49182"
+        self.input_label = text("", "title-3")
+        self.input_peer = text("", "dim-label")
+        self.input_devices.connect("notify::selected", self.input_selection)
+        self.input_form = section(
+            self.input_label,
+            self.input_devices,
+            self.input_address,
+            row(
+                button(
+                    tr("Host", "共享本机协作区"), lambda: self.start_input(True), True
+                ),
+                button(tr("Join", "加入对方"), lambda: self.start_input(False)),
+            ),
+        )
+        self.input_request = button(
+            tr("Request control", "申请交接"),
+            lambda: self.control_command("handoff"),
+            True,
+        )
+        self.input_accept = button(
+            tr("Allow this request", "允许本次交接"),
+            lambda: self.accept_input(True),
+            True,
+        )
+        self.input_reject = button(
+            tr("Reject", "拒绝"), lambda: self.accept_input(False)
+        )
+        self.input_take = button(tr("Take back", "本机收回"), self.take_input)
+        self.input_end = button(tr("End session", "结束会话"), self.stop_input)
+        self.input_line = Gtk.Entry(
+            hexpand=True,
+            placeholder_text=tr(
+                "Send one line while controlling", "交接后可发送一行文字"
+            ),
+        )
+        self.input_send = button(tr("Send text", "发送文字"), self.send_input)
+        self.input_line.connect("activate", lambda _: self.send_input())
+        self.input_buffer = Gtk.TextBuffer()
+        self.input_editor = Gtk.TextView(
+            buffer=self.input_buffer,
+            wrap_mode=Gtk.WrapMode.WORD_CHAR,
+            top_margin=12,
+            left_margin=12,
+            bottom_margin=12,
+            right_margin=12,
+        )
+        key = Gtk.EventControllerKey()
+        key.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        key.connect("key-pressed", lambda *_: self.take_input() or False)
+        self.input_editor.add_controller(key)
+        click = Gtk.GestureClick()
+        click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        click.connect("pressed", lambda *_: self.take_input())
+        self.input_editor.add_controller(click)
+        self.input_pad = Gtk.Fixed(hexpand=True, height_request=64)
+        self.input_pad.add_css_class("surface")
+        self.marker = Gtk.Label(label="●", visible=False)
+        self.input_pad.put(self.marker, 0, 0)
+        self.last_motion = 0
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", self.move_input)
+        self.input_pad.add_controller(motion)
+        self.input_view = section(scroll(self.input_editor, 120), self.input_pad)
+        self.control_widgets()
+        return row(
+            text(tr("App collaboration", "应用内协作"), "headline"),
+            text(
+                tr(
+                    "Input stays in this workspace. Each request needs approval. No global keyboard or mouse control.",
+                    "输入仅作用于本页协作区，每次交接均需接收端确认。未开启系统键鼠控制。",
+                ),
+                "dim-label",
+            ),
+            self.input_form,
+            self.input_peer,
+            self.input_status,
+            row(
+                self.input_request,
+                self.input_accept,
+                self.input_reject,
+                self.input_take,
+                self.input_end,
+            ),
+            self.input_view,
+            row(self.input_line, self.input_send),
+            vertical=True,
+        )
+
+    def input_selection(self, *_):
+        item = self.input_devices.get_selected_item()
+        peer = item.get_string() if item else ""
+        self.input_label.set_text(
+            self.label(peer) if peer else tr("Pair a device first", "请先配对设备")
+        )
+        addr = self.contacts.get(peer, {}).get("address", "")
+        self.input_address.set_text(
+            addr.rsplit(":", 1)[0] + ":49182" if ":" in addr else ""
+        )
+
+    def control_widgets(self):
+        on = bool(self.control_peer)
+        self.input_form.set_sensitive(not on)
+        self.input_form.set_visible(not on)
+        self.input_peer.set_visible(on)
+        if on:
+            self.input_peer.set_text(
+                self.label(self.control_peer) + " · " + self.control_peer
+            )
+        self.input_send.set_visible(on and self.control_join)
+        self.input_line.set_visible(on and self.control_join)
+        self.input_request.set_visible(
+            on and self.control_join and self.control_phase == "local"
+        )
+        deciding = on and not self.control_join and self.control_phase == "pending"
+        self.input_accept.set_visible(deciding)
+        self.input_reject.set_visible(deciding)
+        self.input_end.set_visible(on)
+        self.input_take.set_visible(
+            on
+            and not deciding
+            and self.control_phase in ("pending", "remote", "returning")
+        )
+        sending = on and self.control_join and self.control_phase == "remote"
+        self.input_line.set_sensitive(sending)
+        self.input_send.set_sensitive(sending)
+        self.input_editor.set_editable(not on or not self.control_join)
+        self.input_view.set_sensitive(not on or not self.control_join or sending)
+
+    def start_input(self, receive):
+        item = self.input_devices.get_selected_item()
+        if not item or self.control_peer:
+            return
+        peer = item.get_string()
+        if peer not in self.trusted:
+            return
+        self.control_join = not receive
+        self.control_peer = peer
+        self.control_allowed = False
+        self.control_phase = "connecting"
+        self.control_serial = 0
+        self.blocked_serial = 0
+        self.input_status.set_text(tr("Connecting…", "正在连接…"))
+        self.control_widgets()
+        if not self.run_peer(
+            "control-listen" if receive else "control",
+            self.input_bind if receive else self.input_address.get_text().strip(),
+            peer,
+        ):
+            self.control_peer = ""
+            self.control_widgets()
+
+    def control_command(self, command):
+        if job := self.jobs.get("control"):
+            job.answer(command)
+
+    def accept_input(self, allow):
+        if not self.control_join and self.control_phase == "pending":
+            self.control_command(
+                ("accept" if allow else "reject") + f" {self.control_serial}"
+            )
+            if not allow:
+                self.blocked_serial = self.control_serial
+            self.control_phase = "deciding"
+            self.control_widgets()
+
+    def take_input(self):
+        if not self.control_peer:
+            return
+        if self.control_phase in ("pending", "deciding", "remote", "returning"):
+            self.control_allowed = False
+            self.blocked_serial = self.control_serial
+            self.control_phase = "local"
+            self.control_widgets()
+            self.control_command("take")
+            self.input_status.set_text(tr("Local control", "本机控制"))
+            self.marker.set_visible(False)
+
+    def send_input(self):
+        value = self.input_line.get_text()
+        if (
+            self.control_peer
+            and self.control_join
+            and self.control_phase == "remote"
+            and value
+            and len(value.encode()) <= 4096
+            and not any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in value)
+        ):
+            self.control_command("text " + value)
+            self.input_line.set_text("")
+
+        elif self.control_phase == "remote":
+            self.input_status.set_text(
+                tr(
+                    "Use one line of up to 4096 UTF-8 bytes.",
+                    "每次可发送一行，最多 4096 个 UTF-8 字节。",
+                )
+            )
+
+    def move_input(self, _, x, y):
+        if self.control_peer and self.control_join and self.control_phase == "remote":
+            now = time.monotonic()
+            if now - self.last_motion < 0.016:
+                return
+            self.last_motion = now
+            width = max(1, self.input_pad.get_width())
+            height = max(1, self.input_pad.get_height())
+            self.control_command(
+                f"move {max(0, min(65535, round(x / width * 65535)))} {max(0, min(65535, round(y / height * 65535)))}"
+            )
+
+    def input_event(self, event):
+        kind = event["event"]
+        if kind == "state":
+            if event["serial"] < self.control_serial or (
+                event["phase"] in ("remote", "pending")
+                and event["serial"] <= self.blocked_serial
+            ):
+                return
+            self.control_phase = event["phase"]
+            self.control_serial = event["serial"]
+            self.control_allowed = (
+                not self.control_join and self.control_phase == "remote"
+            )
+            self.input_status.set_text(
+                {
+                    "local": tr("Local control", "本机控制"),
+                    "pending": tr("Awaiting consent", "等待接收端确认"),
+                    "remote": tr(
+                        "Peer controls this area"
+                        if not self.control_join
+                        else "Controlling the peer area",
+                        "对方正在控制本页协作区"
+                        if not self.control_join
+                        else "正在控制对方协作区",
+                    ),
+                    "suspended": tr("Session suspended", "会话已暂停"),
+                    "returning": tr("Returning control", "正在归还控制"),
+                }.get(self.control_phase, self.control_phase)
+            )
+            if self.control_phase != "remote":
+                self.marker.set_visible(False)
+            self.control_widgets()
+        elif (
+            kind == "input"
+            and self.control_allowed
+            and event["serial"] == self.control_serial
+        ):
+            value = event["input"]
+            if "Text" in value:
+                self.input_buffer.insert_at_cursor(value["Text"])
+            elif "Move" in value:
+                move = value["Move"]
+                self.input_pad.move(
+                    self.marker,
+                    max(0, self.input_pad.get_width() - 18) * move["x"] / 65535,
+                    max(0, self.input_pad.get_height() - 20) * move["y"] / 65535,
+                )
+                self.marker.set_visible(True)
+
+    def stop_input(self):
+        self.control_allowed = False
+        self.marker.set_visible(False)
+        self.input_line.set_text("")
+        if job := self.jobs.get("control"):
+            job.stop()
 
     def clipboard_page(self):
         self.clip_reader = None
@@ -1210,6 +1505,8 @@ class Workspace(Gtk.ApplicationWindow):
 
     def run_peer(self, operation, *args):
         key = "pair" if operation == "pair-listen" else operation
+        if operation == "control-listen":
+            key = "control"
         if operation.startswith("clipboard-"):
             key = "clipboard"
         if self.closed or key in self.jobs:
@@ -1262,6 +1559,14 @@ class Workspace(Gtk.ApplicationWindow):
                 self.pages.set_visible_child_name("send")
         elif key == "clipboard":
             self.end_clip()
+        elif key == "control":
+            self.control_peer = ""
+            self.control_allowed = False
+            self.marker.set_visible(False)
+            self.input_line.set_text("")
+            if not code and not job.cancelled and not job.error:
+                self.input_status.set_text(tr("Session ended", "会话已结束"))
+            self.control_widgets()
         elif key == "forget" and not code:
             self.trusted.remove(self.forgetting)
             self.contacts.pop(self.forgetting, None)
@@ -1308,6 +1613,8 @@ class Workspace(Gtk.ApplicationWindow):
             self.persist()
             status.set_text(tr("Paired · ", "已配对 · ") + self.label(peer))
             self.clear_code()
+        elif kind in ("state", "input") and key == "control":
+            self.input_event(event)
         elif kind in ("clipboard_done", "clipboard_apply"):
             self.clip_event(event)
         elif kind == "compare":
@@ -1383,6 +1690,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.closed = True
         self.unwatch()
         self.stop_clip()
+        self.stop_input()
         self.pending.clear()
         for job in self.jobs.values():
             job.stop()

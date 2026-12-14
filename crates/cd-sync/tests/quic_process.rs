@@ -618,3 +618,33 @@ async fn clipboard_requires_two_one_time_grants_and_a_successful_os_write() {
     revoked.json("error").await;
     revoked.exit(false).await;
 }
+
+#[tokio::test]
+async fn unlocking_cannot_restore_a_grant_or_override_permission_loss() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("A");
+    let bob = dir.path().join("B");
+    let (a, b) = pair(&alice, &bob, true).await;
+    let (mut ctl, mut dst) = input_pair(&alice, &bob, &a, &b, &[]).await;
+    ctl.answer("handoff").await;
+    both_state(&mut ctl, &mut dst, "pending 1").await;
+    dst.answer("accept 1").await;
+    both_state(&mut ctl, &mut dst, "remote 1").await;
+    dst.answer("lock").await;
+    assert_eq!(dst.field("STATE ").await, "suspended 1");
+    assert_eq!(ctl.field("STATE ").await, "local 1");
+    dst.answer("permission off").await;
+    dst.answer("unlock").await;
+    ctl.answer("edge").await;
+    assert_eq!(ctl.field("STATE ").await, "pending 2");
+    assert_eq!(ctl.field("STATE ").await, "local 2");
+    assert_eq!(dst.field("STATE ").await, "suspended 2");
+    dst.answer("permission on").await;
+    assert_eq!(dst.field("STATE ").await, "local 2");
+    ctl.answer("text stale").await;
+    ctl.field("IGNORED ").await;
+    ctl.answer("handoff").await;
+    both_state(&mut ctl, &mut dst, "pending 3").await;
+    dst.answer("reject 3").await;
+    both_state(&mut ctl, &mut dst, "local 3").await;
+}

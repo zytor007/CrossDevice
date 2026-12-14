@@ -1,0 +1,74 @@
+using System.Text;
+
+namespace CrossDevice;
+
+/// One app-local session. Only a fresh, explicit grant can open the editor.
+public sealed class InputSession(Peer peer, bool hosting)
+{
+    private ulong serial, blocked;
+    private bool ended;
+    public bool Hosting => hosting;
+    public string Phase { get; private set; } = "connecting";
+    public bool Sending => !hosting && Phase == "remote" && !ended;
+
+    public async Task Run(string address, string fingerprint, Action<PeerEvent> publish)
+    {
+        try
+        {
+            await peer.Run(e =>
+            {
+                if (ended) return;
+                if (e.Event == "state")
+                {
+                    if (e.Serial < serial || (e.Phase is "pending" or "remote" && e.Serial <= blocked)) return;
+                    serial = e.Serial;
+                    Phase = e.Phase;
+                }
+                if (e.Event == "input" && (!hosting || Phase != "remote" || e.Serial != serial)) return;
+                publish(e);
+            }, hosting ? "control-listen" : "control", address, fingerprint);
+        }
+        finally { ended = true; Phase = "local"; }
+    }
+
+    public void Request()
+    {
+        if (!hosting && !ended && Phase == "local") peer.Command("handoff");
+    }
+
+    public void Decide(bool allow)
+    {
+        if (!hosting || ended || Phase != "pending") return;
+        if (!allow) blocked = serial;
+        Phase = "deciding";
+        peer.Command((allow ? "accept " : "reject ") + serial);
+    }
+
+    public void Take()
+    {
+        if (ended || Phase is "local" or "suspended" or "connecting") return;
+        blocked = serial;
+        Phase = "local";
+        peer.Command("take");
+    }
+
+    public void Move(ushort x, ushort y)
+    {
+        if (Sending) peer.Command($"move {x} {y}");
+    }
+
+    public void Send(string text)
+    {
+        if (!Sending) return;
+        if (Encoding.UTF8.GetByteCount(text) is < 1 or > 4096 || text.Any(char.IsControl))
+            throw new ArgumentException("每次可发送一行，最多 4096 个 UTF-8 字节。");
+        peer.Command("text " + text);
+    }
+
+    public void End()
+    {
+        ended = true;
+        Phase = "local";
+        peer.Stop("control");
+    }
+}

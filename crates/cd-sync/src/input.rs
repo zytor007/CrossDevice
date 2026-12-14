@@ -1,6 +1,7 @@
 //! Input routing for a single mutually trusted connection. The receiver approves each handoff.
 
 use crate::{NetworkNode, TrustedConnection};
+pub mod screens;
 use cd_core::ownership::constants::DISCONNECTED_THRESHOLD_MS;
 use cd_core::{Instant, OwnershipEvent as Event, OwnershipMachine, OwnershipState};
 pub use cd_proto::collaboration::{Button, EditKey, InputEvent};
@@ -40,6 +41,8 @@ pub enum Command {
     Take,
     Suspend,
     Resume,
+    Locked(bool),
+    Permission(bool),
     Fullscreen(bool),
     Drag(bool),
     Input(InputEvent),
@@ -84,6 +87,9 @@ struct Routing {
     local: String,
     peer: String,
     serial: u64,
+    locked: bool,
+    interrupted: bool,
+    denied: bool,
 }
 
 impl Routing {
@@ -94,6 +100,9 @@ impl Routing {
             peer,
             role,
             serial: 0,
+            locked: false,
+            interrupted: false,
+            denied: false,
         }
     }
 
@@ -197,16 +206,32 @@ impl Routing {
                 self.take();
                 self.release_frame()
             }
-            C::Suspend => {
-                self.machine.on_event(Event::SystemInterrupt);
+            C::Suspend | C::Resume | C::Locked(_) | C::Permission(_) => {
+                // Unlock must never restore a missing permission, or vice versa.
+                let event = match cmd {
+                    C::Suspend | C::Resume => {
+                        self.interrupted = matches!(cmd, C::Suspend);
+                        Event::SystemInterrupt
+                    }
+                    C::Locked(value) => {
+                        self.locked = value;
+                        Event::LockScreenTriggered
+                    }
+                    C::Permission(allowed) => {
+                        self.denied = !allowed;
+                        Event::PermissionsLost
+                    }
+                    _ => unreachable!(),
+                };
+                if !self.locked && !self.interrupted && !self.denied {
+                    self.machine.on_event(Event::ScreenUnlocked);
+                    return Ok(None);
+                }
+                self.machine.on_event(event);
                 return Ok(
                     matches!(phase, Phase::Pending | Phase::Remote | Phase::Returning)
                         .then(|| self.release_frame()),
                 );
-            }
-            C::Resume => {
-                self.machine.on_event(Event::ScreenUnlocked);
-                return Ok(None);
             }
             C::Fullscreen(on) => {
                 self.machine.on_event(if on {
@@ -411,6 +436,9 @@ pub async fn run_session(
                 }
                 (recv, message) = &mut incoming => {
                     let frame = message?;
+                    if matches!(frame, Frame::Input{..}|Frame::Granted(_)|Frame::Offer(_)) && !node.is_peer_trusted(&session.peer_fingerprint) {
+                        return Err(InputError::Revoked);
+                    }
                     if !ending { last_seen = Instant::now(); }
                     incoming.as_mut().set(next_frame(recv));
                     if frame == Frame::End {
@@ -428,6 +456,9 @@ pub async fn run_session(
                 }
                 command = commands.recv(), if !ending => {
                     if let Some(expired) = routing.expire(Instant::now()) { send_frame(&mut send, &expired).await?; }
+                    if matches!(command, Some(Command::Accept(_)|Command::Input(_)|Command::File(_))) && !node.is_peer_trusted(&session.peer_fingerprint) {
+                        return Err(InputError::Revoked);
+                    }
                     match command {
                         Some(Command::File(path)) => {
                             if !peer_inbox {

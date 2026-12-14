@@ -30,6 +30,7 @@
 @property BOOL edgeArmed;
 @property NSString *phase;
 @property unsigned long long serial;
+@property unsigned long long blocked;
 - (void)enqueue:(NSString *)command;
 - (void)take;
 @end
@@ -162,7 +163,8 @@ static CDWindow *ui;
     [self.commands addObject:command];
 }
 - (void)take {
-    if (!self.active) return;
+    if (!self.active && ![self.phase isEqual:@"pending"]) return;
+    self.blocked = self.serial;
     self.active = NO;
     [self.commands removeAllObjects];
     [self enqueue:@"take"];
@@ -211,16 +213,22 @@ static CDWindow *ui;
     [self.window makeFirstResponder:self.pad];
 }
 - (void)windowDidResignKey:(NSNotification *)notification {
-    if (self.controller) [self take];
+    [self take];
 }
 - (void)windowDidEnterFullScreen:(NSNotification *)notification { [self enqueue:@"fullscreen on"]; }
 - (void)windowDidExitFullScreen:(NSNotification *)notification { [self enqueue:@"fullscreen off"]; }
 - (void)sleep:(NSNotification *)notification {
+    self.blocked = self.serial;
     self.active = NO;
-    [self.commands removeAllObjects];
     [self enqueue:@"suspend"];
 }
 - (void)wake:(NSNotification *)notification { [self enqueue:@"resume"]; }
+- (void)lockSession:(NSNotification *)notification {
+    self.blocked = self.serial;
+    self.active = NO;
+    [self enqueue:@"lock"];
+}
+- (void)unlockSession:(NSNotification *)notification { [self enqueue:@"unlock"]; }
 - (void)windowWillClose:(NSNotification *)notification {
     self.active = NO;
     [self.commands removeAllObjects];
@@ -361,10 +369,10 @@ int cd_ui_open(int controller, const char *path) {
             [ui.window makeFirstResponder:ui.note];
         }
         NSNotificationCenter *nc = NSWorkspace.sharedWorkspace.notificationCenter;
-        for (NSString *name in @[NSWorkspaceWillSleepNotification, NSWorkspaceSessionDidResignActiveNotification])
-            [nc addObserver:ui selector:@selector(sleep:) name:name object:nil];
-        for (NSString *name in @[NSWorkspaceDidWakeNotification, NSWorkspaceSessionDidBecomeActiveNotification])
-            [nc addObserver:ui selector:@selector(wake:) name:name object:nil];
+        [nc addObserver:ui selector:@selector(sleep:) name:NSWorkspaceWillSleepNotification object:nil];
+        [nc addObserver:ui selector:@selector(wake:) name:NSWorkspaceDidWakeNotification object:nil];
+        [nc addObserver:ui selector:@selector(lockSession:) name:NSWorkspaceSessionDidResignActiveNotification object:nil];
+        [nc addObserver:ui selector:@selector(unlockSession:) name:NSWorkspaceSessionDidBecomeActiveNotification object:nil];
         [ui.window center];
         // Scripted AppKit checks drive the views directly. Keep the user's
         // keyboard focus outside the temporary note during those checks.
@@ -383,7 +391,7 @@ void cd_ui_state(const char *state, unsigned long long serial) {
         ui.serial = serial;
         BOOL local = [ui.phase isEqual:@"local"];
         BOOL pending = [ui.phase isEqual:@"pending"];
-        ui.active = [ui.phase isEqual:@"remote"];
+        ui.active = [ui.phase isEqual:@"remote"] && serial > ui.blocked;
         [ui.pad setNeedsDisplay:YES];
         ui.note.showPeer = NO;
         [ui.note setNeedsDisplay:YES];
