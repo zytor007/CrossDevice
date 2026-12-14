@@ -227,7 +227,7 @@ fn try_pair(first: &MonitorInfo, second: &MonitorInfo, first_side: Side) -> Opti
         Side::Bottom => second_rect.top() - first_rect.bottom(),
         Side::Top => first_rect.top() - second_rect.bottom(),
     };
-    if gap_mm < -EPS_MM || gap_mm > MAX_GAP_MM {
+    if !(-EPS_MM..=MAX_GAP_MM).contains(&gap_mm) {
         return None;
     }
 
@@ -273,6 +273,14 @@ mod tests {
         assert!((pair.overlap_mm() - 183.0).abs() < 0.1);
         assert!((pair.coverage_of(linux) - 183.0 / 360.0).abs() < 1e-6);
         assert!((pair.coverage_of(air) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn an_unknown_gap_cannot_form_a_handoff_edge() {
+        let mut layout = presets::compose_air(presets::macbook_air_13(), MAX_GAP_MM);
+        assert_eq!(pair_all(&layout.screens).len(), 1);
+        layout.screens[1].origin_mm.x = f64::NAN;
+        assert!(pair_all(&layout.screens).is_empty());
     }
 
     #[test]
