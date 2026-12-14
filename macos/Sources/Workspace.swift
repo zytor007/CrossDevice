@@ -3,6 +3,26 @@ import Combine
 import Darwin
 import Foundation
 
+extension ScreenSample {
+    static func current() -> [ScreenSample] {
+        NSScreen.screens.compactMap { screen in
+            guard let n = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
+            let id = n.uint32Value
+            let rect = CGDisplayBounds(id)
+            let mode = CGDisplayCopyDisplayMode(id)
+            let mm = CGDisplayScreenSize(id)
+            let known = mm.width > 10 && mm.height > 10
+            let rotation = Int(CGDisplayRotation(id)) % 360
+            let swap = rotation == 90 || rotation == 270
+            return ScreenSample(x: Int(rect.minX), y: Int(rect.minY), width: Int(screen.frame.width),
+                height: Int(screen.frame.height), pixels_w: mode?.pixelWidth ?? CGDisplayPixelsWide(id),
+                pixels_h: mode?.pixelHeight ?? CGDisplayPixelsHigh(id), scale: screen.backingScaleFactor,
+                mm_w: known ? (swap ? mm.height : mm.width) : nil, mm_h: known ? (swap ? mm.width : mm.height) : nil,
+                rotation: rotation)
+        }
+    }
+}
+
 final class Workspace: ObservableObject {
     let nearby = Nearby()
     @Published var page: Page = .home
@@ -144,12 +164,30 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func savePlacement(_ peer: String, side: String, dead: Int) {
+    func applyRoute(_ peer: String, _ route: ScreenRoute) {
         guard peers.contains(peer) else { return }
-        editStore {
-            $0.devices[peer, default: DeviceInfo()].edge = side
-            $0.devices[peer, default: DeviceInfo()].deadZone = dead
+        if !route.revision.isEmpty {
+            guard let run = runs[.note], run.active, !run.stopping, run.phase == "local",
+                run.peer == peer, run.revision == route.revision, let process = processes[.note] else { return }
+            guard run.localScreens == ScreenSample.current() else { screensChanged(); return }
+            do {
+                let data = try JSONEncoder().encode(route)
+                try process.answer("map " + String(decoding: data, as: UTF8.self))
+            } catch { problem = "会话已结束，请重新连接。"; return }
         }
+        editStore { $0.devices[peer, default: DeviceInfo()].route = route }
+    }
+
+    func screensChanged() {
+        if let run = runs[.note], run.active, !run.localScreens.isEmpty, run.localScreens != ScreenSample.current() {
+            stop(.note)
+            problem = "显示器布局已变化，请重新连接便笺并确认布局。"
+        }
+    }
+
+    func disableRoute(_ peer: String) {
+        guard let run = runs[.note], run.active, run.peer == peer, run.mapping?.valid == true else { return }
+        try? processes[.note]?.answer("unmap")
     }
     func enableNearby(_ enabled: Bool) {
         editStore { $0.discovery = enabled }
@@ -259,7 +297,7 @@ final class Workspace: ObservableObject {
     /// Returns a validation message before launching any process.
     @discardableResult
     func start(_ action: Action, address: String, peer: String = "", path: URL? = nil,
-               attachments: Bool = false, files: [SendItem] = []) -> String? {
+               attachments: Bool = false, exchangeScreens: Bool = false, files: [SendItem] = []) -> String? {
         let flow = action.flow
         guard !identity.isEmpty else { return "本机身份尚未就绪，请返回工作台刷新。" }
         guard !shuttingDown, runs[flow]?.active != true else { return "此操作正在进行。" }
@@ -274,7 +312,7 @@ final class Workspace: ObservableObject {
         run.attachments = attachments
         run.title = action.listening ? "正在启动" : "正在连接对方"
         run.detail = action.listening ? "" : addr
-        let args: [String]
+        var args: [String]
         switch action {
         case .pairHost: args = ["pair-listen", addr]
         case .pairJoin: args = ["pair", addr]
@@ -311,6 +349,13 @@ final class Workspace: ObservableObject {
             }
             args = ["control-listen", addr, peer, "--editor", path.path] + (attachments ? ["--inbox", inboxURL.path] : [])
         case .noteJoin: args = ["control", addr, peer, "--pad"]
+        }
+        if flow == .note && exchangeScreens {
+            run.localScreens = ScreenSample.current()
+            guard !run.localScreens.isEmpty, let data = try? JSONEncoder().encode(run.localScreens) else {
+                return "无法读取显示器，请取消布局交换后重试。"
+            }
+            args += ["--screens", String(decoding: data, as: UTF8.self)]
         }
         launch(run, args)
         return nil
@@ -459,6 +504,11 @@ final class Workspace: ObservableObject {
                     latest.devices[run.peer]?.remember(run.items)
                 }
             }
+        case "screens" where flow == .note && event.fingerprint == run.peer && !run.stopping:
+            run.revision = event.revision ?? ""
+            run.remoteScreens = event.screens ?? []
+        case "mapped" where flow == .note && event.fingerprint == run.peer:
+            run.mapping = event
         case "state":
             run.phase = event.phase
             run.title = ["local": "便笺会话已连接", "pending": "等待交接确认", "remote": "对端输入已启用",
@@ -529,6 +579,10 @@ final class Workspace: ObservableObject {
 
     private func finish(_ flow: Flow, id: UUID, code: Int32) {
         guard var run = runs[flow], run.id == id else { return }
+        run.remoteScreens = []
+        run.localScreens = []
+        run.revision = ""
+        run.mapping = nil
         processes.removeValue(forKey: flow)
         if flow == .send { finishSend(run); return }
         if flow == .pair { nearby.set("pair", nil) }

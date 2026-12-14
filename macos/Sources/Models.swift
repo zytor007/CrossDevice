@@ -114,6 +114,10 @@ struct DeskRun: Identifiable {
     var receivedCount = 0
     var receivedBytes: Int64 = 0
     var attachments = false
+    var localScreens: [ScreenSample] = []
+    var remoteScreens: [ScreenSample] = []
+    var revision = ""
+    var mapping: PeerEvent?
     var active: Bool { status == .working }
     var current: SendItem? { items.indices.contains(index) ? items[index] : nil }
     var fraction: Double? {
@@ -170,6 +174,7 @@ struct DeviceInfo: Codable {
         let files = items.filter { $0.status != .success }.map { PendingFile(path: $0.url.path, name: $0.name) }
         pending = files.isEmpty ? nil : files
     }
+    var route: ScreenRoute?
     var edge: String?
     var deadZone: Int?
     var name = ""

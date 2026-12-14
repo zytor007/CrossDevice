@@ -19,6 +19,7 @@ extern "C" {
     fn cd_ui_command() -> *const c_char;
     fn cd_ui_error() -> *const c_char;
     fn cd_ui_pump();
+    fn cd_ui_edge(edge: *const c_char);
     fn cd_ui_state(state: *const c_char, serial: u64);
     fn cd_ui_text(text: *const c_char);
     fn cd_ui_move(x: u16, y: u16);
@@ -103,7 +104,12 @@ impl Window {
     fn update(&self, notice: Notice, out: Output, peer: &str) -> io::Result<()> {
         match notice {
             Notice::Screens(displays, revision) => out.screens(peer, displays, revision),
-            Notice::Mapped(side, preview) => out.mapped(peer, side, preview),
+            Notice::Mapped(side, preview) => {
+                let edge =
+                    CString::new(side.map(|s| s.to_string()).unwrap_or_default()).expect("side");
+                unsafe { cd_ui_edge(edge.as_ptr()) };
+                out.mapped(peer, side, preview);
+            }
             Notice::State(phase, serial) => {
                 let name = CString::new(phase_name(phase)).expect("static phase name");
                 unsafe { cd_ui_state(name.as_ptr(), serial) };

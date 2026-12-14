@@ -1,98 +1,126 @@
 import AppKit
 import SwiftUI
 
-private struct LocalScreen: Identifiable, Encodable {
-    let id: UInt32
-    let name: String
-    let width, height: Int
-    let scale: Double
-    let mm_w, mm_h: Double?
-    let rotation: Int
-
-    init?(_ screen: NSScreen) {
-        guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
-        id = number.uint32Value
-        name = screen.localizedName
-        width = Int(screen.frame.width)
-        height = Int(screen.frame.height)
-        scale = screen.backingScaleFactor
-        rotation = Int(CGDisplayRotation(id)) % 360
-        let mm = CGDisplayScreenSize(id)
-        mm_w = mm.width > 10 && mm.height > 10 ? mm.width : nil
-        mm_h = mm.width > 10 && mm.height > 10 ? mm.height : nil
-    }
-    var description: String {
-        let size = mm_w.flatMap { w in mm_h.map { " · \(Int(w)) × \(Int($0)) mm" } } ?? ""
-        return "\(name) · \(width) × \(height) pt · \(scale)× · \(rotation)°" + size
-    }
-}
-
 struct ScreenLayout: View {
     @ObservedObject var desk: Workspace
     let peer: String
-    @State private var displays: [LocalScreen] = []
-    @State private var selected: UInt32 = 0
+    @State private var displays: [ScreenSample] = []
+    @State private var source = 0
+    @State private var target = 0
     @State private var side = "right"
     @State private var dead = 8
     @State private var position = 50.0
+    @State private var shift = 0.0
     @State private var result = ""
     @State private var job: PeerProcess?
-    @State private var offset = CGSize.zero
+    @State private var drag = CGSize.zero
     private let directions = ["left", "top", "right", "bottom"]
+    private var run: DeskRun? {
+        guard let r = desk.runs[.note], r.active, !r.stopping, r.peer == peer else { return nil }
+        return r
+    }
+    private var remote: [ScreenSample] { run?.remoteScreens ?? [] }
+    private var route: ScreenRoute {
+        ScreenRoute(revision: run?.revision ?? "", side: side, source: source, target: target,
+                    offset: Int(shift), dead: dead, position: Int(position))
+    }
     private var delta: CGSize {
         switch side {
-        case "left": return CGSize(width: -128, height: 0)
-        case "top": return CGSize(width: 0, height: -62)
-        case "bottom": return CGSize(width: 0, height: 62)
-        default: return CGSize(width: 128, height: 0)
+        case "left": return CGSize(width: -138, height: shift * 0.56)
+        case "top": return CGSize(width: shift * 1.24, height: -68)
+        case "bottom": return CGSize(width: shift * 1.24, height: 68)
+        default: return CGSize(width: 138, height: shift * 0.56)
         }
     }
     private func refresh() {
-        displays = NSScreen.screens.compactMap(LocalScreen.init)
-        if !displays.contains(where: { $0.id == selected }) { selected = displays.first?.id ?? 0 }
+        displays = ScreenSample.current()
+        let saved = desk.store.devices[peer]
+        source = 0
+        target = 0
+        side = saved?.edge ?? "right"
+        dead = saved?.deadZone ?? 8
+        shift = 0
+        position = 50
+        if let r = saved?.route, r.revision == route.revision, displays.indices.contains(r.source),
+            (remote.isEmpty || remote.indices.contains(r.target)) {
+            source = r.source
+            target = r.target
+            side = r.side
+            shift = Double(r.offset)
+            dead = r.dead
+            position = Double(r.position)
+        }
         result = ""
     }
+    private func caption(_ event: PeerEvent) -> String {
+        if let xy = event.entry, xy.count == 2 {
+            return "落点 (\(xy[0]), \(xy[1]))" + (event.estimated == true ? " · 估算" : "")
+        }
+        return "死区或无重叠，不交接"
+    }
     private func preview() {
-        guard let source = displays.first(where: { $0.id == selected }), job == nil else { return }
+        guard displays.indices.contains(source), job == nil else { return }
+        let selection = route
+        desk.applyRoute(peer, selection)
+        if !remote.isEmpty { return }
         struct Sample: Encodable {
-            let source: LocalScreen
+            let source: ScreenSample
             let side: String
-            let dead, position: Int
+            let dead, position, offset: Int
         }
         do {
-            let data = try JSONEncoder().encode(Sample(source: source, side: side, dead: dead, position: Int(position)))
+            let data = try JSONEncoder().encode(Sample(source: displays[source], side: side, dead: dead, position: Int(position), offset: Int(shift)))
             let args = [desk.profile.path, desk.name, "layout", peer, String(decoding: data, as: UTF8.self)]
-            desk.savePlacement(peer, side: side, dead: dead)
             result = "正在计算…"
             job = try PeerProcess(executable: desk.executable, arguments: args) { event in
-                guard event.event == "layout", event.fingerprint == peer else { return }
-                if let xy = event.entry, xy.count == 2 { result = "预计落点 (\(xy[0]), \(xy[1]))" }
-                else { result = "死区内，不交接" }
+                guard event.event == "layout", event.fingerprint == peer, route == selection else { return }
+                result = caption(event)
             } finished: { status in
                 if status != 0 { result = "无法预览，请刷新设备" }
                 job = nil
             }
         } catch { result = "无法预览此布局" }
     }
+    private var canvas: some View {
+        ZStack {
+            tile("本机 \(source + 1)", Ink.muted)
+            tile("\(desk.label(peer)) · \(target + 1)", Ink.green)
+                .offset(delta).offset(drag)
+                .gesture(DragGesture(coordinateSpace: .global).onChanged { drag = $0.translation }.onEnded { move in
+                    let x = delta.width + move.translation.width
+                    let y = delta.height + move.translation.height
+                    let vertical = abs(x / 138) > abs(y / 68)
+                    side = vertical ? (x < 0 ? "left" : "right") : (y < 0 ? "top" : "bottom")
+                    shift = min(100, max(-100, (vertical ? y / 0.56 : x / 1.24).rounded()))
+                    drag = .zero
+                })
+        }.frame(maxWidth: .infinity).frame(height: 206).background(Ink.well, in: RoundedRectangle(cornerRadius: 10)).clipped()
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("屏幕布局预览", systemImage: "rectangle.connected.to.line.below").font(.headline)
-            Picker("本机显示器", selection: $selected) {
-                ForEach(displays) { screen in Text(screen.description).tag(screen.id) }
+            HStack {
+                Label("屏幕布局", systemImage: "rectangle.connected.to.line.below").font(.headline)
+                Spacer()
+                if !remote.isEmpty {
+                    Button("停止交换并结束会话") { desk.stop(.note) }.buttonStyle(ActionStyle())
+                }
             }
-            Text("拖动对方屏幕，按同尺寸估算交接位置。仅预览，不控制系统指针。").font(.caption).foregroundStyle(Ink.muted)
-            ZStack {
-                tile("本机", Ink.muted)
-                tile(desk.label(peer), Ink.green)
-                    .offset(delta).offset(offset)
-                    .gesture(DragGesture(coordinateSpace: .global).onChanged { offset = $0.translation }.onEnded { move in
-                        let x = delta.width + move.translation.width
-                        let y = delta.height + move.translation.height
-                        side = abs(x) > abs(y) ? (x < 0 ? "left" : "right") : (y < 0 ? "top" : "bottom")
-                        offset = .zero
-                    })
-            }.frame(maxWidth: .infinity).frame(height: 190).background(Ink.well, in: RoundedRectangle(cornerRadius: 10)).clipped()
+            Picker("本机", selection: $source) {
+                ForEach(displays.indices, id: \.self) { i in Text("\(i+1) · " + displays[i].caption).tag(i) }
+            }
+            if remote.isEmpty {
+                Text("未交换布局或对方版本较旧，按同尺寸估算。双方可在协作便笺中勾选本次交换。")
+                    .font(.caption).foregroundStyle(Ink.muted)
+            } else {
+                Picker("对端", selection: $target) {
+                    ForEach(remote.indices, id: \.self) { i in Text("\(i+1) · " + remote[i].caption).tag(i) }
+                }
+                Text(run?.action == .noteJoin ? "拖动对端屏幕并保存。在输入面板移到彩色边缘申请交接，Esc 收回。" :
+                        "拖动对端屏幕预览。由加入方设置输入面板边缘，交接仍需你逐次批准。")
+                    .font(.caption).foregroundStyle(Ink.muted)
+            }
             Group {
+                canvas
                 HStack {
                     Picker("方向", selection: $side) {
                         ForEach(Array(directions.enumerated()), id: \.offset) { i, key in
@@ -102,29 +130,33 @@ struct ScreenLayout: View {
                     Stepper("两端死区 \(dead)%", value: $dead, in: 0...40)
                 }
                 HStack {
+                    Text("偏移 \(Int(shift))%").monospacedDigit()
+                    Slider(value: $shift, in: -100...100, step: 1)
                     Text("边缘 \(Int(position))%").monospacedDigit()
                     Slider(value: $position, in: 0...100, step: 1)
-                    Button("保存并预览") { preview() }.buttonStyle(ActionStyle(primary: true))
-                    Text(result).font(.caption).foregroundStyle(Ink.muted)
                 }
-            }.disabled(job != nil)
+                HStack {
+                    Button(remote.isEmpty || run?.action == .noteHost ? "保存并预览" : "保存并启用边缘") { preview() }
+                        .buttonStyle(ActionStyle(primary: true))
+                    if let mapped = run?.mapping, mapped.valid == true {
+                        Text(caption(mapped)).font(.caption)
+                        if mapped.side != nil { Button("停用边缘") { desk.disableRoute(peer) } }
+                    } else { Text(result).font(.caption).foregroundStyle(Ink.muted) }
+                }
+            }.disabled(job != nil || (!remote.isEmpty && run?.phase != "local"))
         }.padding(18).surface()
-            .onAppear {
-                refresh()
-                let saved = desk.store.devices[peer]
-                side = saved?.edge ?? "right"
-                dead = saved?.deadZone ?? 8
+            .onAppear { refresh() }
+            .onChange(of: run?.revision) { _ in refresh() }
+            .onChange(of: route) { value in
+                result = ""
+                if value != desk.store.devices[peer]?.route { desk.disableRoute(peer) }
             }
-            .onChange(of: side) { _ in result = "" }
-            .onChange(of: selected) { _ in result = "" }
-            .onChange(of: position) { _ in result = "" }
-            .onChange(of: dead) { _ in result = "" }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in refresh() }
             .onDisappear { job?.stop() }
     }
     private func tile(_ name: String, _ color: Color) -> some View {
         Text(name).font(.callout.weight(.semibold)).lineLimit(1).padding(.horizontal, 6)
-            .frame(width: 116, height: 52).background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
+            .frame(width: 124, height: 56).background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(color, lineWidth: 1.5))
     }
 }

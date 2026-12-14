@@ -33,6 +33,9 @@ struct CrossDeviceApp: App {
             DeskView(desk: desk)
                 .environment(\.locale, Locale(identifier: "zh_CN"))
                 .onAppear { delegate.workspace = desk }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+                    desk.screensChanged()
+                }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     desk.refresh()
                 }

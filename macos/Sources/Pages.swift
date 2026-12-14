@@ -200,7 +200,7 @@ struct ProfilePage: View {
                         .font(.system(size: 12, design: .monospaced)).foregroundStyle(Ink.muted).textSelection(.enabled)
                 }
             }.padding(20).frame(maxWidth: .infinity, alignment: .leading).surface()
-            if let peer = desk.selected { ScreenLayout(desk: desk, peer: peer).id(peer) }
+            if let peer = desk.runs[.note].flatMap({ $0.active ? $0.peer : nil }) ?? desk.selected { ScreenLayout(desk: desk, peer: peer).id(peer) }
             HStack(spacing: 14) {
                 SymbolTile(symbol: Flow.inbox.icon, color: Ink.green, fill: Ink.greenTint)
                 VStack(alignment: .leading, spacing: 6) {

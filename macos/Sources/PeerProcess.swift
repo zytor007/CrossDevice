@@ -12,6 +12,10 @@ struct PeerEvent: Decodable {
     var phase: String?
     var path: String?
     var entry: [Int]?
+    var screens: [ScreenSample]?
+    var revision: String?
+    var side: String?
+    var valid, estimated: Bool?
     var serial: UInt64?
     var applied: Bool?
     var rate: Int64?
@@ -118,4 +122,21 @@ enum LocalNetwork {
         var seen = Set<String>()
         return sorted.map(\.1).filter { seen.insert($0).inserted }
     }
+}
+
+/// Geometry only. OS display names and handles stay local.
+struct ScreenSample: Codable, Equatable {
+    let x, y, width, height, pixels_w, pixels_h: Int
+    let scale: Double
+    let mm_w, mm_h: Double?
+    let rotation: Int?
+    var caption: String {
+        let angle = rotation.map { " · \($0)°" } ?? ""
+        return "\(width) × \(height) · \(pixels_w) × \(pixels_h) px · \(scale)×" + angle + " · (\(x), \(y))"
+    }
+}
+
+struct ScreenRoute: Codable, Equatable {
+    let revision, side: String
+    let source, target, offset, dead, position: Int
 }

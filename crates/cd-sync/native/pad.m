@@ -28,6 +28,7 @@
 @property BOOL active;
 @property BOOL applyingRemoteEdit;
 @property BOOL edgeArmed;
+@property NSString *edge;
 @property NSString *phase;
 @property unsigned long long serial;
 @property unsigned long long blocked;
@@ -74,7 +75,11 @@ static CDWindow *ui;
             NSRectFill(NSMakeRect(x, y, 1, 1));
     }
     [NSColor.controlAccentColor setFill];
-    NSRectFill(NSMakeRect(NSWidth(self.bounds) - 5, 0, 5, NSHeight(self.bounds)));
+    CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds);
+    if ([ui.edge isEqual:@"left"]) NSRectFill(NSMakeRect(0, 0, 5, h));
+    if ([ui.edge isEqual:@"right"]) NSRectFill(NSMakeRect(w-5, 0, 5, h));
+    if ([ui.edge isEqual:@"top"]) NSRectFill(NSMakeRect(0, 0, w, 5));
+    if ([ui.edge isEqual:@"bottom"]) NSRectFill(NSMakeRect(0, h-5, w, 5));
     NSString *title = ui.active ? @"正在控制对方便笺" : @"触控区域";
     NSString *hint = ui.active ? @"移动指针、点击或滚动" :
         (self.fileInbox ? @"可拖入一个文件，或申请交接后输入" : @"申请交接后可移动、点击和滚动");
@@ -93,11 +98,14 @@ static CDWindow *ui;
     if (!NSPointInRect(p, self.bounds)) return;
     CGFloat x = p.x / MAX(1, NSWidth(self.bounds) - 1);
     CGFloat y = p.y / MAX(1, NSHeight(self.bounds) - 1);
-    if (x < 0.95) ui.edgeArmed = YES;
+    BOOL vertical = [ui.edge isEqual:@"left"] || [ui.edge isEqual:@"right"];
+    CGFloat distance = [ui.edge isEqual:@"left"] ? p.x : [ui.edge isEqual:@"right"] ?
+        NSWidth(self.bounds) - p.x : [ui.edge isEqual:@"top"] ? p.y : NSHeight(self.bounds) - p.y;
+    if (distance > 14) ui.edgeArmed = YES;
     if (!ui.active && ui.edgeArmed && ui.window.isKeyWindow &&
-        [ui.phase isEqual:@"local"] && p.x >= NSWidth(self.bounds) - 5) {
+        [ui.phase isEqual:@"local"] && ui.edge.length && distance <= 5 && !NSEvent.pressedMouseButtons) {
         ui.edgeArmed = NO;
-        [ui enqueue:@"edge"];
+        [ui enqueue:[NSString stringWithFormat:@"border %@ %ld", ui.edge, lround(MIN(1, vertical ? y : x)*100)]];
     }
     if (ui.active) {
         [ui enqueue:[NSString stringWithFormat:@"move %ld %ld",
@@ -218,15 +226,17 @@ static CDWindow *ui;
 - (void)windowDidEnterFullScreen:(NSNotification *)notification { [self enqueue:@"fullscreen on"]; }
 - (void)windowDidExitFullScreen:(NSNotification *)notification { [self enqueue:@"fullscreen off"]; }
 - (void)sleep:(NSNotification *)notification {
-    self.blocked = self.serial;
-    self.active = NO;
+    [self take];
     [self enqueue:@"suspend"];
 }
 - (void)wake:(NSNotification *)notification { [self enqueue:@"resume"]; }
 - (void)lockSession:(NSNotification *)notification {
-    self.blocked = self.serial;
-    self.active = NO;
+    [self take];
     [self enqueue:@"lock"];
+}
+- (void)lockedDesktop:(NSNotification *)notification {
+    [self take];
+    [self enqueue:@"quit"];
 }
 - (void)unlockSession:(NSNotification *)notification { [self enqueue:@"unlock"]; }
 - (void)windowWillClose:(NSNotification *)notification {
@@ -373,6 +383,7 @@ int cd_ui_open(int controller, const char *path) {
         [nc addObserver:ui selector:@selector(wake:) name:NSWorkspaceDidWakeNotification object:nil];
         [nc addObserver:ui selector:@selector(lockSession:) name:NSWorkspaceSessionDidResignActiveNotification object:nil];
         [nc addObserver:ui selector:@selector(unlockSession:) name:NSWorkspaceSessionDidBecomeActiveNotification object:nil];
+        [NSDistributedNotificationCenter.defaultCenter addObserver:ui selector:@selector(lockedDesktop:) name:@"com.apple.screenIsLocked" object:nil];
         [ui.window center];
         // Even an ordered-back window can become key and receive real typing.
         // Scripted checks exercise the same views without ordering them onscreen.
@@ -381,6 +392,16 @@ int cd_ui_open(int controller, const char *path) {
             [NSApp activateIgnoringOtherApps:YES];
         }
         return 1;
+    }
+}
+
+void cd_ui_edge(const char *edge) {
+    @autoreleasepool {
+        ui.edge = [NSString stringWithUTF8String:edge];
+        ui.edgeArmed = NO;
+        [ui.pad setNeedsDisplay:YES];
+        if ([ui.phase isEqual:@"local"] && ui.controller)
+            ui.status.stringValue = ui.edge.length ? @"移到彩色边缘申请交接 · Esc 收回" : @"点「申请交接」开始 · Esc 收回";
     }
 }
 
@@ -405,7 +426,7 @@ void cd_ui_state(const char *state, unsigned long long serial) {
         } else if (pending) {
             ui.status.stringValue = ui.controller ? @"等待接收端确认" : @"对端请求编辑这份便笺";
         } else if (local) {
-            ui.status.stringValue = ui.controller ? @"移动到面板右边缘，或点「申请交接」" : @"本机控制 · 便笺自动保存";
+            ui.status.stringValue = ui.controller ? (ui.edge.length ? @"移到彩色边缘申请交接 · Esc 收回" : @"点「申请交接」开始 · Esc 收回") : @"本机控制 · 便笺自动保存";
         } else {
             ui.status.stringValue = [ui.phase isEqual:@"suspended"] ? @"会话已挂起" : @"正在归还控制";
         }
@@ -418,6 +439,10 @@ void cd_ui_pump(void) {
             NSEvent *ev = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:NSDate.distantPast
                 inMode:NSDefaultRunLoopMode dequeue:YES];
             if (!ev) break;
+            if (ev.type == NSEventTypeKeyDown && ev.keyCode == 53 && ev.window == ui.window) {
+                [ui take];
+                continue;
+            }
             [NSApp sendEvent:ev];
         }
         [NSApp updateWindows];
@@ -501,6 +526,7 @@ void cd_ui_close(void) {
     @autoreleasepool {
         if (!ui) return;
         [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:ui];
+        [NSDistributedNotificationCenter.defaultCenter removeObserver:ui];
         ui.window.delegate = nil;
         [ui.window close];
         ui = nil;

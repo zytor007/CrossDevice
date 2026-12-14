@@ -12,6 +12,7 @@ struct FlowSheet: View {
     @State private var inbox: URL
     @State private var note: URL?
     @State private var attachments = false
+    @State private var exchangeScreens = false
     @State private var answer = ""
     @State private var issue = ""
     @State private var portSettings = false
@@ -83,6 +84,8 @@ struct FlowSheet: View {
             }.frame(maxHeight: 650)
         }.padding(24).frame(width: 510)
             .background(Ink.canvas).foregroundStyle(Ink.text).tint(Ink.accent)
+            .onChange(of: peer) { _ in exchangeScreens = false }
+            .onChange(of: run?.id) { _ in exchangeScreens = false }
             .onChange(of: run?.code) { new in
                 answer = ""
                 if new != nil { codeFocused = true }
@@ -146,6 +149,10 @@ struct FlowSheet: View {
                     }
                 }
             }
+            if flow == .note {
+                Toggle("本次与所选设备交换显示器位置、尺寸、缩放和旋转", isOn: $exchangeScreens)
+                Text("双方勾选后生效。仅交换布局，不共享画面。").font(.caption).foregroundStyle(Ink.muted)
+            }
             if flow == .note && hosting {
                 pathPicker("UTF-8 文本便笺", url: note, button: "选择已有…") {
                     Panels.open(title: "选择已有 UTF-8 文本便笺") { note = $0 }
@@ -170,7 +177,7 @@ struct FlowSheet: View {
                     }
                     issue = desk.start(action, address: local ? "0.0.0.0:\(port)" : address,
                                        peer: needsPeer ? peer : "", path: url,
-                                       attachments: attachments, files: flow == .send ? desk.draft : []) ?? ""
+                                       attachments: attachments, exchangeScreens: exchangeScreens, files: flow == .send ? desk.draft : []) ?? ""
                     if issue.isEmpty && needsPeer { desk.select(peer) }
                 }.buttonStyle(ActionStyle(primary: true)).keyboardShortcut(.defaultAction)
                     .disabled(flow == .send && desk.draft.isEmpty)
@@ -263,6 +270,16 @@ struct FlowSheet: View {
                 }.padding(12).surface()
             }
             if flow == .note && task.phase != nil {
+                if !task.localScreens.isEmpty {
+                    if task.remoteScreens.isEmpty {
+                        Text("对方未授权或版本较旧，仅可按同尺寸估算。").font(.caption)
+                    } else {
+                        Button("编辑屏幕布局 · 对方有 \(task.remoteScreens.count) 块屏幕") {
+                            desk.page = .settings
+                            desk.sheet = nil
+                        }.buttonStyle(ActionStyle())
+                    }
+                }
                 Text(task.action == .noteHost ? "在已打开的便笺窗口中允许交接或直接编辑。" : "在输入面板中点击「申请交接」开始编辑。")
                     .font(.callout).foregroundStyle(Ink.muted)
             }

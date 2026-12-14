@@ -18,7 +18,7 @@ private func until(_ message: String, _ ready: () -> Bool) throws {
     }
 }
 private func start(_ desk: Workspace, _ action: Action, _ address: String, peer: String = "", path: URL? = nil) throws {
-    if let error = desk.start(action, address: address, peer: peer, path: path) { throw CheckFailure(error) }
+    if let error = desk.start(action, address: address, peer: peer, path: path, exchangeScreens: action.flow == .note) { throw CheckFailure(error) }
 }
 /// Keep tests off well-known user ports. The peer owns the test socket after startup.
 private func loopback() throws -> String {
@@ -228,6 +228,14 @@ struct WorkspaceCheck {
             try until("便笺监听") { b.runs[.note]?.address == addr }
             try start(a, .noteJoin, addr, peer: b.identity)
             try until("两个原生窗口进入会话") { a.runs[.note]?.phase == "local" && b.runs[.note]?.phase == "local" }
+            try until("两个原生窗口交换布局") { !a.runs[.note]!.revision.isEmpty && !b.runs[.note]!.revision.isEmpty }
+            try check(a.runs[.note]!.remoteScreens == ScreenSample.current(), "本机真实屏幕快照")
+            let route = ScreenRoute(revision: a.runs[.note]!.revision, side: "left", source: 0, target: 0, offset: 10, dead: 8, position: 50)
+            a.applyRoute(b.identity, route)
+            try until("输入面板左侧边缘和落点") { a.runs[.note]?.mapping?.side == "left" && a.runs[.note]?.mapping?.entry != nil }
+            a.disableRoute(b.identity)
+            try until("停用边缘") { a.runs[.note]?.mapping?.valid == false }
+            print("通过 · 双方授权的显示器信息、左边缘落点、偏移和停用")
             a.stop(.note)
             try until("两端结束会话") { a.runs[.note]?.status == .success && b.runs[.note]?.status == .success }
             try check(FileManager.default.fileExists(atPath: note.path), "已创建便笺")
