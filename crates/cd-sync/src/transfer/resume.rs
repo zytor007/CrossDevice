@@ -12,9 +12,9 @@ const CHANGED: &str = "source changed since interruption; discard the task or us
 
 fn root(profile: &Path) -> io::Result<PathBuf> {
     let dir = profile.join("resume-v1");
-    let mut builder = fs::DirBuilder::new();
+    let builder = &mut fs::DirBuilder::new();
     #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    std::os::unix::fs::DirBuilderExt::mode(builder, 0o700);
     if let Err(e) = builder.create(&dir) {
         if e.kind() != io::ErrorKind::AlreadyExists {
             return Err(e);

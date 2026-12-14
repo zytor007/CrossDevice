@@ -58,6 +58,21 @@ jobs:
           ./linux/package.sh target/debug/cd-peer
           python3 tools/interop.py --peer target/debug/cd-peer
 
+      - name: Install, reinstall and remove the Debian desktop package
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/cd-test-data"
+          mkdir -p "$XDG_DATA_HOME/crossdevice/peer"
+          echo preserved > "$XDG_DATA_HOME/crossdevice/peer/sentinel"
+          for pass in 1 2; do
+            echo "Installation $pass"
+            sudo dpkg -i target/dist/crossdevice-peer_*.deb
+            /usr/bin/crossdevice-peer --help
+            test "$(/usr/bin/cd-peer --version)" = "$(target/debug/cd-peer --version)"
+          done
+          sudo dpkg --purge crossdevice-peer
+          test ! -e /usr/bin/crossdevice-peer
+          test "$(cat "$XDG_DATA_HOME/crossdevice/peer/sentinel")" = preserved
+
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 

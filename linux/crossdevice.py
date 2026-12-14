@@ -421,11 +421,11 @@ class Workspace(Gtk.ApplicationWindow):
             self.screen_rows,
             row(
                 self.direction,
-                text(tr("Dead zone %", "两端死区 %")),
+                Gtk.Label(label=tr("Dead zone %", "两端死区 %")),
                 self.dead,
             ),
             row(
-                text(tr("Edge %", "边缘 %")),
+                Gtk.Label(label=tr("Edge %", "边缘 %")),
                 self.edge,
                 button(tr("Save & preview", "保存并预览"), self.preview_screen),
             ),

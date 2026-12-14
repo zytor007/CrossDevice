@@ -45,6 +45,8 @@ cd-peer <profile-dir> <device-name> pair-listen <bind-ip:port>\n\
 cd-peer <profile-dir> <device-name> pair <peer-ip:port>\n\
 cd-peer <profile-dir> <device-name> listen <bind-ip:port>\n\
 cd-peer <profile-dir> <device-name> connect <peer-ip:port> <peer-fingerprint>\n\
+cd-peer <profile-dir> <device-name> partials\n\
+cd-peer <profile-dir> <device-name> discard <local-checkpoint-id>\n\
 cd-peer <profile-dir> <device-name> peers\n\
 cd-peer <profile-dir> <device-name> forget <peer-fingerprint>\n\
 cd-peer <profile-dir> <device-name> receive|serve <bind-ip:port> <inbox-dir>\n\
@@ -152,6 +154,10 @@ async fn main() -> std::process::ExitCode {
 }
 
 async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
+    if matches!(args.as_slice(),[flag] if flag=="--version") {
+        println!("cd-peer {}", cd_sync::VERSION);
+        return Ok(());
+    }
     if matches!(args.as_slice(), [help] if help == "--help" || help == "-h") {
         println!("{USAGE}\nUse --events before <profile-dir> for newline-delimited JSON.");
         return Ok(());
@@ -249,7 +255,9 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         .or_else(|| matches!(operation.as_str(), "receive" | "serve").then(|| Path::new(&rest[1])));
     if let Some(inbox) = inbox {
         std::fs::create_dir_all(inbox)?;
-        if inbox.canonicalize()? == Path::new(directory).canonicalize()? {
+        let profile = Path::new(directory).canonicalize()?;
+        let inbox = inbox.canonicalize()?;
+        if inbox == profile || inbox.starts_with(profile.join("resume-v1")) {
             return Err("choose an inbox separate from the identity directory".into());
         }
     }

@@ -401,7 +401,7 @@ dependencies = [
 
 [[package]]
 name = "cd-clipboard"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "cd-x11-proto",
@@ -412,7 +412,7 @@ dependencies = [
 
 [[package]]
 name = "cd-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "instant",
  "serde",
@@ -421,7 +421,7 @@ dependencies = [
 
 [[package]]
 name = "cd-daemon"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "cd-clipboard",
@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "cd-files"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "serde",
@@ -454,14 +454,14 @@ dependencies = [
 
 [[package]]
 name = "cd-geometry"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "cd-input"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cd-geometry",
  "cd-x11-proto",
@@ -471,7 +471,7 @@ dependencies = [
 
 [[package]]
 name = "cd-platform"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arboard",
  "cd-geometry",
@@ -482,7 +482,7 @@ dependencies = [
 
 [[package]]
 name = "cd-proto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bincode",
  "blake3",
@@ -496,7 +496,7 @@ dependencies = [
 
 [[package]]
 name = "cd-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -507,7 +507,7 @@ dependencies = [
 
 [[package]]
 name = "cd-sync"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "bs58",
@@ -532,7 +532,7 @@ dependencies = [
 
 [[package]]
 name = "cd-transport"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "bs58",
@@ -552,7 +552,7 @@ dependencies = [
 
 [[package]]
 name = "cd-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "tauri",
  "tauri-build",
@@ -560,7 +560,7 @@ dependencies = [
 
 [[package]]
 name = "cd-x11-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cd-geometry",
  "cd-x11-proto",
@@ -569,7 +569,7 @@ dependencies = [
 
 [[package]]
 name = "cd-x11-proto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "cd-geometry",
@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "cd-x11-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cd-files",
  "rusqlite",
@@ -591,7 +591,7 @@ dependencies = [
 
 [[package]]
 name = "cd-x11-sync"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "cd-clipboard",
@@ -607,7 +607,7 @@ dependencies = [
 
 [[package]]
 name = "cd-x11-transport"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "cd-x11-proto",

@@ -26,5 +26,50 @@ for pass in 1 2; do
     /usr/bin/python3 -I "$app/bin/crossdevice.py" --help >/dev/null
     test "$(cat "$app/peer/gtk.json")" = '{}'
 done
-mv "$stage/$archive" "$dest/"
-(cd "$dest" && sha256sum "$archive" > SHA256SUMS-linux.txt && sha256sum -c SHA256SUMS-linux.txt)
+# Separate package name and paths from the historical X11 client.
+version=$("$peer" --version | cut -d' ' -f2)
+debarch=$(dpkg --print-architecture)
+# A newer build host can introduce newer glibc symbols. Do not promise
+# compatibility with an older system than the linked executable supports.
+glibc=$(objdump -T "$peer" | sed -n 's/.*(GLIBC_\([0-9.]*\)).*/\1/p' | sort -Vu | tail -1)
+test -n "$glibc"
+if dpkg --compare-versions "$glibc" lt 2.36; then glibc=2.36; fi
+deb="crossdevice-peer_${version}_${debarch}.deb"
+root="$stage/debian"
+base="$root/usr/lib/crossdevice"
+mkdir -p "$root/DEBIAN" "$base" "$root/usr/bin" "$root/usr/share/applications"
+install -m755 "$peer" "$base/cd-peer"
+install -m644 linux/crossdevice.py linux/cd_desktop.py linux/crossdevice.svg "$base/"
+install -Dm644 LICENSE "$root/usr/share/doc/crossdevice-peer/copyright"
+ln -s ../lib/crossdevice/cd-peer "$root/usr/bin/cd-peer"
+cat > "$root/usr/bin/crossdevice-peer" <<'EOF'
+#!/bin/sh
+exec /usr/bin/python3 -I /usr/lib/crossdevice/crossdevice.py "$@"
+EOF
+chmod 755 "$root/usr/bin/crossdevice-peer"
+entry="$root/usr/share/applications/app.crossdevice.Peer.desktop"
+cat > "$entry" <<'EOF'
+[Desktop Entry]
+Name=CrossDevice
+Type=Application
+Exec=/usr/bin/crossdevice-peer
+Icon=/usr/lib/crossdevice/crossdevice.svg
+Terminal=false
+Categories=Network;FileTransfer;
+EOF
+desktop-file-validate "$entry"
+cat > "$root/DEBIAN/control" <<EOF
+Package: crossdevice-peer
+Version: $version
+Architecture: $debarch
+Maintainer: CrossDevice contributors <zytor007@users.noreply.github.com>
+Depends: libc6 (>= $glibc), libgcc-s1, python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0 (>= 4.8), librsvg2-common
+Description: CrossDevice GTK workspace and QUIC helper
+EOF
+dpkg-deb --root-owner-group -Zgzip --build "$root" "$stage/$deb"
+dpkg-deb -x "$stage/$deb" "$stage/unpacked"
+cmp "$stage/unpacked/usr/bin/cd-peer" "$peer"
+test "$(dpkg-deb -f "$stage/$deb" Version)" = "$version"
+/usr/bin/python3 -I "$stage/unpacked/usr/lib/crossdevice/crossdevice.py" --help >/dev/null
+mv "$stage/$archive" "$stage/$deb" "$dest/"
+(cd "$dest" && sha256sum "$archive" "$deb" > SHA256SUMS-linux.txt && sha256sum -c SHA256SUMS-linux.txt)
