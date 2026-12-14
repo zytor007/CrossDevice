@@ -146,6 +146,10 @@
               <Border Style="{StaticResource Section}" AllowDrop="True" Drop="DropFiles" DragOver="DragFiles">
                 <StackPanel>
                   <DockPanel>
+                    <StackPanel x:Name="Recovery" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+                      <Button Content="恢复未完成项" Click="RestoreQueue" Margin="0,0,8,0"/>
+                      <Button Content="忽略" Click="DismissQueue" Margin="0,0,8,0"/>
+                    </StackPanel>
                     <Button DockPanel.Dock="Right" Content="清空" Click="Clear"/>
                     <Button DockPanel.Dock="Right" Margin="0,0,8,0" Content="选择文件…" Click="PickFiles"/>
                     <TextBlock Text="拖文件到此处" VerticalAlignment="Center"/>

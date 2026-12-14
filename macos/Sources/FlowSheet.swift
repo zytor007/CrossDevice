@@ -99,12 +99,23 @@ struct FlowSheet: View {
             }
             if needsPeer {
                 FieldTitle(title: "协作设备")
-                Picker("协作设备", selection: $peer) {
+                Menu {
                     ForEach(desk.peers, id: \.self) { id in
-                        Text("\(desk.label(id)) · \(id.suffix(6))").tag(id)
+                        Button("\(desk.label(id)) · \(id.suffix(6))") {
+                            peer = id
+                            address = desk.suggested(flow, peer: id)
+                        }
                     }
-                }.labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
-                    .onChange(of: peer) { id in address = desk.suggested(flow, peer: id) }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text("\(desk.label(peer)) · \(peer.suffix(6))").lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption)
+                    }
+                    .foregroundStyle(Ink.text)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Ink.well, in: RoundedRectangle(cornerRadius: 6))
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden)
+                    .accessibilityLabel("协作设备").frame(maxWidth: .infinity, alignment: .leading)
             }
             if local {
                 VStack(alignment: .leading, spacing: 7) {
@@ -127,7 +138,7 @@ struct FlowSheet: View {
                         .font(.callout).foregroundStyle(Ink.muted)
                 }
             }
-            if flow == .send { SendQueueEditor(desk: desk, issue: $issue) }
+            if flow == .send { SendQueueEditor(desk: desk, peer: peer, issue: $issue) }
             if flow == .inbox {
                 pathPicker("接收目录", url: inbox, button: "选择目录…") {
                     Panels.open(folder: true, title: "选择收件箱目录", directory: inbox.deletingLastPathComponent()) { value in
@@ -162,6 +173,7 @@ struct FlowSheet: View {
                                        attachments: attachments, files: flow == .send ? desk.draft : []) ?? ""
                     if issue.isEmpty && needsPeer { desk.select(peer) }
                 }.buttonStyle(ActionStyle(primary: true)).keyboardShortcut(.defaultAction)
+                    .disabled(flow == .send && desk.draft.isEmpty)
             }
         }
     }
@@ -346,6 +358,7 @@ struct FlowSheet: View {
 
 private struct SendQueueEditor: View {
     @ObservedObject var desk: Workspace
+    let peer: String
     @Binding var issue: String
     @State private var dropping = false
 
@@ -353,6 +366,14 @@ private struct SendQueueEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 FieldTitle(title: "发送队列")
+                if desk.draft.isEmpty, let pending = desk.store.devices[peer]?.pending, !pending.isEmpty {
+                    Button("恢复未完成项 (\(pending.count))") { desk.restoreQueue(peer) }
+                        .buttonStyle(ActionStyle())
+                        .help("只加入队列。请核对源文件和设备后发送。")
+                    Button("忽略") { desk.forgetQueue(peer) }
+                        .buttonStyle(.link)
+                        .help("移除这份队列记录，保留源文件和续传数据。")
+                }
                 Spacer()
                 Text("\(desk.draft.count) 项 · \(byteLabel(desk.draft.totalSize))")
                     .font(.caption).foregroundStyle(Ink.muted).monospacedDigit()

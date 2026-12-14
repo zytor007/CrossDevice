@@ -198,12 +198,21 @@ struct WorkspaceCheck {
         a.stop(.send, pause: true)
         try until("暂停队列") { a.runs[.send]?.active == false }
         try check(a.runs[.send]?.paused == true && a.draft.count == 2, "保留未完成文件")
-        try check(a.start(.send, address: receive, peer: b.identity, files: a.draft) == nil, "继续队列")
+        let reopened = Workspace(profile: a.profile, name: a.name, executable: executable)
+        try until("重启后读取队列") { !reopened.refreshing }
+        try check(reopened.draft.isEmpty && !reopened.sending, "重启时不自行发送")
+        reopened.restoreQueue(b.identity)
+        try check(reopened.draft.map(\.name) == paused.map(\.name) && !reopened.sending, "恢复队列和收件名称")
+        reopened.shutdown()
+        try check(a.start(.send, address: receive, peer: b.identity, files: reopened.draft) == nil, "继续队列")
         try until("继续队列") { a.runs[.send]?.status == .success }
+        try check(a.store.devices[b.identity]?.pending == nil, "收到保存回执后清理队列")
         let cancelled = [SendItem(last, as: "取消 A.md"), SendItem(last, as: "取消 B.md")]
         try check(a.start(.send, address: receive, peer: b.identity, files: cancelled) == nil, "启动待取消的队列")
         a.stop(.send)
         try until("取消队列") { a.runs[.send]?.active == false }
+        try check(a.store.devices[b.identity]?.pending == nil, "取消后不再提示恢复")
+        print("通过 · 暂停、重启后手动恢复队列、逐项清理与取消")
         try check(!FileManager.default.fileExists(atPath: inbox.appendingPathComponent("取消 B.md").path), "取消后不启动排队文件")
         b.stop(.inbox)
         try until("收件箱关闭") { b.runs[.inbox]?.status == .success }

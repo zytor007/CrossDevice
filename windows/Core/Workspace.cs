@@ -15,8 +15,11 @@ public record Transfer(string Source, string Filename, string Fingerprint, bool 
     public override string ToString() => $"{Time.LocalDateTime:MM/dd HH:mm}  ·  {Filename}  ·  {Status}";
 }
 
+public sealed record PendingFile(string Source, string Filename);
+
 public sealed class Preferences
 {
+    public Dictionary<string, List<PendingFile>> Pending { get; set; } = [];
     public bool Discovery { get; set; }
     public string Inbox { get; set; } = "";
     public string LocalLabel { get; set; } = "";
@@ -27,7 +30,8 @@ public sealed class Preferences
     {
         if (!File.Exists(path)) return new();
         var p = JsonSerializer.Deserialize<Preferences>(File.ReadAllBytes(path));
-        if (p is not { Inbox: not null, LocalLabel: not null, Devices: not null, History: not null })
+        if (p is not { Inbox: not null, LocalLabel: not null, Devices: not null, History: not null, Pending: not null }
+            || p.Pending.Values.Any(items => items is null || items.Any(f => f is not { Source: not null, Filename: not null })))
             throw new InvalidDataException("无法读取工作台设置。");
         return p;
     }
@@ -109,6 +113,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
     {
         await peer.Run(_ => { }, "forget", fingerprint);
         settings.Devices.Remove(fingerprint);
+        settings.Pending.Remove(fingerprint);
         await Refresh();
     }
 
@@ -127,19 +132,32 @@ public sealed class Workspace(Peer peer, Preferences settings)
         peer.Stop("send");
     }
 
+    public List<Draft> Restore(string id) =>
+        !Sending && Trusted.Any(d => d.Fingerprint == id) && settings.Pending.TryGetValue(id, out var batch)
+            ? batch.Select(item => new Draft(item.Source, item.Filename)).ToList() : [];
+
     public async Task Send(string address, Device target, IEnumerable<Draft> files,
-        Action<Draft, PeerEvent?> update)
+        Action<Draft, PeerEvent?> update, IEnumerable<Draft>? queue = null)
     {
         if (Sending || !Trusted.Any(d => d.Fingerprint == target.Fingerprint))
             throw new InvalidOperationException("请先选择已配对的设备。");
         if (!IPEndPoint.TryParse(address, out var endpoint) || endpoint.Port == 0 ||
             endpoint.Address.Equals(IPAddress.Any) || endpoint.Address.Equals(IPAddress.IPv6Any))
             throw new ArgumentException("请填写对方的收件 IP 和端口。");
+        var batch = files.Where(x => !x.Saved).ToArray();
+        var all = queue?.ToArray() ?? batch;
+        void Remember()
+        {
+            var remaining = all.Where(f => !f.Saved).Select(f => new PendingFile(f.Source, f.Filename)).ToList();
+            if (remaining.Count == 0 || (cancelled && !Paused)) settings.Pending.Remove(target.Fingerprint);
+            else settings.Pending[target.Fingerprint] = remaining;
+        }
         Sending = true;
         cancelled = Paused = false;
         try
         {
-            foreach (var file in files.Where(x => !x.Saved).ToArray())
+            Remember();
+            foreach (var file in batch)
             {
                 if (cancelled) break;
                 file.Status = "正在连接…";
@@ -169,6 +187,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
                 }
                 settings.Record(new(file.Source, file.Filename, target.Fingerprint, false,
                     file.Saved, file.Status, DateTimeOffset.Now));
+                Remember();
                 update(file, null);
             }
         }

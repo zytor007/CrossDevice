@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         peer = new Peer(Path.Combine(AppContext.BaseDirectory, "cd-peer.exe"), profile, Environment.MachineName);
         desk = new Workspace(peer, settings);
         Queue.ItemsSource = files;
+        files.CollectionChanged += (_, _) => ShowRecovery();
         History.ItemsSource = settings.History;
         Folder.Text = settings.Inbox;
         Retry.IsEnabled = OfferedName.IsEnabled = false;
@@ -128,6 +129,28 @@ public partial class MainWindow : Window
         LoadPlacement(d == null ? null : settings.Devices.GetValueOrDefault(d.Fingerprint) ?? d);
         Destination.Text = DestinationFor(d);
         RecipientId.Text = d?.Fingerprint ?? "请先配对设备";
+        ShowRecovery();
+    }
+
+    private void ShowRecovery()
+    {
+        Recovery.Visibility = files.Count == 0 && Recipient.SelectedItem is Device device &&
+            settings.Pending.ContainsKey(device.Fingerprint) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RestoreQueue(object sender, RoutedEventArgs args)
+    {
+        if (files.Count != 0 || Recipient.SelectedItem is not Device device) return;
+        foreach (var draft in desk.Restore(device.Fingerprint)) files.Add(draft);
+        Queue.SelectedItem = files.FirstOrDefault();
+        SendState.Text = "请核对设备、地址和文件后发送。";
+    }
+
+    private void DismissQueue(object sender, RoutedEventArgs args)
+    {
+        if (Recipient.SelectedItem is Device device) settings.Pending.Remove(device.Fingerprint);
+        Save();
+        ShowRecovery();
     }
 
     private void SetLabel(object sender, RoutedEventArgs e)
@@ -431,8 +454,8 @@ public partial class MainWindow : Window
                 Queue.SelectedItem = file;
                 Queue.ScrollIntoView(file);
                 Retry.IsEnabled = OfferedName.IsEnabled = !file.Saved;
-                if (file.Saved) Save();
-            });
+                Save();
+            }, files);
             if (settings.Devices.TryGetValue(d.Fingerprint, out var latest) && latest != d)
                 RefreshDevices(d.Fingerprint);
             Notice.Text = $"对方已保存 {files.Count(f => f.Saved)} / {files.Count} 份文件";
@@ -474,7 +497,7 @@ public partial class MainWindow : Window
         closing = true;
         SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
         FinishInput();
-        desk.Cancel();
+        desk.Cancel(true);
         await peer.DisposeAsync();
         stopped = true;
     }

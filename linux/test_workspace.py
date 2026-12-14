@@ -294,6 +294,7 @@ def check(peer, root):
         a.send.emit("clicked")
         until(lambda: "send" not in a.jobs, a, b)
         assert [d.saved for d in a.queue] == [True, False, True]
+        assert [item["name"] for item in a.unfinished[peer_b]] == [a.queue[1].name]
         assert (b.inbox / small.name).read_bytes() == b""
         assert (b.inbox / other.name).read_bytes() == b"pages"
         assert len(a.history) == 5
@@ -301,6 +302,7 @@ def check(peer, root):
         a.send_file(a.queue[1])
         until(lambda: not a.jobs, a, b)
         assert all(d.saved for d in a.queue) and len(a.history) == 6
+        assert peer_b not in a.unfinished
         assert (b.inbox / a.queue[1].name).read_bytes() == file.read_bytes()
         assert saved.read_bytes() == b"data\x00" * 65537
         a.select_file(other)
@@ -309,10 +311,20 @@ def check(peer, root):
         a.pause_send.emit("clicked")
         until(lambda: not a.jobs, a)
         assert a.paused and not a.queue[0].saved
+        a.close()
+        a = open_window("Studio A")
+        assert not a.queue and a.recovery.get_visible() and "send" not in a.jobs
+        a.recover.emit("clicked")
+        assert [d.path for d in a.queue] == [other] and "send" not in a.jobs
+        a.destination.set_text("127.0.0.1:1")
         a.send.emit("clicked")
         a.stop_send.emit("clicked")
         until(lambda: not a.jobs, a)
         assert not a.queue[0].saved and a.queue[0].status == tr("Stopped", "已停止")
+        assert peer_b not in a.unfinished
+        print(
+            "GTK: restored only unfinished items on demand after restart, cleared on cancel"
+        )
         a.destination.set_text(addr)
         b.forget(a.identity.get_text())
         until(lambda: "forget" not in b.jobs, b)

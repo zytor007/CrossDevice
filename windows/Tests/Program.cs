@@ -92,7 +92,8 @@ try
     var metadata = Path.Combine(alice, "desktop.json");
     sa.Devices[target.Fingerprint] = sa.Devices[target.Fingerprint] with { Alias = "书房" };
     sa.Save(metadata);
-    a = new Workspace(pa, Preferences.Load(metadata));
+    var current = Preferences.Load(metadata);
+    a = new Workspace(pa, current);
     await a.Refresh();
     Check(a.Trusted.Single() is { Alias: "书房" } device && device.Address == addr &&
         Preferences.Load(metadata).History.Count == 4, "persistent settings");
@@ -102,12 +103,21 @@ try
         if (ev?.Event == "identity") a.Cancel(true);
     });
     Check(a.Paused && !paused.Saved && paused.Status.Contains("暂停"), "pause");
-    await a.Send(addr, target, [paused], (_,_) => { });
-    Check(!a.Paused && paused.Saved, "continue");
+    current.Save(metadata);
+    current = Preferences.Load(metadata);
+    a = new Workspace(pa, current);
+    Check(a.Restore(target.Fingerprint).Count == 0, "revalidate trust before recovery");
+    await a.Refresh();
+    var pending = a.Restore(target.Fingerprint);
+    Check(!a.Sending && pending.Single().Filename == paused.Filename, "restart and review queue");
+    await a.Send(addr, target, pending, (_,_) => { });
+    Check(!a.Paused && pending.Single().Saved && !current.Pending.Any(), "continue");
     var cancelled = new Draft(path, "cancel.bin");
     await a.Send("127.0.0.1:1", target, [cancelled, new Draft(path, "skip")],
         (_, e) => { if (e?.Event == "identity") a.Cancel(); });
     Check(!cancelled.Saved && cancelled.Status.Contains("取消"), "cancel");
+    Check(!current.Pending.Any(), "cancel clears pending batch");
+    Console.WriteLine("Desktop: pending files restored on demand after restart and trust validation");
     var clipReady = Signal();
     var fixture = "clipboard-fixture 🦀\n第二行";
     var written = "";

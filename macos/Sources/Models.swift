@@ -160,7 +160,16 @@ struct Activity: Identifiable, Codable {
         }
     }
 }
+struct PendingFile: Codable {
+    let path: String
+    let name: String
+}
 struct DeviceInfo: Codable {
+    var pending: [PendingFile]?
+    mutating func remember(_ items: [SendItem]) {
+        let files = items.filter { $0.status != .success }.map { PendingFile(path: $0.url.path, name: $0.name) }
+        pending = files.isEmpty ? nil : files
+    }
     var edge: String?
     var deadZone: Int?
     var name = ""

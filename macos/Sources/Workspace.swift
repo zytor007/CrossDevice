@@ -75,6 +75,15 @@ final class Workspace: ObservableObject {
         open(.send)
     }
     var sending: Bool { runs[.send]?.active == true }
+    func restoreQueue(_ peer: String) {
+        guard peers.contains(peer), !sending, draft.isEmpty,
+              let files = store.devices[peer]?.pending else { return }
+        draft = files.map { SendItem(URL(fileURLWithPath: $0.path), as: $0.name) }
+    }
+    func forgetQueue(_ peer: String) {
+        guard !sending else { return }
+        editStore { $0.devices[peer]?.pending = nil }
+    }
     func resend(_ entry: Activity) {
         guard !sending, let peer = entry.peerID, peers.contains(peer),
               let path = entry.path, let name = entry.sentName else { return }
@@ -281,6 +290,7 @@ final class Workspace: ObservableObject {
             for item in run.items {
                 if let advice = item.validation { return "「\(item.name)」\(advice)" }
             }
+            editStore { $0.devices[peer, default: DeviceInfo()].remember(run.items) }
             draft = []
             sendNext(run)
             return nil
@@ -444,7 +454,10 @@ final class Workspace: ObservableObject {
             record(Activity(kind: .file, title: title + " · " + filename,
                             detail: "\(device) · \(byteLabel(count))", path: path,
                             peerID: sender, sentName: flow == .send ? filename : nil, received: !sent)) { latest in
-                if flow == .send { latest.devices[run.peer, default: DeviceInfo()].fileAddress = run.endpoint }
+                if flow == .send && peers.contains(run.peer) {
+                    latest.devices[run.peer, default: DeviceInfo()].fileAddress = run.endpoint
+                    latest.devices[run.peer]?.remember(run.items)
+                }
             }
         case "state":
             run.phase = event.phase
@@ -502,6 +515,9 @@ final class Workspace: ObservableObject {
             run.detail = "「\(label(run.peer))」已保存 \(saved) / \(count) 项"
         } else if !run.receipt {
             run.title = run.stopping ? "已取消发送" : "文件未能发送"
+        }
+        if run.stopping && !run.paused && !shuttingDown {
+            editStore { $0.devices[run.peer]?.pending = nil }
         }
         if run.paused && saved < count {
             run.title = "已暂停 · 已保存 \(saved) / \(count)"

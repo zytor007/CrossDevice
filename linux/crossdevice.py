@@ -55,6 +55,17 @@ def read_settings(path):
     if (
         not isinstance(value, dict)
         or not isinstance(value.get("devices", {}), dict)
+        or not isinstance(value.get("pending", {}), dict)
+        or any(
+            not isinstance(items, list)
+            or any(
+                not isinstance(item, dict)
+                or not isinstance(item.get("path"), str)
+                or not isinstance(item.get("name"), str)
+                for item in items
+            )
+            for items in value.get("pending", {}).values()
+        )
         or not isinstance(value.get("history", []), list)
         or not all(
             isinstance(value.get(k, ""), str)
@@ -215,6 +226,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.metadata = None  # preserve an unreadable file
             self.data = {}
         self.contacts = self.data.setdefault("devices", {})
+        self.unfinished = self.data.setdefault("pending", {})
         self.history = self.data.setdefault("history", [])[:100]
         self.trusted = []
         self.prompt = None
@@ -679,6 +691,7 @@ class Workspace(Gtk.ApplicationWindow):
             )
             self.place_screen()
         self.data["selected"] = peer
+        self.show_recovery()
         self.persist()
 
     def inbox_address(self, peer):
@@ -877,6 +890,11 @@ class Workspace(Gtk.ApplicationWindow):
         self.select = button(
             tr("Choose files…", "选择文件…"), lambda: self.choose(False)
         )
+        self.recover = button(
+            tr("Restore unfinished", "恢复未完成项"), self.restore_queue
+        )
+        self.ignore = button(tr("Dismiss", "忽略"), self.dismiss_queue)
+        self.recovery = row(self.recover, self.ignore)
         self.send = button(tr("Send queue", "发送队列"), self.send_file, True)
         self.pause_send = button(
             tr("Pause queue", "暂停队列"), lambda: self.cancel_batch(True)
@@ -891,6 +909,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.list_scroll.set_propagate_natural_height(True)
         self.list_scroll.set_max_content_height(168)
         self.queue_area = section(
+            self.recovery,
             row(
                 self.select,
                 button(tr("Clear", "清空"), self.clear_queue),
@@ -959,7 +978,45 @@ class Workspace(Gtk.ApplicationWindow):
             self.progress.set_fraction(0)
             self.status["send"].set_text("")
 
+    def show_recovery(self):
+        peer = self.data.get("selected")
+        count = len(self.unfinished.get(peer, []))
+        self.recovery.set_visible(
+            bool(count and peer in self.trusted and not self.queue)
+        )
+        self.recover.set_label(tr("Restore unfinished", "恢复未完成项") + f" ({count})")
+
+    def restore_queue(self):
+        peer = self.data.get("selected")
+        if self.queue or self.current or peer not in self.trusted:
+            return
+        self.queue = [
+            Draft(Path(item["path"]), item["name"])
+            for item in self.unfinished.get(peer, [])
+        ]
+        self.render_queue()
+        self.status["send"].set_text(
+            tr("Review before sending.", "请核对设备、地址和文件后发送。")
+        )
+
+    def dismiss_queue(self):
+        self.unfinished.pop(self.data.get("selected"), None)
+        self.show_recovery()
+        self.persist()
+
+    def remember_queue(self):
+        remaining = [
+            {"path": str(item.path), "name": item.name}
+            for item in self.queue
+            if not item.saved
+        ]
+        if remaining and self.batch_peer in self.trusted:
+            self.unfinished[self.batch_peer] = remaining
+        else:
+            self.unfinished.pop(self.batch_peer, None)
+
     def render_queue(self):
+        self.show_recovery()
         clear(self.file_rows)
         self.list_scroll.set_visible(bool(self.queue))
         self.send.set_sensitive(any(not item.saved for item in self.queue))
@@ -1013,6 +1070,8 @@ class Workspace(Gtk.ApplicationWindow):
         self.pending = items
         self.batch_peer = selected.get_string()
         self.batch_address = addr
+        self.remember_queue()
+        self.persist()
         self.next_item()
 
     def next_item(self):
@@ -1041,6 +1100,9 @@ class Workspace(Gtk.ApplicationWindow):
         self.paused = pause
         self.pending.clear()
         if job := self.jobs.get("send"):
+            if not pause:
+                self.unfinished.pop(self.batch_peer, None)
+                self.persist()
             job.stop()
 
     def inbox_page(self):
@@ -1927,6 +1989,7 @@ class Workspace(Gtk.ApplicationWindow):
         elif key == "forget" and not code:
             self.trusted.remove(self.forgetting)
             self.contacts.pop(self.forgetting, None)
+            self.unfinished.pop(self.forgetting, None)
             self.refresh_devices()
             self.show_history()
             self.persist()
@@ -2047,6 +2110,8 @@ class Workspace(Gtk.ApplicationWindow):
             if sent:
                 self.current.saved = True
                 self.current.status = result
+                if not job.cancelled or self.paused:
+                    self.remember_queue()
                 self.contacts.setdefault(peer, {})["address"] = self.batch_address
             else:
                 self.incoming_item = None
