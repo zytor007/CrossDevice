@@ -11,6 +11,7 @@ use std::sync::Arc;
 pub struct TransportLayer {
     /// Device identity
     pub identity: Identity,
+    pub(crate) profile: Option<std::path::PathBuf>,
     /// Trust decisions are shared by every pairing machine on this transport.
     store: cd_store::Store,
     sessions: Arc<PairingSessions>,
@@ -21,6 +22,7 @@ impl TransportLayer {
     pub fn new(identity: Identity) -> Self {
         Self {
             identity,
+            profile: None,
             store: cd_store::Store::new(),
             sessions: Default::default(),
         }

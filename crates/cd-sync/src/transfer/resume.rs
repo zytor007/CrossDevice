@@ -1,0 +1,362 @@
+//! Ordered 1 MiB blocks. The durable range is always [0, offset). Only private
+//! profile data survives interruption. The inbox never contains a checkpoint.
+use super::*;
+use cd_proto::collaboration::ResumeOffer;
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
+use tokio::io::AsyncSeekExt;
+
+pub const BLOCK: u64 = 1024 * 1024;
+const EXPIRY: Duration = Duration::from_secs(7 * 86400);
+const CHANGED: &str = "source changed since interruption; discard the task or use another name";
+
+fn root(profile: &Path) -> io::Result<PathBuf> {
+    let dir = profile.join("resume-v1");
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    if let Err(e) = builder.create(&dir) {
+        if e.kind() != io::ErrorKind::AlreadyExists {
+            return Err(e);
+        }
+    }
+    let meta = dir.symlink_metadata()?;
+    if !meta.is_dir() {
+        return Err(io::Error::other("unsafe transfer directory"));
+    }
+    #[cfg(unix)]
+    if std::os::unix::fs::MetadataExt::mode(&meta) & 0o077 != 0 {
+        return Err(io::Error::other("transfer directory must be private"));
+    }
+    Ok(dir)
+}
+
+fn locked(path: &Path, create: bool) -> io::Result<fs::File> {
+    if path.symlink_metadata().is_ok_and(|m| !m.is_file()) {
+        return Err(io::Error::other("unsafe checkpoint"));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true).write(true).create(create);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+    let file = opts.open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(io::Error::other("invalid checkpoint"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.nlink() != 1 || meta.mode() & 0o077 != 0 {
+            return Err(io::Error::other("checkpoint must be private"));
+        }
+    }
+    file.try_lock()
+        .map_err(|_| io::Error::other("transfer already active"))?;
+    Ok(file)
+}
+
+fn key(parts: &[&[u8]]) -> String {
+    let mut hash = blake3::Hasher::new();
+    for part in parts {
+        hash.update(&(part.len() as u64).to_le_bytes());
+        hash.update(part);
+    }
+    hash.finalize().to_hex().to_string()
+}
+
+fn valid(id: &str) -> bool {
+    id.len() == 68
+        && (id.starts_with("out-") || id.starts_with("inc-"))
+        && id.as_bytes()[4..].iter().all(u8::is_ascii_hexdigit)
+}
+
+/// Only exact local checkpoint ids can be discarded. Never accept a path.
+pub fn discard(profile: &Path, id: &str) -> io::Result<()> {
+    if !valid(id) {
+        return Err(io::Error::other("invalid transfer id"));
+    }
+    let path = root(profile)?.join(id);
+    let _guard = locked(&path, false)?;
+    fs::remove_file(path)
+}
+
+pub fn pending(profile: &Path) -> io::Result<Vec<(String, u64)>> {
+    let mut items = Vec::new();
+    for entry in fs::read_dir(root(profile)?)? {
+        let entry = entry?;
+        let id = entry.file_name().to_string_lossy().into_owned();
+        if !valid(&id) || !entry.file_type()?.is_file() {
+            continue;
+        }
+        let meta = entry.metadata()?;
+        if meta.modified()?.elapsed().unwrap_or_default() >= EXPIRY && discard(profile, &id).is_ok()
+        {
+            continue;
+        }
+        items.push((id, meta.len()));
+    }
+    Ok(items)
+}
+
+pub struct Source {
+    pub(super) offer: ResumeOffer,
+    pub(super) bytes: u64,
+    path: PathBuf,
+    _lock: fs::File,
+}
+
+impl Source {
+    /// Hash before connecting. The peer never waits for a multi-GiB source scan.
+    pub async fn prepare(
+        profile: &Path,
+        peer: &str,
+        path: &Path,
+        name: &str,
+    ) -> Result<Option<Self>> {
+        let meta = tokio::fs::metadata(path).await?;
+        if !meta.is_file() {
+            return Err(TransferError::Invalid("expected a regular file"));
+        }
+        let bytes = meta.len();
+        check_offer(name, bytes)?;
+        let absolute = std::path::absolute(path)?;
+        let id = key(&[
+            peer.as_bytes(),
+            absolute.as_os_str().as_encoded_bytes(),
+            name.as_bytes(),
+        ]);
+        let state = root(profile)?.join(format!("out-{id}"));
+        if bytes < BLOCK && !state.try_exists()? {
+            return Ok(None);
+        }
+        let mut guard = locked(&state, true)?;
+        let mut old = Vec::new();
+        Read::by_ref(&mut guard).take(49).read_to_end(&mut old)?;
+        let mut file = File::open(path).await?;
+        let mut buf = vec![0; BLOCK as usize];
+        let digest = hash_prefix(&mut file, bytes, &mut buf).await?.finalize();
+        if file.read(&mut buf[..1]).await? != 0 {
+            return Err(TransferError::Invalid(CHANGED));
+        }
+        let task = if old.is_empty() {
+            let task = rand::random::<[u8; 16]>();
+            guard.write_all(&[task.as_slice(), digest.as_bytes()].concat())?;
+            guard.sync_all()?;
+            task
+        } else {
+            if old.len() != 48 || &old[16..] != digest.as_bytes() {
+                return Err(TransferError::Invalid(CHANGED));
+            }
+            old[..16].try_into().unwrap()
+        };
+        Ok(Some(Self {
+            offer: ResumeOffer {
+                task,
+                digest: *digest.as_bytes(),
+            },
+            bytes,
+            path: state,
+            _lock: guard,
+        }))
+    }
+    pub fn offer(&self) -> &ResumeOffer {
+        &self.offer
+    }
+    pub fn id(&self) -> &str {
+        self.path.file_name().unwrap().to_str().unwrap()
+    }
+    pub(super) fn complete(self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+pub(super) async fn hash_prefix(
+    file: &mut File,
+    mut bytes: u64,
+    buf: &mut [u8],
+) -> Result<blake3::Hasher> {
+    let mut hash = blake3::Hasher::new();
+    while bytes != 0 {
+        let n = bytes.min(buf.len() as u64) as usize;
+        file.read_exact(&mut buf[..n]).await?;
+        hash.update(&buf[..n]);
+        bytes -= n as u64;
+    }
+    Ok(hash)
+}
+
+pub(super) struct Partial {
+    file: File,
+    path: PathBuf,
+    digest: [u8; 32],
+    pub offset: u64,
+}
+
+impl Partial {
+    pub async fn open(
+        profile: &Path,
+        peer: &str,
+        dest: &Path,
+        offer: &ResumeOffer,
+        bytes: u64,
+    ) -> Result<Self> {
+        let target = std::path::absolute(dest)?;
+        let id = key(&[
+            peer.as_bytes(),
+            target.as_os_str().as_encoded_bytes(),
+            &offer.task,
+            &offer.digest,
+            &bytes.to_le_bytes(),
+        ]);
+        let path = root(profile)?.join(format!("inc-{id}"));
+        let file = File::from_std(locked(&path, true)?);
+        let len = file.metadata().await?.len();
+        if len > bytes {
+            return Err(TransferError::Invalid("invalid checkpoint length"));
+        }
+        // A crash during write_all may leave the tail of a block on disk.
+        let offset = len / BLOCK * BLOCK;
+        file.set_len(offset).await?;
+        Ok(Self {
+            file,
+            path,
+            digest: offer.digest,
+            offset,
+        })
+    }
+
+    pub async fn receive(
+        &mut self,
+        send: &mut SendStream,
+        recv: &mut RecvStream,
+        bytes: u64,
+        trusted: impl Fn() -> bool,
+        mut progress: impl FnMut(u64),
+    ) -> Result<()> {
+        let mut buf = vec![0; BLOCK as usize];
+        let prefix = *hash_prefix(&mut self.file, self.offset, &mut buf)
+            .await?
+            .finalize()
+            .as_bytes();
+        if !trusted() {
+            return Err(TransferError::Invalid("peer trust was revoked"));
+        }
+        timeout(
+            IDLE,
+            write_frame(
+                send,
+                &FileReply::ResumeV1 {
+                    offset: self.offset,
+                    prefix,
+                },
+            ),
+        )
+        .await??;
+        progress(self.offset);
+        let mut report = std::time::Instant::now();
+        while self.offset < bytes {
+            let n = (bytes - self.offset).min(BLOCK) as usize;
+            let mut block = [0; 32];
+            timeout(IDLE, recv.read_exact(&mut block))
+                .await?
+                .map_err(TransportError::from)?;
+            timeout(IDLE, recv.read_exact(&mut buf[..n]))
+                .await?
+                .map_err(TransportError::from)?;
+            if blake3::hash(&buf[..n]).as_bytes() != &block {
+                return Err(TransferError::Invalid("block checksum mismatch"));
+            }
+            if !trusted() {
+                return Err(TransferError::Invalid("peer trust was revoked"));
+            }
+            self.file.write_all(&buf[..n]).await?;
+            self.file.flush().await?;
+            self.offset += n as u64;
+            if self.offset == BLOCK {
+                self.file.sync_data().await?;
+                timeout(IDLE, write_frame(send, &FileReply::FirstBlockStored)).await??;
+            }
+            if self.offset == BLOCK
+                || self.offset == bytes
+                || report.elapsed() >= Duration::from_millis(150)
+            {
+                progress(self.offset);
+                report = std::time::Instant::now();
+            }
+        }
+        let mut digest = [0; 32];
+        timeout(IDLE, recv.read_exact(&mut digest))
+            .await?
+            .map_err(TransportError::from)?;
+        if self.digest != digest
+            || timeout(IDLE, recv.read(&mut buf[..1]))
+                .await?
+                .map_err(TransportError::from)?
+                .is_some()
+        {
+            return Err(TransferError::Invalid("file checksum mismatch"));
+        }
+        Ok(())
+    }
+
+    pub async fn commit(mut self, dest: &Path, trusted: impl Fn() -> bool) -> Result<()> {
+        self.file.rewind().await?;
+        let temp = NamedTempFile::new_in(dest.parent().unwrap())?;
+        let mut output = File::from_std(temp.as_file().try_clone()?);
+        let mut buf = vec![0; BLOCK as usize];
+        let mut hash = blake3::Hasher::new();
+        while self.offset > 0 {
+            let n = self.offset.min(BLOCK) as usize;
+            self.file.read_exact(&mut buf[..n]).await?;
+            hash.update(&buf[..n]);
+            output.write_all(&buf[..n]).await?;
+            self.offset -= n as u64;
+        }
+        if hash.finalize().as_bytes() != &self.digest {
+            return Err(TransferError::Invalid("file checksum mismatch"));
+        }
+        output.flush().await?;
+        output.sync_all().await?;
+        drop(output);
+        if !trusted() {
+            return Err(TransferError::Invalid("peer trust was revoked"));
+        }
+        temp.persist_noclobber(dest).map_err(|e| e.error)?;
+        let _ = fs::remove_file(&self.path);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn cleanup_preserves_live_recent_unrelated_and_linked_files() {
+        let profile = tempfile::tempdir().unwrap();
+        let path = root(profile.path()).unwrap();
+        let id = format!("inc-{}", "a".repeat(64));
+        let checkpoint = path.join(&id);
+        let guard = locked(&checkpoint, true).unwrap();
+        guard
+            .set_modified(std::time::SystemTime::now() - EXPIRY)
+            .unwrap();
+        assert_eq!(pending(profile.path()).unwrap().len(), 1);
+        drop(guard);
+        let other = path.join("user.txt");
+        fs::write(&other, b"keep").unwrap();
+        #[cfg(unix)]
+        {
+            let link = format!("inc-{}", "b".repeat(64));
+            std::os::unix::fs::symlink(&other, path.join(&link)).unwrap();
+            assert!(discard(profile.path(), &link).is_err());
+        }
+        assert!(pending(profile.path()).unwrap().is_empty());
+        assert!(!checkpoint.exists());
+        let recent = locked(&checkpoint, true).unwrap();
+        drop(recent);
+        assert_eq!(pending(profile.path()).unwrap().len(), 1);
+        discard(profile.path(), &id).unwrap();
+        assert_eq!(fs::read(other).unwrap(), b"keep");
+    }
+}

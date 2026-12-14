@@ -1,5 +1,7 @@
 //! One authenticated file per stream. An inbox entry becomes visible only after verification.
 
+pub mod resume;
+
 use crate::{NetworkNode, TrustedConnection};
 use cd_proto::collaboration::{FileReply, FileRequest, COLLAB_VERSION};
 use cd_transport::quic::{read_frame, write_frame, TransportError};
@@ -42,12 +44,10 @@ fn check_offer(name: &str, bytes: u64) -> Result<()> {
     Ok(())
 }
 
-async fn expect_reply(recv: &mut RecvStream, ready: bool) -> Result<()> {
+async fn reply(recv: &mut RecvStream) -> Result<FileReply> {
     match timeout(IDLE, read_frame::<FileReply>(recv)).await?? {
-        FileReply::Ready if ready => Ok(()),
-        FileReply::Saved if !ready => Ok(()),
         FileReply::Rejected(reason) => Err(TransferError::Rejected(reason)),
-        _ => Err(TransferError::Invalid("unexpected transfer reply")),
+        other => Ok(other),
     }
 }
 
@@ -74,6 +74,17 @@ pub async fn send_file_as(
     session: &TrustedConnection,
     path: &Path,
     name: &str,
+    progress: impl FnMut(u64, u64),
+) -> Result<u64> {
+    send_prepared(session, path, name, None, || true, progress).await
+}
+
+pub async fn send_prepared(
+    session: &TrustedConnection,
+    path: &Path,
+    name: &str,
+    source: Option<resume::Source>,
+    trusted: impl Fn() -> bool,
     mut progress: impl FnMut(u64, u64),
 ) -> Result<u64> {
     if !tokio::fs::metadata(path).await?.is_file() {
@@ -83,6 +94,9 @@ pub async fn send_file_as(
     let meta = file.metadata().await?;
     let bytes = meta.len();
     check_offer(name, bytes)?;
+    if source.as_ref().is_some_and(|s| s.bytes != bytes) {
+        return Err(TransferError::Invalid("source changed during transfer"));
+    }
     let (mut send, mut recv) = timeout(IDLE, session.connection.open_bi())
         .await?
         .map_err(TransportError::from)?;
@@ -91,6 +105,7 @@ pub async fn send_file_as(
         write_frame(
             &mut send,
             &FileRequest::Offer {
+                resume_v1: source.as_ref().map(|s| s.offer.clone()),
                 version: COLLAB_VERSION,
                 name: name.to_owned(),
                 bytes,
@@ -98,27 +113,69 @@ pub async fn send_file_as(
         ),
     )
     .await??;
-    expect_reply(&mut recv, true).await?;
-    progress(0, bytes);
-    let mut last_report = std::time::Instant::now();
-    let mut hasher = blake3::Hasher::new();
-    let mut buf = vec![0; CHUNK];
-    let mut remaining = bytes;
-    while remaining > 0 {
-        let limit = remaining.min(CHUNK as u64) as usize;
-        let n = file.read(&mut buf[..limit]).await?;
-        if n == 0 {
-            return Err(TransferError::Invalid("source file shrank during transfer"));
+    let (offset, prefix) = match reply(&mut recv).await? {
+        FileReply::Ready => (0, None),
+        FileReply::ResumeV1 { offset, prefix }
+            if source.is_some() && offset <= bytes && offset % resume::BLOCK == 0 =>
+        {
+            (offset, Some(prefix))
         }
+        _ => return Err(TransferError::Invalid("unexpected transfer reply")),
+    };
+    let mut buf = vec![
+        0;
+        if prefix.is_some() {
+            resume::BLOCK as usize
+        } else {
+            CHUNK
+        }
+    ];
+    let mut hasher = resume::hash_prefix(&mut file, offset, &mut buf).await?;
+    if prefix.is_some_and(|p| hasher.finalize().as_bytes() != &p) {
+        return Err(TransferError::Invalid("checkpoint checksum mismatch"));
+    }
+    progress(offset, bytes);
+    let mut last_report = std::time::Instant::now();
+    let mut remaining = bytes - offset;
+    while remaining > 0 {
+        let n = remaining.min(buf.len() as u64) as usize;
+        file.read_exact(&mut buf[..n]).await?;
         hasher.update(&buf[..n]);
+        if prefix.is_some() {
+            if !trusted() {
+                return Err(TransferError::Invalid("peer trust was revoked"));
+            }
+            let digest = blake3::hash(&buf[..n]);
+            timeout(IDLE, send.write_all(digest.as_bytes()))
+                .await?
+                .map_err(TransportError::from)?;
+        }
         timeout(IDLE, send.write_all(&buf[..n]))
             .await?
             .map_err(TransportError::from)?;
         remaining -= n as u64;
-        if remaining == 0 || last_report.elapsed() >= Duration::from_millis(150) {
+        if prefix.is_some()
+            && bytes - remaining == resume::BLOCK
+            && !matches!(reply(&mut recv).await?, FileReply::FirstBlockStored)
+        {
+            return Err(TransferError::Invalid("first block was not confirmed"));
+        }
+        if remaining == 0
+            || bytes - remaining == resume::BLOCK
+            || last_report.elapsed() >= Duration::from_millis(150)
+        {
             progress(bytes - remaining, bytes);
             last_report = std::time::Instant::now();
         }
+    }
+    if source
+        .as_ref()
+        .is_some_and(|s| &s.offer.digest != hasher.finalize().as_bytes())
+    {
+        return Err(TransferError::Invalid("source changed during transfer"));
+    }
+    if !trusted() {
+        return Err(TransferError::Invalid("peer trust was revoked"));
     }
     if file.read(&mut buf[..1]).await? != 0 {
         return Err(TransferError::Invalid("source file grew during transfer"));
@@ -127,7 +184,12 @@ pub async fn send_file_as(
         .await?
         .map_err(TransportError::from)?;
     send.finish().map_err(TransportError::from)?;
-    expect_reply(&mut recv, false).await?;
+    if !matches!(reply(&mut recv).await?, FileReply::Saved) {
+        return Err(TransferError::Invalid("missing saved receipt"));
+    }
+    if let Some(source) = source {
+        source.complete();
+    }
     Ok(bytes)
 }
 
@@ -135,10 +197,13 @@ async fn store_file(
     send: &mut SendStream,
     recv: &mut RecvStream,
     inbox: &Path,
-    still_trusted: impl Fn() -> bool,
+    node: &NetworkNode,
+    peer: &str,
     mut progress: impl FnMut(&Path, u64, u64),
 ) -> Result<(PathBuf, u64)> {
+    let still_trusted = || node.is_peer_trusted(peer);
     let FileRequest::Offer {
+        resume_v1,
         version,
         name,
         bytes,
@@ -150,6 +215,19 @@ async fn store_file(
     let dest = inbox.join(name);
     if tokio::fs::try_exists(&dest).await? {
         return Err(TransferError::Invalid("file already exists"));
+    }
+    if let (Some(offer), Some(profile)) = (resume_v1, node.profile()) {
+        if bytes < resume::BLOCK {
+            return Err(TransferError::Invalid("invalid resumable file size"));
+        }
+        let mut partial = resume::Partial::open(profile, peer, &dest, &offer, bytes).await?;
+        partial
+            .receive(send, recv, bytes, still_trusted, |n| {
+                progress(&dest, n, bytes)
+            })
+            .await?;
+        partial.commit(&dest, still_trusted).await?;
+        return Ok((dest, bytes));
     }
     let temp = NamedTempFile::new_in(inbox)?;
     let mut output = File::from_std(temp.as_file().try_clone()?);
@@ -248,7 +326,8 @@ async fn receive_stream(
         &mut send,
         &mut recv,
         inbox,
-        || node.is_peer_trusted(&session.peer_fingerprint),
+        node,
+        &session.peer_fingerprint,
         progress,
     )
     .await;
@@ -329,6 +408,7 @@ mod tests {
                 write_frame(
                     &mut tx,
                     &FileRequest::Offer {
+                        resume_v1: None,
                         version: COLLAB_VERSION,
                         name: "note".into(),
                         bytes: 3,

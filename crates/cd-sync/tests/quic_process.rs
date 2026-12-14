@@ -261,6 +261,7 @@ async fn interrupted_upload_can_be_retried_after_restart_in_both_directions() {
         write_frame(
             &mut tx,
             &FileRequest::Offer {
+                resume_v1: None,
                 version: COLLAB_VERSION,
                 name: name.into(),
                 bytes: contents.len() as u64,
@@ -702,5 +703,133 @@ async fn discover_pair_refresh_revoke_and_withdraw() {
     for mut p in [publisher, browser] {
         drop(p.child.stdin.take());
         p.exit(true).await;
+    }
+}
+
+#[tokio::test]
+async fn restart_checks_source_prefix_grants_and_corrupt_blocks() {
+    use cd_proto::collaboration::{FileReply, FileRequest, COLLAB_VERSION};
+    use cd_sync::transfer::resume::{self, Source, BLOCK};
+    use cd_transport::quic::{read_frame, write_frame};
+    use std::fs;
+    let temp = tempfile::tempdir().unwrap();
+    let alice = temp.path().join("alice");
+    let bob = temp.path().join("bob");
+    let inbox = temp.path().join("inbox");
+    let name = "分块.bin";
+    let source = temp.path().join(name);
+    let payload = vec![31; BLOCK as usize * 2 + 137];
+    fs::write(&source, &payload).unwrap();
+    let (a, b) = pair(&alice, &bob, true).await;
+    let prepared = Source::prepare(&alice, &b, &source, name)
+        .await
+        .unwrap()
+        .unwrap();
+    let offer = prepared.offer().clone();
+    assert!(resume::discard(&alice, prepared.id()).is_err());
+    drop(prepared);
+    let start = async || {
+        let mut server =
+            Peer::start(&bob, &["receive", "127.0.0.1:0", inbox.to_str().unwrap()]).await;
+        let addr = server.field("LISTENING ").await;
+        (server, addr)
+    };
+    for bad in [true, false] {
+        let (server, addr) = start().await;
+        let client = cd_sync::TransportLayer::open_profile(&alice, "alice")
+            .unwrap()
+            .bind("127.0.0.1:0".parse().unwrap())
+            .unwrap();
+        let session = client
+            .connect_trusted(addr.parse().unwrap(), &b)
+            .await
+            .unwrap();
+        let (mut tx, mut rx) = session.connection.open_bi().await.unwrap();
+        write_frame(
+            &mut tx,
+            &FileRequest::Offer {
+                version: COLLAB_VERSION,
+                name: name.into(),
+                bytes: payload.len() as u64,
+                resume_v1: Some(offer.clone()),
+            },
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            read_frame(&mut rx).await.unwrap(),
+            FileReply::ResumeV1 { offset: 0, .. }
+        ));
+        let block = &payload[..BLOCK as usize];
+        let checksum = *blake3::hash(block).as_bytes();
+        tx.write_all(if bad { &[0; 32] } else { &checksum })
+            .await
+            .unwrap();
+        tx.write_all(block).await.unwrap();
+        let reply = read_frame(&mut rx).await.unwrap();
+        if bad {
+            assert!(
+                matches!(reply,FileReply::Rejected(reason) if reason.contains("block checksum"))
+            );
+        } else {
+            assert!(matches!(reply, FileReply::FirstBlockStored));
+            tx.write_all(&checksum).await.unwrap();
+            tx.write_all(b"torn").await.unwrap();
+        }
+        session.connection.close(1u32.into(), b"test interruption");
+        server.exit(false).await;
+        assert_eq!(fs::read_dir(&inbox).unwrap().count(), 0);
+        assert_eq!(
+            resume::pending(&bob).unwrap()[0].1,
+            if bad { 0 } else { BLOCK }
+        );
+    }
+    let args = |addr: String| {
+        vec![
+            "send".to_owned(),
+            addr,
+            b.clone(),
+            source.to_str().unwrap().to_owned(),
+        ]
+    };
+    let send = async |addr: String, ok: bool| {
+        let argv = args(addr);
+        Peer::start(&alice, &argv.iter().map(String::as_str).collect::<Vec<_>>())
+            .await
+            .exit(ok)
+            .await
+    };
+    let mut changed = payload.clone();
+    changed[0] ^= 1;
+    fs::write(&source, &changed).unwrap();
+    assert!(send("127.0.0.1:1".into(), false)
+        .await
+        .contains("source changed"));
+    fs::write(&source, &payload).unwrap();
+    let path = bob
+        .join("resume-v1")
+        .join(&resume::pending(&bob).unwrap()[0].0);
+    fs::write(&path, &changed[..BLOCK as usize]).unwrap();
+    let (server, addr) = start().await;
+    assert!(send(addr, false).await.contains("checkpoint checksum"));
+    server.exit(false).await;
+    assert!(!inbox.join(name).exists());
+    fs::write(&path, &payload[..BLOCK as usize]).unwrap();
+    Peer::start(&bob, &["forget", &a]).await.exit(true).await;
+    let (server, addr) = start().await;
+    assert!(send(addr, false).await.contains("denied"));
+    server.exit(false).await;
+    assert!(!inbox.join(name).exists());
+    pair(&alice, &bob, true).await;
+    let (server, addr) = start().await;
+    let mut sender =
+        Peer::launch(&alice, &["send", &addr, &b, source.to_str().unwrap()], true).await;
+    assert_eq!(sender.json("progress").await["bytes"], BLOCK);
+    sender.exit(true).await;
+    server.exit(true).await;
+    assert_eq!(fs::read(inbox.join(name)).unwrap(), payload);
+    for profile in [&alice, &bob] {
+        assert!(resume::pending(profile).unwrap().is_empty());
+        assert!(resume::discard(profile, "../identity.json").is_err());
     }
 }

@@ -80,6 +80,7 @@ class Worker:
         self.inbox = root / "收件 inbox"
         self.inbox.mkdir()
         self.files = {name: root / name for name in (SMALL, EMPTY, LARGE)}
+        self.interrupted = None
         self.files[EMPTY].touch()
         self.files[SMALL].write_bytes(DATA)
         with self.files[LARGE].open("wb") as file:
@@ -165,6 +166,9 @@ class Worker:
             )
             return
         if action == "stop-control":
+            # EOF can race a graceful End. Kill our isolated sender to test
+            # loss of transport without a final release frame.
+            self.child.kill()
             self.close()
             return
         if action == "disconnected":
@@ -231,10 +235,29 @@ class Worker:
             self.start("send", addr, peer, str(source), "--as", alias)
             if interrupt:
                 progress = self.event("progress")
-                check(progress["bytes"] < progress["total"], "Interrupt too late")
+                check(
+                    progress["bytes"] == 0 and progress.get("task"),
+                    "Expected a new resumable task",
+                )
+                self.interrupted = progress["task"]
+                progress = self.event("progress")
+                check(
+                    0 < progress["bytes"] < progress["total"],
+                    "Missing confirmed first block",
+                )
                 self.child.stdin.close()
                 self.event("error")
                 self.end(False)
+            elif self.interrupted:
+                progress = self.event("progress")
+                check(
+                    progress["task"] == self.interrupted
+                    and 0 < progress["bytes"] <= progress["total"]
+                    and progress["bytes"] % 1048576 == 0,
+                    "Did not resume at a verified block",
+                )
+                self.interrupted = None
+                return [*digest(source), progress["bytes"]]
             return digest(source)
         if action == "change":
             self.files[SMALL].write_bytes(DATA[::-1])
@@ -346,6 +369,8 @@ def transfer(a, b, name, alias=None, failure=None):
     else:
         check(a.call("done", "sent", b.fp) == result[0], "Bad sent count")
         check(b.call("done", "received", a.fp) == result[0], "Bad received count")
+        if len(result) == 3:
+            print(f"  resumed from {result.pop():,} verified bytes", flush=True)
         b.saved[alias] = result
     b.verify()
     print(

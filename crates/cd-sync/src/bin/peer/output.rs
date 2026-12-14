@@ -48,3 +48,24 @@ impl Output {
         }
     }
 }
+
+/// Exclude already transferred bytes and the preflight scan from throughput.
+#[derive(Default)]
+pub struct Meter(Option<(std::time::Instant, u64)>);
+impl Meter {
+    pub fn sample(&mut self, bytes: u64, total: u64) -> (u64, Option<u64>) {
+        let (start, offset) = self
+            .0
+            .get_or_insert_with(|| (std::time::Instant::now(), bytes));
+        let elapsed = start.elapsed().as_secs_f64();
+        let rate = if elapsed < 0.05 {
+            0
+        } else {
+            (bytes.saturating_sub(*offset) as f64 / elapsed) as u64
+        };
+        (
+            rate,
+            (rate > 0).then(|| total.saturating_sub(bytes).div_ceil(rate)),
+        )
+    }
+}

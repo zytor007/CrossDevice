@@ -4,18 +4,29 @@ use serde::{Deserialize, Serialize};
 
 pub const COLLAB_VERSION: u16 = 1;
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResumeOffer {
+    pub task: [u8; 16],
+    pub digest: [u8; 32],
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub enum FileRequest {
     Offer {
         version: u16,
         name: String,
         bytes: u64,
+        // Version 1 readers ignore this optional extension and answer Ready.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resume_v1: Option<ResumeOffer>,
     },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum FileReply {
     Ready,
+    ResumeV1 { offset: u64, prefix: [u8; 32] },
+    FirstBlockStored,
     Saved,
     Rejected(String),
 }

@@ -1,5 +1,5 @@
 use cd_sync::input::Role;
-use cd_sync::transfer::{receive_file_with_progress, send_file_as};
+use cd_sync::transfer::{receive_file_with_progress, resume, send_prepared};
 use cd_sync::{PairingPrompt, TransportLayer, TrustedConnection};
 use serde_json::json;
 use std::error::Error;
@@ -161,8 +161,8 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
     };
     let valid = match operation.as_str() {
         "discover" => out.events && rest.is_empty(),
-        "id" | "peers" => rest.is_empty(),
-        "forget" | "pair" | "listen" | "pair-listen" => rest.len() == 1,
+        "id" | "peers" | "partials" => rest.is_empty(),
+        "discard" | "forget" | "pair" | "listen" | "pair-listen" => rest.len() == 1,
         "connect" | "receive" | "serve" => rest.len() == 2,
         "clipboard-send" | "clipboard-listen" => rest.len() == 2 && clipboard::private_pipes(out),
         "send" => rest.len() == 3 || matches!(rest, [_, _, _, flag, _] if flag == "--as"),
@@ -184,6 +184,19 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         format_args!("IDENTITY {id}"));
     if operation == "discover" {
         return discovery::run(local, out).await;
+    }
+    if operation == "partials" {
+        for (id, size) in resume::pending(Path::new(directory))? {
+            out.line(
+                json!({"event":"partial","id":id,"bytes":size}),
+                format_args!("PARTIAL {id} {size}"),
+            );
+        }
+        return Ok(());
+    }
+    if operation == "discard" {
+        resume::discard(Path::new(directory), &rest[0])?;
+        return Ok(());
     }
     if operation == "id" {
         return Ok(());
@@ -221,6 +234,9 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         if inbox.canonicalize()? == Path::new(directory).canonicalize()? {
             return Err("choose an inbox separate from the identity directory".into());
         }
+    }
+    if matches!(operation.as_str(), "send" | "receive" | "serve") {
+        resume::pending(Path::new(directory))?;
     }
     let bind = if listening {
         address
@@ -288,15 +304,20 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
                 .await??;
             }
             "send" => {
-                let session = node.connect_trusted(address, &rest[1]).await?;
                 let path = Path::new(&rest[2]);
                 let name = rest
                     .get(4)
                     .map(String::as_str)
                     .or_else(|| path.file_name()?.to_str())
                     .ok_or("expected a UTF-8 file name")?;
-                let result = send_file_as(&session, path, name, |bytes, total| {
-                    out.event(json!({"event":"progress", "bytes":bytes, "total":total}));
+                let source =
+                    resume::Source::prepare(Path::new(directory), &rest[1], path, name).await?;
+                let task = source.as_ref().map(|s| s.id().to_owned());
+                let session = node.connect_trusted(address, &rest[1]).await?;
+                let mut meter = output::Meter::default();
+                let result = send_prepared(&session, path, name,source,||node.is_peer_trusted(&rest[1]), |bytes, total| {
+                    let (rate,eta)=meter.sample(bytes,total);
+                    out.event(json!({"event":"progress", "bytes":bytes, "total":total,"task":task,"rate":rate,"eta":eta}));
                 })
                 .await;
                 session
@@ -307,12 +328,14 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
             "receive" | "serve" => loop {
                 let received: Result<(), Box<dyn Error>> = async {
                     let session = node.accept_trusted().await?;
+                    let mut meter=output::Meter::default();
                     let (path, bytes) = receive_file_with_progress(
                         &node,
                         &session,
                         Path::new(&rest[1]),
                         |path, bytes, total| {
-                            out.event(json!({"event":"receiving", "bytes":bytes, "total":total,
+                            let (rate,eta)=meter.sample(bytes,total);
+                            out.event(json!({"event":"receiving","rate":rate,"eta":eta, "bytes":bytes, "total":total,
                             "path":path, "fingerprint":session.peer_fingerprint}));
                         },
                     )

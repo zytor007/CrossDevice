@@ -59,7 +59,9 @@ impl TransportLayer {
             auto_save: true,
         });
         store.load_whitelisted_peers()?;
-        Ok(Self::new(identity).with_store(store))
+        let mut local = Self::new(identity).with_store(store);
+        local.profile = Some(directory.to_owned());
+        Ok(local)
     }
 
     pub fn bind(self, address: SocketAddr) -> Result<NetworkNode, NetworkError> {
@@ -101,6 +103,10 @@ async fn consent(
 }
 
 impl NetworkNode {
+    pub(crate) fn profile(&self) -> Option<&Path> {
+        self.local.profile.as_deref()
+    }
+
     pub fn is_peer_trusted(&self, fingerprint: &str) -> bool {
         self.local.is_peer_trusted(fingerprint)
     }
