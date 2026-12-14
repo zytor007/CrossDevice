@@ -96,7 +96,7 @@ jobs:
           if-no-files-found: error
 
   windows:
-    name: Windows x86_64 CLI
+    name: Windows x86_64 WPF and CLI
     needs: verify-version
     runs-on: windows-2022
     steps:
@@ -108,20 +108,15 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Build CLI
-        run: cargo build --locked --release -p cd-sync --bin cd-peer --target x86_64-pc-windows-msvc
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
 
-      - name: Test the release MSVC peer before packaging
-        run: cargo test --locked --release -p cd-sync --test quic_process --target x86_64-pc-windows-msvc
-
-      - name: Package
+      - name: Test and package the release WPF app and MSVC CLI
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Path dist | Out-Null
-          Copy-Item target/x86_64-pc-windows-msvc/release/cd-peer.exe dist/cd-peer-windows-x86_64.exe
-          Compress-Archive -Path dist/cd-peer-windows-x86_64.exe -DestinationPath dist/cd-peer-windows-x86_64.zip
-          $hash = (Get-FileHash -Algorithm SHA256 dist/cd-peer-windows-x86_64.zip).Hash.ToLowerInvariant()
-          "$hash  cd-peer-windows-x86_64.zip" | Set-Content dist/SHA256SUMS-windows.txt
+          ./windows/test.ps1
+          ./windows/package.ps1 -Destination "$PWD/dist"
 
       - uses: actions/upload-artifact@v4
         with:

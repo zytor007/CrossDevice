@@ -10,3 +10,5 @@ crates/cd-ui/binaries/
 *.log
 crates/cd-ui/gen/schemas/macOS-schema.json
 linux/__pycache__/
+windows/**/obj/
+windows/**/bin/

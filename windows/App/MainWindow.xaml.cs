@@ -1,0 +1,442 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+
+namespace CrossDevice;
+
+public partial class MainWindow : Window
+{
+    private readonly Peer peer;
+    private readonly Workspace desk;
+    private readonly Preferences settings;
+    private readonly string metadata;
+    private readonly ObservableCollection<Draft> files = [];
+    private readonly TaskCompletionSource started = new();
+    private bool receiving, stopping, pairing, closing, stopped;
+    private string[] addresses = [];
+
+    public MainWindow(string profile)
+    {
+        InitializeComponent();
+        metadata = Path.Combine(profile, "desktop.json");
+        settings = Preferences.Load(metadata);
+        if (settings.Inbox == "")
+            settings.Inbox = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                "Downloads", "CrossDevice");
+        peer = new Peer(Path.Combine(AppContext.BaseDirectory, "cd-peer.exe"), profile, Environment.MachineName);
+        desk = new Workspace(peer, settings);
+        Queue.ItemsSource = files;
+        History.ItemsSource = settings.History;
+        Folder.Text = settings.Inbox;
+        Retry.IsEnabled = OfferedName.IsEnabled = false;
+    }
+
+    private void LocalAddresses()
+    {
+        addresses = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
+            .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
+            .Select(a => a.ToString()).Distinct().ToArray();
+        Ip.Text = addresses.FirstOrDefault() ?? "暂无局域网地址";
+        Ip.ToolTip = string.Join("\n", addresses);
+    }
+
+    private string LocalEndpoint(string bind)
+    {
+        LocalAddresses();
+        if (addresses.Length == 0) return "请使用本机局域网地址，UDP " + IPEndPoint.Parse(bind).Port;
+        return string.Join("   ·   ", addresses.Select(ip => bind.Replace("0.0.0.0", ip)));
+    }
+
+    private async void Start(object sender, RoutedEventArgs args)
+    {
+        try
+        {
+            await desk.Refresh();
+            LocalAddresses();
+            Identity.Text = $"{desk.Name}\n{desk.Fingerprint}";
+            MyName.Text = settings.LocalLabel == "" ? desk.Name : settings.LocalLabel;
+            LocalName.Text = settings.LocalLabel;
+            Pages.IsEnabled = Nav.IsEnabled = true;
+            RefreshDevices();
+            Nav.SelectedIndex = desk.Trusted.Count > 0 ? 1 : 0;
+            Notice.Text = "";
+            started.TrySetResult();
+        }
+        catch (Exception ex) { Notice.Text = ex.Message; started.TrySetException(ex); }
+    }
+
+    private void Save()
+    {
+        History.Items.Refresh();
+        try { settings.Save(metadata); }
+        catch (Exception ex) { Notice.Text = "无法保存本机设置。 " + ex.Message; }
+    }
+
+    private void Navigate(object sender, SelectionChangedEventArgs args)
+    {
+        for (var i = 0; i < Pages.Children.Count; i++)
+            Pages.Children[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
+        Viewport.ScrollToTop();
+    }
+
+    private void RefreshDevices(string? current = null)
+    {
+        current ??= (Recipient.SelectedItem as Device)?.Fingerprint;
+        var list = desk.Trusted.Select(d => settings.Devices.GetValueOrDefault(d.Fingerprint) ?? d).ToList();
+        Count.Text = list.Count == 0 ? "尚未配对设备" : $"已配对设备   {list.Count}";
+        Devices.ItemsSource = Recipient.ItemsSource = list;
+        Devices.SelectedItem = Recipient.SelectedItem = list.Find(d => d.Fingerprint == current) ?? list.FirstOrDefault();
+    }
+
+    private void SelectDevice(object sender, SelectionChangedEventArgs e)
+    {
+        DeviceInfo.Visibility = Devices.SelectedItem == null ? Visibility.Collapsed : Visibility.Visible;
+        if (Devices.SelectedItem is not Device d) return;
+        Fingerprint.Text = d.Name + "\n" + d.Fingerprint;
+        Alias.Text = d.Alias;
+        Recipient.SelectedItem = d;
+    }
+
+    private void SelectRecipient(object sender, SelectionChangedEventArgs e)
+    {
+        var d = Recipient.SelectedItem as Device;
+        Destination.Text = d?.Address ?? "";
+        RecipientId.Text = d?.Fingerprint ?? "请先配对设备";
+    }
+
+    private void SetLabel(object sender, RoutedEventArgs e)
+    {
+        settings.LocalLabel = LocalName.Text.Trim();
+        MyName.Text = settings.LocalLabel == "" ? desk.Name : settings.LocalLabel;
+        Notice.Text = "已更新本机显示名";
+        Save();
+    }
+
+    private void Rename(object sender, RoutedEventArgs e)
+    {
+        if (Devices.SelectedItem is not Device d) return;
+        settings.Devices[d.Fingerprint] = d with { Alias = Alias.Text.Trim() };
+        RefreshDevices(d.Fingerprint);
+        Notice.Text = "已更新设备备注";
+        Save();
+    }
+
+    private async void Forget(object sender, RoutedEventArgs e)
+    {
+        if (Devices.SelectedItem is not Device d || pairing) return;
+        if (MessageBox.Show(this, $"撤销 {d} 的信任？\n{d.Fingerprint}\n再次连接前需要重新配对。",
+            "撤销信任", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        DeviceInfo.IsEnabled = PairForm.IsEnabled = false;
+        try
+        {
+            if (desk.Sending && d == Recipient.SelectedItem as Device) desk.Cancel();
+            await desk.Forget(d.Fingerprint);
+            RefreshDevices();
+            Notice.Text = "已撤销信任";
+            Save();
+        }
+        catch (Exception ex) { Notice.Text = ex.Message; }
+        finally { DeviceInfo.IsEnabled = PairForm.IsEnabled = true; }
+    }
+
+    private async void WaitHere(object sender, RoutedEventArgs e) => await Pair(true);
+    private async void Connect(object sender, RoutedEventArgs e) => await Pair(false);
+
+    private void ClearCode()
+    {
+        Code.Text = Digits.Text = "";
+        Challenge.Visibility = Visibility.Collapsed;
+    }
+
+    private async Task Pair(bool listen)
+    {
+        if (pairing || desk.Sending) return;
+        pairing = true;
+        string? current = null;
+        PairForm.Visibility = Visibility.Collapsed;
+        CancelPair.Visibility = Visibility.Visible;
+        CancelPair.IsEnabled = true;
+        DeviceInfo.IsEnabled = false;
+        PairState.Text = "正在连接…";
+        try
+        {
+            await desk.Pair(listen, listen ? "0.0.0.0:49180" : Target.Text.Trim(), ev =>
+            {
+                if (ev.Event == "listening") PairState.Text = "等待配对   " + LocalEndpoint(ev.Address);
+                if (ev.Event == "compare")
+                {
+                    PairState.Text = $"{ev.Name}   ·   {ev.Address}\n{ev.Fingerprint}";
+                    Code.Text = ev.Code;
+                    Nav.SelectedIndex = 0;
+                    Challenge.Visibility = Visibility.Visible;
+                    Digits.Focus();
+                }
+                if (ev.Event == "paired") current = ev.Fingerprint;
+            });
+            PairState.Text = "已配对，可在「发送文件」中选择此设备。";
+            RefreshDevices(current);
+            Save();
+        }
+        catch (Exception ex) { PairState.Text = CancelPair.IsEnabled ? ex.Message : "已取消配对"; }
+        finally
+        {
+            pairing = false;
+            ClearCode();
+            PairForm.Visibility = Visibility.Visible;
+            CancelPair.Visibility = Visibility.Collapsed;
+            DeviceInfo.IsEnabled = true;
+        }
+    }
+
+    private void CheckCode(object sender, TextChangedEventArgs e) => Approve.IsEnabled = Peer.SixDigits(Digits.Text);
+    private void Confirm(object sender, RoutedEventArgs e)
+    {
+        try { peer.Confirm(Digits.Text); PairState.Text = "等待对方确认…"; }
+        catch (Exception ex) { PairState.Text = ex.Message; }
+        ClearCode();
+    }
+
+    private void Decline(object sender, RoutedEventArgs e)
+    {
+        CancelPair.IsEnabled = false;
+        ClearCode();
+        peer.Stop("pair");
+    }
+
+    private void PickFolder(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "收件目录" };
+        if (dialog.ShowDialog(this) != true) return;
+        Folder.Text = settings.Inbox = dialog.FolderName;
+        Save();
+    }
+
+    private void OpenFolder(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(settings.Inbox);
+            Process.Start(new ProcessStartInfo(settings.Inbox) { UseShellExecute = true });
+        }
+        catch (Exception ex) { Notice.Text = ex.Message; }
+    }
+
+    private static string Progress(PeerEvent ev, ProgressBar bar)
+    {
+        bar.Value = ev.Total > 0 ? (double)ev.Bytes / ev.Total : 0;
+        return $"{ev.Bytes:N0} / {ev.Total:N0} B" +
+            (ev.Total == ev.Bytes ? "   ·   等待保存回执" : "");
+    }
+
+    private async void ToggleInbox(object sender, RoutedEventArgs e)
+    {
+        if (receiving)
+        {
+            stopping = true;
+            Receive.IsEnabled = false;
+            peer.Stop("serve");
+            return;
+        }
+        receiving = true;
+        stopping = Browse.IsEnabled = false;
+        Receive.Content = "停止收件";
+        InboxState.Text = "";
+        Incoming.Value = 0;
+        try
+        {
+            await desk.Receive("0.0.0.0:49181", ev =>
+            {
+                switch (ev.Event)
+                {
+                    case "listening":
+                        Listening.Text = LocalEndpoint(ev.Address);
+                        InboxLight.Text = "正在收件 · UDP 49181";
+                        break;
+                    case "receiving":
+                        InboxState.Text = $"{Path.GetFileName(ev.Path)}   ·   {Progress(ev, Incoming)}";
+                        break;
+                    case "received":
+                        Incoming.Value = 1;
+                        Notice.Text = $"本机已保存   ·   {Path.GetFileName(ev.Path)}   ·   {ev.Bytes:N0} B";
+                        InboxState.Text = Notice.Text + "\n" + ev.Fingerprint;
+                        Save();
+                        break;
+                    case "error":
+                        if (!stopping) InboxState.Text = ev.Message;
+                        break;
+                }
+            });
+        }
+        catch (Exception ex) { InboxState.Text = stopping ? "已停止收件" : ex.Message; }
+        finally
+        {
+            receiving = false;
+            InboxLight.Text = "已关闭";
+            Listening.Text = "尚未监听";
+            Receive.Content = "开启收件";
+            Browse.IsEnabled = Receive.IsEnabled = true;
+            Incoming.Value = 0;
+        }
+    }
+
+    private void AddFiles(IEnumerable<string> paths)
+    {
+        if (desk.Sending) return;
+        foreach (var path in paths.Where(File.Exists))
+            files.Add(new Draft(path, Path.GetFileName(path)));
+        Queue.SelectedItem = files.LastOrDefault();
+    }
+
+    private void PickFiles(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Multiselect = true, Title = "选择发送文件" };
+        if (dialog.ShowDialog(this) == true) AddFiles(dialog.FileNames);
+    }
+    private void DragFiles(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+    private void DropFiles(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) AddFiles(paths);
+    }
+    private void Clear(object sender, RoutedEventArgs e)
+    {
+        files.Clear();
+        Outgoing.Value = 0;
+        SendState.Text = "";
+    }
+
+    private void SelectFile(object sender, SelectionChangedEventArgs e)
+    {
+        var file = Queue.SelectedItem as Draft;
+        Retry.IsEnabled = OfferedName.IsEnabled = file is { Saved: false };
+        OfferedName.Text = file?.Filename ?? "";
+        OfferedName.ToolTip = file?.Source;
+    }
+
+    private void ChangeName(object sender, TextChangedEventArgs e)
+    {
+        if (Queue.SelectedItem is Draft { Saved: false } item) item.Filename = OfferedName.Text;
+    }
+
+    private void SelectHistory(object sender, SelectionChangedEventArgs e)
+    {
+        var item = History.SelectedItem as Transfer;
+        Details.Text = item is null ? "" : $"{item.Source}\n{item.Fingerprint}\n{item.Status}";
+        Resend.IsEnabled = item is { Incoming: false } && !desk.Sending;
+    }
+
+    private void Requeue(object sender, RoutedEventArgs e)
+    {
+        if (History.SelectedItem is not Transfer item || desk.Sending) return;
+        var target = Recipient.Items.OfType<Device>().FirstOrDefault(d => d.Fingerprint == item.Fingerprint);
+        if (target == null || !File.Exists(item.Source)) { Notice.Text = "设备已移除或源文件已不存在。"; return; }
+        if (files.Any(f => !f.Saved) && target != Recipient.SelectedItem as Device)
+        {
+            Notice.Text = "请先处理当前设备的发送队列。";
+            return;
+        }
+        Recipient.SelectedItem = target;
+        files.Add(new Draft(item.Source, item.Filename));
+        Queue.SelectedIndex = files.Count - 1;
+        Nav.SelectedIndex = 1;
+    }
+
+    private async void SendBatch(object sender, RoutedEventArgs e) => await SendFiles(files);
+    private async void RetryFile(object sender, RoutedEventArgs e)
+    {
+        if (Queue.SelectedItem is Draft item) await SendFiles([item]);
+    }
+
+    private async Task SendFiles(IEnumerable<Draft> batch)
+    {
+        if (pairing)
+        {
+            SendState.Text = "请先完成或取消配对。";
+            return;
+        }
+        if (Recipient.SelectedItem is not Device d || !batch.Any(x => !x.Saved))
+        {
+            SendState.Text = "请先选择设备并添加文件。";
+            return;
+        }
+        SendForm.IsEnabled = Devices.IsEnabled = PairForm.IsEnabled = DeviceInfo.IsEnabled = false;
+        Send.Visibility = Visibility.Collapsed;
+        StopSend.Visibility = Visibility.Visible;
+        try
+        {
+            await desk.Send(Destination.Text.Trim(), d, batch, (file, ev) =>
+            {
+                if (ev?.Event == "progress") SendState.Text = file.Filename + "   ·   " + Progress(ev, Outgoing);
+                if (ev is not null) return;
+                Outgoing.Value = file.Saved ? 1 : 0;
+                SendState.Text = file.Filename + "   ·   " + file.Status;
+                Queue.Items.Refresh();
+                Queue.SelectedItem = file;
+                Queue.ScrollIntoView(file);
+                Retry.IsEnabled = OfferedName.IsEnabled = !file.Saved;
+                if (file.Saved) Save();
+            });
+            if (settings.Devices.TryGetValue(d.Fingerprint, out var latest) && latest != d)
+                RefreshDevices(d.Fingerprint);
+            Notice.Text = $"对方已保存 {files.Count(f => f.Saved)} / {files.Count} 份文件";
+            Save();
+        }
+        catch (Exception ex) { SendState.Text = ex.Message; }
+        finally
+        {
+            SendForm.IsEnabled = Devices.IsEnabled = PairForm.IsEnabled = true;
+            DeviceInfo.IsEnabled = !pairing;
+            Send.Visibility = Visibility.Visible;
+            StopSend.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void CancelBatch(object sender, RoutedEventArgs e) => desk.Cancel();
+
+    internal async Task SmokeTest()
+    {
+        await started.Task;
+        foreach (var width in new[] { 800, 1180 })
+        {
+            Width = width;
+            for (var i = 0; i < Nav.Items.Count; i++)
+            {
+                Nav.SelectedIndex = i;
+                UpdateLayout();
+                if (!Pages.Children[i].IsVisible || Pages.ActualWidth <= 0)
+                    throw new InvalidOperationException("Page not visible");
+            }
+        }
+        if (Identity.Text == "") throw new InvalidOperationException("Missing identity");
+    }
+
+    internal async Task Shutdown()
+    {
+        closing = true;
+        desk.Cancel();
+        await peer.DisposeAsync();
+        stopped = true;
+    }
+
+    private async void OnClosing(object? sender, CancelEventArgs args)
+    {
+        if (stopped) return;
+        args.Cancel = true;
+        if (closing) return;
+        IsEnabled = false;
+        await Shutdown();
+        await Dispatcher.InvokeAsync(Close);
+    }
+}

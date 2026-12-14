@@ -1,0 +1,112 @@
+using CrossDevice;
+using System.Net;
+using System.Net.Sockets;
+
+static void Check(bool success, string reason)
+{
+    if (!success) throw new InvalidDataException(reason);
+}
+static async Task Failed(Task job)
+{
+    try { await job; }
+    catch (IOException) { return; }
+    throw new Exception("Expected peer rejection");
+}
+static TaskCompletionSource<string> Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+var executable = Path.GetFullPath(args.Single());
+var temp = Directory.CreateTempSubdirectory("CrossDevice-test-");
+try
+{
+    var root = temp.FullName;
+    var alice = Path.Combine(root, "设备 A");
+    var bob = Path.Combine(root, "Studio B");
+    await using var pa = new Peer(executable, alice, "设备 A");
+    await using var pb = new Peer(executable, bob, "Studio B");
+    var sa = new Preferences();
+    var sb = new Preferences { Inbox = Path.Combine(root, "我的 inbox") };
+    var a = new Workspace(pa, sa);
+    var b = new Workspace(pb, sb);
+    await Task.WhenAll(a.Refresh(), b.Refresh());
+    Check(a.Name == "设备 A" && b.Fingerprint != a.Fingerprint, "distinct identities");
+    Check(Peer.SixDigits("012345") && !Peer.SixDigits("１２３４５６") && !Peer.SixDigits("12\n345"), "digits");
+
+    async Task Pair(bool reject)
+    {
+        var ready = Signal();
+        var x = Signal();
+        var y = Signal();
+        var wait = b.Pair(true, "127.0.0.1:0", e =>
+        {
+            if (e.Event == "listening") ready.TrySetResult(e.Address);
+            if (e.Event == "compare") y.TrySetResult(e.Code);
+        });
+        var connect = a.Pair(false, await ready.Task, e =>
+        {
+            if (e.Event == "compare") x.TrySetResult(e.Code);
+        });
+        Check(await x.Task == await y.Task, "compare");
+        pb.Confirm(await x.Task);
+        pa.Confirm(reject ? ((int.Parse(await y.Task) + 1) % 1000000).ToString("D6") : await y.Task);
+        if (reject)
+        {
+            await Task.WhenAll(Failed(wait), Failed(connect));
+            await Task.WhenAll(a.Refresh(), b.Refresh());
+            Check(a.Trusted.Count == 0 && b.Trusted.Count == 0, "no trust after denial");
+        }
+        else await Task.WhenAll(wait, connect);
+    }
+
+    await Pair(true).WaitAsync(TimeSpan.FromSeconds(30));
+    await Pair(false).WaitAsync(TimeSpan.FromSeconds(30));
+    var target = a.Trusted.Single();
+    Check(target.Fingerprint == b.Fingerprint && target.Name == "Studio B", "paired device");
+    var bound = Signal();
+    var received = Signal();
+    var listen = b.Receive("127.0.0.1:0", e =>
+    {
+        if (e.Event == "listening") bound.TrySetResult(e.Address);
+        if (e.Event == "received") received.TrySetResult(e.Path);
+    });
+    var addr = await bound.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    var path = Path.Combine(root, "交换 🦀 1.bin");
+    var empty = Path.Combine(root, "空 文件.txt");
+    File.WriteAllBytes(path, new byte[1048593]);
+    File.WriteAllText(empty, "");
+    var first = new Draft(path, Path.GetFileName(path));
+    var progress = false;
+    await a.Send(addr, target, [first], (file, e) =>
+    {
+        if (e?.Event == "progress") { Check(!file.Saved, "premature receipt"); progress = true; }
+    });
+    var saved = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    Check(first.Saved && progress && File.ReadAllBytes(path).SequenceEqual(File.ReadAllBytes(saved)), first.Status);
+    File.WriteAllText(path, "changed");
+    var conflict = new Draft(path, first.Filename);
+    var second = new Draft(empty, Path.GetFileName(empty));
+    await a.Send(addr, target, [conflict, second], (_, _) => { });
+    Check(!conflict.Saved && second.Saved && new FileInfo(saved).Length == 1048593, "continue after conflict");
+    conflict.Filename = "副本 2.bin";
+    await a.Send(addr, target, [conflict], (_, _) => { });
+    Check(conflict.Saved && File.ReadAllText(Path.Combine(sb.Inbox, conflict.Filename)) == "changed", "rename");
+    var metadata = Path.Combine(alice, "desktop.json");
+    sa.Devices[target.Fingerprint] = sa.Devices[target.Fingerprint] with { Alias = "书房" };
+    sa.Save(metadata);
+    a = new Workspace(pa, Preferences.Load(metadata));
+    await a.Refresh();
+    Check(a.Trusted.Single() is { Alias: "书房" } device && device.Address == addr &&
+        Preferences.Load(metadata).History.Count == 4, "persistent settings");
+    var cancelled = new Draft(path, "cancel.bin");
+    await a.Send("127.0.0.1:1", target, [cancelled, new Draft(path, "skip")],
+        (_, e) => { if (e?.Event == "identity") a.Cancel(); });
+    Check(!cancelled.Saved && cancelled.Status.Contains("取消"), "cancel");
+    await b.Forget(a.Fingerprint);
+    var revoked = new Draft(path, "revoked.bin");
+    await a.Send(addr, target, [revoked], (_, _) => { });
+    Check(!revoked.Saved && b.Trusted.Count == 0 && !File.Exists(Path.Combine(sb.Inbox, revoked.Filename)), "revoke");
+    await pb.DisposeAsync();
+    await Failed(listen);
+    using var port = new UdpClient(IPEndPoint.Parse(addr));
+    Console.WriteLine("Desktop: pairing, queue, conflict, receipts, retry, restart, cancel, revoke and shutdown passed");
+}
+finally { temp.Delete(true); }

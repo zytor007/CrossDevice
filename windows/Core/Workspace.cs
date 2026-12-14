@@ -1,0 +1,172 @@
+using System.Net;
+using System.Text.Json;
+
+namespace CrossDevice;
+
+public sealed record Device(string Fingerprint, string Name = "", string Alias = "", string Address = "")
+{
+    public override string ToString() =>
+        $"{(Alias != "" ? Alias : Name != "" ? Name : "设备")}   ·   {Fingerprint[..Math.Min(10, Fingerprint.Length)]}";
+}
+
+public record Transfer(string Source, string Filename, string Fingerprint, bool Incoming,
+    bool Saved, string Status, DateTimeOffset Time)
+{
+    public override string ToString() => $"{Time.LocalDateTime:MM/dd HH:mm}  ·  {Filename}  ·  {Status}";
+}
+
+public sealed class Preferences
+{
+    public string Inbox { get; set; } = "";
+    public string LocalLabel { get; set; } = "";
+    public Dictionary<string, Device> Devices { get; set; } = [];
+    public List<Transfer> History { get; set; } = [];
+
+    public static Preferences Load(string path)
+    {
+        if (!File.Exists(path)) return new();
+        var p = JsonSerializer.Deserialize<Preferences>(File.ReadAllBytes(path));
+        if (p is not { Inbox: not null, LocalLabel: not null, Devices: not null, History: not null })
+            throw new InvalidDataException("无法读取工作台设置。");
+        return p;
+    }
+
+    public void Save(string path)
+    {
+        var temp = path + "." + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(this));
+            File.Move(temp, path, true);
+        }
+        finally { File.Delete(temp); }
+    }
+
+    public void Record(Transfer item)
+    {
+        History.Insert(0, item);
+        if (History.Count > 100) History.RemoveRange(100, History.Count - 100);
+    }
+}
+
+public sealed class Draft(string source, string filename)
+{
+    public string Source { get; } = source;
+    public string Filename { get; set; } = filename;
+    public string Status { get; set; } = "待发送";
+    public bool Saved { get; set; }
+    public override string ToString() => $"{Filename}    ·    {Status}";
+}
+
+public sealed class Workspace(Peer peer, Preferences settings)
+{
+    public string Fingerprint { get; private set; } = "";
+    public string Name { get; private set; } = "";
+    public IReadOnlyList<Device> Trusted { get; private set; } = [];
+    public bool Sending { get; private set; }
+    private bool cancelled;
+
+    public async Task Refresh()
+    {
+        var found = new List<Device>();
+        await peer.Run(e =>
+        {
+            if (e.Event == "identity") (Fingerprint, Name) = (e.Fingerprint, e.Name);
+            if (e.Event == "peer")
+            {
+                var d = settings.Devices.GetValueOrDefault(e.Fingerprint);
+                found.Add(d?.Fingerprint == e.Fingerprint ? d : new Device(e.Fingerprint));
+            }
+        }, "peers");
+        if (Fingerprint == "") throw new InvalidDataException("未收到本机指纹。");
+        Trusted = found;
+    }
+
+    public async Task Pair(bool listen, string address, Action<PeerEvent> update)
+    {
+        PeerEvent? prompt = null;
+        string? paired = null;
+        await peer.Run(e =>
+        {
+            if (e.Event == "compare") prompt = e;
+            if (e.Event == "paired") paired = e.Fingerprint;
+            update(e);
+        }, listen ? "pair-listen" : "pair", address);
+        if (prompt == null || paired != prompt.Fingerprint) throw new InvalidDataException("配对未确认。");
+        var device = settings.Devices.GetValueOrDefault(paired) ?? new Device(paired);
+        var host = IPEndPoint.Parse(prompt.Address).Address;
+        settings.Devices[paired] = device with
+        {
+            Name = prompt.Name,
+            Address = device.Address == "" ? new IPEndPoint(host, 49181).ToString() : device.Address
+        };
+        await Refresh();
+    }
+
+    public async Task Forget(string fingerprint)
+    {
+        await peer.Run(_ => { }, "forget", fingerprint);
+        settings.Devices.Remove(fingerprint);
+        await Refresh();
+    }
+
+    public Task Receive(string address, Action<PeerEvent> update) => peer.Run(e =>
+    {
+        if (e.Event == "received")
+            settings.Record(new(e.Path, Path.GetFileName(e.Path), e.Fingerprint, true, true,
+                $"本机已保存 · {e.Bytes:N0} B", DateTimeOffset.Now));
+        update(e);
+    }, "serve", address, settings.Inbox);
+
+    public void Cancel()
+    {
+        cancelled = true;
+        peer.Stop("send");
+    }
+
+    public async Task Send(string address, Device target, IEnumerable<Draft> files,
+        Action<Draft, PeerEvent?> update)
+    {
+        if (Sending || !Trusted.Any(d => d.Fingerprint == target.Fingerprint))
+            throw new InvalidOperationException("请先选择已配对的设备。");
+        if (!IPEndPoint.TryParse(address, out var endpoint) || endpoint.Port == 0 ||
+            endpoint.Address.Equals(IPAddress.Any) || endpoint.Address.Equals(IPAddress.IPv6Any))
+            throw new ArgumentException("请填写对方的收件 IP 和端口。");
+        Sending = true;
+        cancelled = false;
+        try
+        {
+            foreach (var file in files.Where(x => !x.Saved).ToArray())
+            {
+                if (cancelled) break;
+                file.Status = "正在连接…";
+                update(file, null);
+                try
+                {
+                    await peer.Run(e =>
+                    {
+                        if (e.Event == "sent" && e.Fingerprint == target.Fingerprint && e.Path == file.Source)
+                        {
+                            file.Saved = true;
+                            file.Status = $"对方已保存 · {e.Bytes:N0} B";
+                            var current = settings.Devices.GetValueOrDefault(target.Fingerprint) ?? target;
+                            settings.Devices[target.Fingerprint] = current with { Address = address };
+                        }
+                        update(file, e);
+                    }, "send", address, target.Fingerprint, file.Source, "--as", file.Filename);
+                    if (!file.Saved) file.Status = "缺少保存回执，请核对收件箱。";
+                }
+                catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or JsonException)
+                {
+                    if (!file.Saved)
+                        file.Status = cancelled ? "已取消，请核对收件箱" :
+                            ex.Message.Contains("already exists") ? "对方已有同名文件，请改名重试" : ex.Message;
+                }
+                settings.Record(new(file.Source, file.Filename, target.Fingerprint, false,
+                    file.Saved, file.Status, DateTimeOffset.Now));
+                update(file, null);
+            }
+        }
+        finally { Sending = false; }
+    }
+}
