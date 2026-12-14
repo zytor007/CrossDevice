@@ -12,3 +12,4 @@ crates/cd-ui/gen/schemas/macOS-schema.json
 linux/__pycache__/
 windows/**/obj/
 windows/**/bin/
+tools/__pycache__/

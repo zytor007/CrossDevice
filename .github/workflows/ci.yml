@@ -31,7 +31,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            python3-gi gir1.2-gtk-4.0 librsvg2-common xvfb xauth desktop-file-utils \
+            python3-gi gir1.2-gtk-4.0 librsvg2-common xvfb xauth desktop-file-utils weston \
             libwebkit2gtk-4.1-dev \
             libxdo-dev \
             libayatana-appindicator3-dev \
@@ -39,12 +39,16 @@ jobs:
             patchelf
 
       - name: Format
-        run: cargo fmt --all -- --check
+        run: |
+          cargo fmt --all -- --check
+          python3 tools/check_docs.py
 
       - name: Test the GTK launcher and two workspaces with real peers
         run: |
           cargo build --locked -p cd-sync --bin cd-peer
           ./linux/test.sh target/debug/cd-peer
+          ./linux/test-wayland.sh target/debug/cd-peer
+          python3 tools/interop.py --peer target/debug/cd-peer
 
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -68,7 +72,9 @@ jobs:
         run: cargo test --locked --workspace
 
       - name: Build app and run workspace integration tests
-        run: ./macos/test.sh
+        run: |
+          ./macos/test.sh
+          python3 tools/interop.py --peer target/macos/CrossDevice.app/Contents/Helpers/cd-peer
 
   windows:
     name: Windows · WPF / MSVC / QUIC process tests
@@ -106,4 +112,6 @@ jobs:
         shell: pwsh
         run: |
           ./windows/test.ps1
+          python tools/interop.py --peer target/windows/cd-peer.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./windows/package.ps1

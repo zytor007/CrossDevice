@@ -4,17 +4,62 @@
 
 | 发送端 ↓ / 接收端 → | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| macOS | 本机进程、工作台与原生便笺通过 | 应用内置程序 → GTK 收件箱通过 | 待 Windows 实机 |
-| Linux | GTK → Mac 内置程序通过 | Debian 容器内 CLI 和 GTK 双窗口通过 | 待 Windows 实机 |
+| macOS | 本机进程、工作台与原生便笺通过 | CLI 矩阵与内置程序 → GTK 通过 | 待 Windows 实机 |
+| Linux | CLI 矩阵与 GTK → Mac 内置程序通过 | Debian 容器内 CLI 和 GTK 双窗口通过 | 待 Windows 实机 |
 | Windows | 待 Windows 实机 | 待 Windows 实机 | 待 MSVC runner 执行 |
 
 ## 证据与范围
 
-- **Mac ↔ Linux**。通过 Docker 的 UDP 49180 端口配对，重开 Linux 窗口后用 UDP 49181 接收 `项目计划 12月.txt`。把发送端源文件改成其他内容后重发，同名文件被拒收，收件箱原文件保持不变。再由 GTK 向 Mac 临时收件端口回传。两端逐字节核对了 1,638,425 字节的内容、指纹和保存回执。
+- **双向进程矩阵**。macOS arm64 回环、Debian arm64 回环、Mac 和 Docker Desktop 内的 Debian 之间都跑过下方的 `interop.py`。每组交换发起方，使用全新临时身份，先拒绝、输错码，再成功配对。检查端口占用、重启后的双方信任、空文件、含空格及 Unicode 的小文件、重名改名、中断清理、完整重发、撤销后拒绝。每次传输比较两端回执的指纹与字节数，重新计算收件目录全部文件的 SHA-256。大文件为 17,563,648 字节，摘要为 `6b0c272f80b532248f0d09ae1bae3a249fea3f96b4e48bc1530fd7ece3e97dfe`。
+- **Mac ↔ Linux GTK**。通过 Docker 的 UDP 49180 端口配对，重开 Linux 窗口后用 UDP 49181 接收 `项目计划 12月.txt`。把发送端源文件改成其他内容后重发，同名文件被拒收，收件箱原文件保持不变。再由 GTK 向 Mac 临时收件端口回传。两端逐字节核对了 1,638,425 字节的内容、指纹和保存回执。
 - **本地进程**。[QUIC 集成测试](../crates/cd-sync/tests/quic_process.rs) 启动真实程序，覆盖拒绝配对、错误指纹、撤销信任、中文与表情文件名、空文件、重名、控制会话断线和重启。中断用例用库客户端在收到 `Ready` 后截断上传，检查接收进程失败且目录为空，再启动新进程重发并反向传输。恢复指复用信任、重新发送整个文件。没有断点续传。
 - **安全校验**。[接收端测试](../crates/cd-sync/src/transfer.rs) 覆盖短数据、错误摘要、传输中撤销信任、越界路径、Windows 保留名和文件大小限制。按当前协议，单文件上限 4 GiB。上限由测试验证参数边界，尚未跨机实传 4 GiB。
-- **Linux 桌面**。GTK 4 在 Xvfb 和无显示器的 Weston Wayland 下通过两个窗口的配对拒绝、重试、重启、收件回执、重名保护和关闭监听测试。已验证用户级安装及菜单文件格式。实体桌面选择器和实际发行版的应用菜单仍需验收。
-- **Windows**。在 Linux 用 MinGW 交叉链接了 `x86_64-pc-windows-gnu` 的 `cd-peer.exe` 与 `quic_process` 测试程序，未运行这些程序。PowerShell 归档与校验步骤在 Linux 容器用 GNU 产物演练。[CI](../.github/workflows/ci.yml) 面向 `windows-2022` 上的 `x86_64-pc-windows-msvc`。本机回环和跨机互传分开记录。作业未分配 runner、执行步骤为零时，查看 GitHub 注解区分账单限制、排队和实际编译或测试错误。
+- **Linux 桌面**。GTK 4 在 Xvfb 和无显示器的 Weston Wayland 下通过两个窗口的配对拒绝、显示名与备注、历史地址、重启、批量、模拟文件拖放、重名改名、逐项回执、取消、撤销与关闭监听测试。已验证用户级安装及菜单文件格式。实体桌面选择器和实际发行版的应用菜单仍需验收。
+- **Windows**。在 macOS 用 .NET 10 SDK 交叉发布了 win-x64 自包含 WPF 程序。用 macOS 的真实 `cd-peer` 运行了 [C# 核心集成测试](../windows/Tests/Program.cs)，涵盖两个独立身份、错码、队列、取消、重名、保存回执、撤销与端口释放。在 Linux 用 MinGW 交叉链接了 `x86_64-pc-windows-gnu` 的 `cd-peer.exe` 与 `quic_process` 测试程序，未运行这些程序。PowerShell 7 在 Mac 上用 WPF 与 GNU 产物演练双归档、解压逐文件比对和校验。[CI](../.github/workflows/ci.yml) 面向 `windows-2022` 上的 `x86_64-pc-windows-msvc`。本机回环和跨机互传分开记录。作业未分配 runner、执行步骤为零时，查看 GitHub 注解区分账单限制、排队和实际编译或测试错误。
+
+## 自动互测
+
+测试工具只用标准库和同一提交的 `cd-peer`。每端都有独立临时目录。测试驱动在私有管道中比较双方指纹、配对码，只有确认两个身份都是这轮启动的测试进程才会回答。配对码只在管道内传递，身份和私钥只写入各自的临时测试目录。不要使用真实工作台的资料目录。网络数据仍走 QUIC。控制管道只协调测试过程。退出后自动删除测试目录。中断用例等到接收端已创建临时文件并回复 Ready 后关闭发送管道，检查接收端报错并清理，再以原指纹启动新进程从头发送。
+
+### 本机回环
+
+在各系统的仓库根目录使用 Python 3.10 或更高版本。把路径换成该系统的程序。回环使用动态 UDP 端口。
+
+```sh
+cargo build --locked -p cd-sync --bin cd-peer
+python3 tools/interop.py --peer target/debug/cd-peer
+```
+
+### Mac 与 Docker Desktop
+
+下面的容器只在宿主回环发布两个 UDP 端口。仓库只读挂载到 `/repo`。通过 RUSTUP_TOOLCHAIN 选择镜像内的 Rust 1.92.0。收件箱与私钥只存在于各自系统的临时目录。
+
+```sh
+./macos/build.sh
+peer=target/macos/CrossDevice.app/Contents/Helpers/cd-peer
+docker run -d --name cd-interop -v "$PWD:/repo:ro" -w /repo \
+  -p 127.0.0.1:49180-49181:49180-49181/udp rust:1.92.0-slim-trixie sleep infinity
+docker exec cd-interop sh -ec 'apt-get update && apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-4.0 librsvg2-common xvfb xauth desktop-file-utils weston'
+docker exec -e RUSTUP_TOOLCHAIN=1.92.0 -e CARGO_TARGET_DIR=/build cd-interop cargo build --release --locked -p cd-sync --bin cd-peer
+python3 tools/interop.py --peer "$peer" --docker cd-interop
+python3 tools/gtk_interop.py --peer "$peer" --docker cd-interop
+docker stop cd-interop
+docker rm cd-interop
+```
+
+[GTK 测试](../tools/gtk_interop.py)使用 Xvfb 中的真实窗口，检查 GTK 重启、收件、同名拒收和回传，逐字节核对双方内容。要截图，先在容器内安装 `python3-pil`，命令追加 `--screenshots /tmp/gtk`，删除容器前用 `docker cp cd-interop:/tmp/gtk .screenshots/gtk-run` 导出。Docker 虚拟网卡的地址不能直接当作另一台实体机器的连接地址。
+
+### 实机组合
+
+[互测驱动](../tools/interop.py)支持通过已有的可信标准输入输出通道启动另一端。两端用同一提交、Python 3 和独立构建的程序。示例使用已经配置好的非交互 SSH。先替换两端的局域网 IP、主机别名和路径。请确保工作进程的标准输出只包含测试协议。Windows 作接收工作进程时可用 `python C:/CrossDevice/tools/interop.py --worker --peer C:/CrossDevice/target/windows/cd-peer.exe`。两端只对对方 IP 开放 UDP 49180 和 49181。关闭占用这些端口的工作台。
+
+```sh
+python3 tools/interop.py --peer target/debug/cd-peer \
+  --local-ip 192.168.1.20 --remote-ip 192.168.1.21 \
+  --worker-command ssh -T lab-b python3 /opt/CrossDevice/tools/interop.py --worker --peer /opt/CrossDevice/target/release/cd-peer
+```
+
+Mac ↔ Linux、Mac ↔ Windows、Linux ↔ Windows 使用同一条流程，驱动内部自动交换收发方向。没有管理通道时按下方手工验收。真实的桌面选择器、拖放来源、防火墙和锁屏仍需人工测试。
 
 ## 复测命令
 
@@ -26,9 +71,10 @@ cargo test --locked -p cd-sync --lib transfer::tests
 在已安装 GTK 依赖的 Debian 或 Ubuntu 上运行。测试在临时数据目录安装，使用回环地址和动态端口。
 
 ```sh
-sudo apt-get install xvfb xauth desktop-file-utils
+sudo apt-get install xvfb xauth desktop-file-utils weston
 cargo build --locked -p cd-sync --bin cd-peer
 ./linux/test.sh target/debug/cd-peer
+./linux/test-wayland.sh target/debug/cd-peer
 # 已登录的 Wayland 桌面可另跑一遍
 GDK_BACKEND=wayland /usr/bin/python3 linux/test_workspace.py target/debug/cd-peer
 ```
@@ -40,11 +86,12 @@ macOS 的 `--windows` 用于打开原生便笺窗口。
 cargo test --locked -p cd-sync --test quic_process -- --ignored --test-threads=1
 ```
 
-Windows x64 开发机安装 MSVC 和 Windows SDK 后运行。
+Windows x64 开发机安装 .NET 10 SDK、PowerShell 7、MSVC 和 Windows SDK 后运行。
 
 ```powershell
-cargo build --locked --release -p cd-sync --bin cd-peer --target x86_64-pc-windows-msvc
-cargo test --locked --release -p cd-sync --test quic_process --target x86_64-pc-windows-msvc
+./windows/test.ps1
+python tools/interop.py --peer target/windows/cd-peer.exe
+./windows/package.ps1
 ```
 
 ## 每组实体设备的验收
@@ -61,7 +108,7 @@ cargo test --locked --release -p cd-sync --test quic_process --target x86_64-pc-
 
 | 阶段 | 共享逻辑与平台工作 | 验收条件 |
 | --- | --- | --- |
-| 文件工作台 | 在 Rust 中维护信任、文件名校验和保存回执。GTK 逐步补齐设备备注、撤销、批量队列和重试。Windows 先用 WinUI 3 或 WPF 调用同一 `--events` 接口，使用原生文件选择器和受控子进程生命周期 | 三端均能区分字节进度、保存成功和拒收。取消或退出后释放监听 |
+| 文件工作台 | 在 Rust 中维护信任、文件名校验和保存回执。GTK 与 Windows WPF 工作台共用 `--events`，支持设备备注、撤销、队列、重试和原生文件选择器 | 三端均能区分字节进度、保存成功和拒收。取消或退出后释放监听 |
 | 剪贴板 | 先协商能力和单次授权，再支持显式发送文本。平台适配分别使用 NSPasteboard、GDK Clipboard 与 Windows Clipboard。共享层负责大小、去重和回环抑制 | 未授权设备无内容，过期或撤销后停止同步。敏感内容不进日志 |
 | 键鼠 | 复用 `cd-sync` 的控制会话和所有权状态，先验证应用内输入，再单独评估系统权限。Wayland 走桌面门户，X11 和 Windows 使用各自后端 | 本地抢回、拒绝、失联、锁屏和撤销均恢复本地控制。缺少权限时明确禁用 |
 
