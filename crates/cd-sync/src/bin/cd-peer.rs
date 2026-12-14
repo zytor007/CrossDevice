@@ -160,6 +160,7 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         return Err(USAGE.into());
     };
     let valid = match operation.as_str() {
+        "layout" => out.events && rest.len() == 2,
         "discover" => out.events && rest.is_empty(),
         "id" | "peers" | "partials" => rest.is_empty(),
         "discard" | "forget" | "pair" | "listen" | "pair-listen" => rest.len() == 1,
@@ -184,6 +185,15 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
     let id = local.cert_fp();
     out.line(json!({"event":"identity", "fingerprint":id, "name":local.identity.certificate.device_name}),
         format_args!("IDENTITY {id}"));
+    if operation == "layout" {
+        if !local.is_peer_trusted(&rest[0]) {
+            return Err("pair this peer first".into());
+        }
+        let layout: cd_sync::input::preview::Placement = serde_json::from_str(&rest[1])?;
+        let preview = layout.preview().ok_or("invalid display layout")?;
+        out.event(json!({"event":"layout","fingerprint":rest[0],"entry":preview.entry,"estimated":preview.estimated}));
+        return Ok(());
+    }
     if operation == "discover" {
         return discovery::run(local, out).await;
     }

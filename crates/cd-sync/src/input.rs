@@ -1,6 +1,7 @@
 //! Input routing for a single mutually trusted connection. The receiver approves each handoff.
 
 use crate::{NetworkNode, TrustedConnection};
+pub mod preview;
 pub mod screens;
 use cd_core::ownership::constants::DISCONNECTED_THRESHOLD_MS;
 use cd_core::{Instant, OwnershipEvent as Event, OwnershipMachine, OwnershipState};

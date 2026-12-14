@@ -161,6 +161,8 @@ struct Activity: Identifiable, Codable {
     }
 }
 struct DeviceInfo: Codable {
+    var edge: String?
+    var deadZone: Int?
     var name = ""
     var alias: String?
     var host = ""

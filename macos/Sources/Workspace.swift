@@ -135,6 +135,13 @@ final class Workspace: ObservableObject {
         }
     }
 
+    func savePlacement(_ peer: String, side: String, dead: Int) {
+        guard peers.contains(peer) else { return }
+        editStore {
+            $0.devices[peer, default: DeviceInfo()].edge = side
+            $0.devices[peer, default: DeviceInfo()].deadZone = dead
+        }
+    }
     func enableNearby(_ enabled: Bool) {
         editStore { $0.discovery = enabled }
         if enabled { nearby.start(executable: executable, profile: profile, name: name) }

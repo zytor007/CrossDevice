@@ -61,6 +61,8 @@ public partial class MainWindow : Window
         try
         {
             await desk.Refresh();
+            SystemEvents.DisplaySettingsChanged += DisplaysChanged;
+            EnumerateScreens();
             LocalAddresses();
             Identity.Text = $"{desk.Name}\n{desk.Fingerprint}";
             MyName.Text = settings.LocalLabel == "" ? desk.Name : settings.LocalLabel;
@@ -123,6 +125,7 @@ public partial class MainWindow : Window
     private void SelectRecipient(object sender, SelectionChangedEventArgs e)
     {
         var d = Recipient.SelectedItem as Device;
+        LoadPlacement(d == null ? null : settings.Devices.GetValueOrDefault(d.Fingerprint) ?? d);
         Destination.Text = DestinationFor(d);
         RecipientId.Text = d?.Fingerprint ?? "请先配对设备";
     }
@@ -469,6 +472,7 @@ public partial class MainWindow : Window
     internal async Task Shutdown()
     {
         closing = true;
+        SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
         FinishInput();
         desk.Cancel();
         await peer.DisposeAsync();

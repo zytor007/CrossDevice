@@ -226,6 +226,18 @@ def check(peer, root):
         print(
             "GTK: discovery toggle, suggested route, manual override and shutdown passed"
         )
+        a.go("settings")
+        a.move_screen(None, -270, 0)
+        assert a.direction.get_selected() == 0
+        a.preview_screen()
+        until(lambda: not a.jobs, a)
+        assert "(" in a.status["layout"].get_text(), a.status["layout"].get_text()
+        a.edge.set_value(1)
+        a.preview_screen()
+        until(lambda: not a.jobs, a)
+        assert a.status["layout"].get_text() == tr(
+            "Dead zone · no crossing", "死区内，不交接"
+        )
         a.rename(peer_b, "书房")
         a.local_label.set_text("手提电脑")
         a.set_label()

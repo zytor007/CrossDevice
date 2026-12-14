@@ -264,6 +264,28 @@
             <TextBlock Style="{StaticResource Title}" Text="本机资料"/>
             <TextBlock Style="{StaticResource Caption}" Text="证书名称与指纹"/>
             <TextBox x:Name="Identity" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0" Background="Transparent"/>
+            <StackPanel x:Name="PreviewBox" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Caption}" Text="屏幕布局预览"/>
+              <ComboBox x:Name="MonitorList" SelectionChanged="InvalidateSample"/>
+              <TextBlock Style="{StaticResource Hint}" Text="拖动对方屏幕。按同尺寸估算，不控制系统指针。"/>
+              <Grid x:Name="ScreenGrid" Width="420" Height="162" Margin="0,8">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                <TextBlock Grid.Row="1" Grid.Column="1" Margin="3" Padding="8,12" TextAlignment="Center" Text="本机" Background="#25448187"/>
+                <TextBlock x:Name="RemoteTile" MouseLeftButtonDown="GrabScreen" MouseLeftButtonUp="PositionScreen" Cursor="SizeAll" Margin="3" Padding="8,12" TextAlignment="Center" TextTrimming="CharacterEllipsis" Background="#3152B08C"/>
+              </Grid>
+              <WrapPanel>
+                <ComboBox x:Name="ScreenSide" MinWidth="88" SelectionChanged="InvalidateSample">
+                  <ComboBoxItem Content="左侧"/><ComboBoxItem Content="上方"/><ComboBoxItem Content="右侧"/><ComboBoxItem Content="下方"/>
+                </ComboBox>
+                <TextBlock Margin="12,5" Text="两端死区 %"/>
+                <Slider x:Name="DeadZone" Width="90" Maximum="40" AutoToolTipPlacement="TopLeft" IsSnapToTickEnabled="True" ValueChanged="InvalidateSample"/>
+                <TextBlock Margin="12,5" Text="边缘 %"/>
+                <Slider x:Name="AlongEdge" Width="110" Maximum="100" Value="50" AutoToolTipPlacement="TopLeft" IsSnapToTickEnabled="True" ValueChanged="InvalidateSample"/>
+                <Button Margin="10,0" Click="PreviewEdge" Content="保存并预览"/>
+              </WrapPanel>
+              <TextBlock x:Name="LayoutHint" Style="{StaticResource Hint}"/>
+            </StackPanel>
             <TextBlock Style="{StaticResource Caption}" Text="本机显示名"/>
             <DockPanel>
               <Button DockPanel.Dock="Right" Content="保存" Click="SetLabel" Margin="12,0,0,0"/>

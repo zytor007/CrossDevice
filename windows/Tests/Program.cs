@@ -172,6 +172,10 @@ try
     }
     await Control().WaitAsync(TimeSpan.FromSeconds(20));
     Console.WriteLine("Desktop: explicit input consent, pointer, text, take back and port release passed");
+    int[]? landing=null;
+    await pa.Run(e=> { if(e.Event=="layout") landing=e.Entry; },"layout",b.Fingerprint,
+        """{"source":{"width":1440,"height":900,"scale":2},"side":"right","dead":8,"position":50}""");
+    Check(landing is [0,450],"display layout");
     var autoAddress = Signal();
     var autoReady = Signal();
     var autoApplied = Signal();
