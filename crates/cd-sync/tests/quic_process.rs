@@ -648,3 +648,59 @@ async fn unlocking_cannot_restore_a_grant_or_override_permission_loss() {
     dst.answer("reject 3").await;
     both_state(&mut ctl, &mut dst, "local 3").await;
 }
+
+#[tokio::test]
+#[ignore = "requires a multicast-capable interface and publishes temporary test services"]
+async fn discover_pair_refresh_revoke_and_withdraw() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("Discovery-A");
+    let bob = dir
+        .path()
+        .join(format!("Discovery-{}", rand::random::<u32>()));
+    let mut browser = Peer::launch(&alice, &["discover"], true).await;
+    let mut publisher = Peer::launch(&bob, &["discover"], true).await;
+    let name = bob.file_name().unwrap().to_str().unwrap();
+    let wait = async |peer: &mut Peer, service: &'static str, fp: String| {
+        timeout(LIMIT, async {
+            loop {
+                let event = peer.json("nearby").await;
+                let items = event["devices"].as_array().unwrap();
+                let rows = items
+                    .iter()
+                    .filter(|r| r["name"] == name)
+                    .collect::<Vec<_>>();
+                if service.is_empty() && rows.is_empty() {
+                    return;
+                }
+                if rows.iter().any(|r| {
+                    r["service"] == service
+                        && r["fingerprint"] == fp
+                        && r["address"].as_str().unwrap().ends_with(":49180")
+                }) {
+                    return;
+                }
+            }
+        })
+        .await
+        .expect("multicast service change not observed");
+    };
+    publisher.answer("pair 0.0.0.0:49180").await;
+    wait(&mut browser, "pair", String::new()).await;
+    let mut list = Peer::start(&alice, &["peers"]).await;
+    assert!(list.lines.next_line().await.unwrap().is_none());
+    list.exit(true).await;
+    let (_, fp) = pair(&alice, &bob, true).await;
+    browser.answer("refresh").await;
+    wait(&mut browser, "pair", fp.clone()).await;
+    publisher.answer("files 0.0.0.0:49180").await;
+    wait(&mut browser, "files", fp.clone()).await;
+    Peer::start(&alice, &["forget", &fp]).await.exit(true).await;
+    wait(&mut browser, "files", String::new()).await;
+    publisher.answer("pair off").await;
+    publisher.answer("files off").await;
+    wait(&mut browser, "", String::new()).await;
+    for mut p in [publisher, browser] {
+        drop(p.child.stdin.take());
+        p.exit(true).await;
+    }
+}

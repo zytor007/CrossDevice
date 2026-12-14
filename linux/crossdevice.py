@@ -252,6 +252,8 @@ class Workspace(Gtk.ApplicationWindow):
         self.jobs = {}
         self.pair_bind = pair_bind
         self.inbox_bind = inbox_bind
+        self.sightings = []
+        self.services = {}
         self.closed = False
         self.loading = True
         self.connect("close-request", self.close_workspace)
@@ -470,10 +472,12 @@ class Workspace(Gtk.ApplicationWindow):
     def refresh_devices(self, selected=None):
         selected = selected or self.data.get("selected")
         clear(self.device_rows)
+        self.presence = {}
         self.no_devices.set_visible(not self.trusted)
         for peer in self.trusted:
             info = text(f"{self.label(peer)}   ·   {peer[:12]}", "title-4")
             info.set_hexpand(True)
+            self.presence[peer] = text("", "dim-label")
             fp = text(peer, "dim-label")
             fp.set_selectable(True)
             alias = Gtk.Entry(
@@ -490,6 +494,7 @@ class Workspace(Gtk.ApplicationWindow):
                             tr("Send", "发送文件"), lambda p=peer: self.pick_device(p)
                         ),
                     ),
+                    self.presence[peer],
                     fp,
                     row(
                         alias,
@@ -503,6 +508,7 @@ class Workspace(Gtk.ApplicationWindow):
                     ),
                 )
             )
+        self.update_presence()
         self.devices.set_model(Gtk.StringList.new(self.trusted))
         if selected in self.trusted:
             self.devices.set_selected(self.trusted.index(selected))
@@ -568,9 +574,107 @@ class Workspace(Gtk.ApplicationWindow):
         self.peer_label.set_text(
             self.label(peer) if peer else tr("Pair a device first", "请先配对设备")
         )
-        self.destination.set_text(self.contacts.get(peer, {}).get("address", ""))
+        self.destination.set_text(self.inbox_address(peer))
         self.data["selected"] = peer
         self.persist()
+
+    def inbox_address(self, peer):
+        for device in self.sightings:
+            if peer and device["fingerprint"] == peer and device["service"] == "files":
+                return device["address"]
+        return self.contacts.get(peer, {}).get("address", "")
+
+    def publish(self, service, value="off"):
+        self.services[service] = value
+        if "discover" in self.jobs:
+            self.jobs["discover"].answer(service + " " + value)
+
+    def discovery(self, *_):
+        enabled = self.scan.get_active()
+        self.data["discovery"] = enabled
+        self.persist()
+        job = self.jobs.get("discover")
+        if not enabled:
+            if job:
+                job.stop()
+            self.display_nearby([])
+        elif job:
+            job.answer("refresh")
+        elif self.run_peer("discover"):
+            for key, value in self.services.items():
+                self.publish(key, value)
+        self.rescan.set_sensitive(enabled)
+
+    def display_nearby(self, devices):
+        peer = self.data.get("selected", "")
+        previous = self.inbox_address(peer)
+        self.sightings = devices
+        if (
+            not self.current
+            and not self.pending
+            and not self.destination.has_focus()
+            and self.destination.get_text() == previous
+        ):
+            self.destination.set_text(self.inbox_address(peer))
+        clear(self.nearby_rows)
+        self.scan_status.set_text(
+            tr(
+                "No services found. Manual IP is available.",
+                "未发现在线服务，可手动填写地址。",
+            )
+            if not devices and self.scan.get_active()
+            else ""
+        )
+        for item in devices[:12]:
+            fp = item["fingerprint"]
+            paired = fp in self.trusted
+            label = text(
+                item["name"]
+                + " · "
+                + item["platform"]
+                + " · "
+                + (tr("Paired", "已配对") if paired else tr("Unpaired", "未配对"))
+            )
+            label.set_tooltip_text("  ·  ".join(item["addresses"]))
+            label.set_hexpand(True)
+            if item["service"] == "pair":
+                action = button(
+                    tr("Use pairing address", "填入配对地址"),
+                    lambda a=item["address"]: self.target.set_text(a),
+                )
+            elif paired:
+                action = button(
+                    tr("Send files", "发送文件"), lambda p=fp: self.pick_device(p)
+                )
+            else:
+                action = text(tr("Inbox online", "收件在线"), "dim-label")
+            self.nearby_rows.append(row(label, action))
+        self.update_presence()
+
+    def update_presence(self):
+        for peer, label in getattr(self, "presence", {}).items():
+            last = next((x["time"] for x in self.history if x["peer"] == peer), "")
+            online = any(
+                x["fingerprint"] == peer and x["service"] == "files"
+                for x in self.sightings
+            )
+            state = (
+                tr("Inbox online", "收件在线")
+                if online
+                else tr("Inbox not detected", "未发现收件服务")
+            )
+            label.set_text(
+                "   ·   ".join(
+                    filter(
+                        None,
+                        [
+                            state if self.scan.get_active() else "",
+                            tr("Recent ", "最近活动 ") + last if last else "",
+                        ],
+                    )
+                )
+            )
+            label.set_visible(bool(label.get_text()))
 
     def pair_page(self):
         self.target = address(49180)
@@ -634,8 +738,27 @@ class Workspace(Gtk.ApplicationWindow):
             tr("No paired devices yet", "暂无已配对设备"), "dim-label"
         )
         self.device_rows = row(vertical=True)
+        self.scan = Gtk.CheckButton(label=tr("Nearby devices", "附近设备"))
+        self.scan.connect("toggled", self.discovery)
+        self.rescan = button(tr("Refresh", "刷新"), self.discovery)
+        self.rescan.set_sensitive(False)
+        self.nearby_rows = row(vertical=True)
+        self.scan_status = text("", "dim-label")
+        self.status["discover"] = self.scan_status
         return row(
             text(tr("Devices", "配对设备"), "headline"),
+            section(
+                row(self.scan, self.rescan),
+                text(
+                    tr(
+                        "When enabled, share name and OS while pairing or receiving.",
+                        "开启后在等待配对和收件时广播本机名称及平台。",
+                    ),
+                    "dim-label",
+                ),
+                self.nearby_rows,
+                self.scan_status,
+            ),
             section(self.start_pair, self.challenge, self.cancel, self.status["pair"]),
             text(tr("Trusted devices", "已配对设备"), "title-3"),
             self.no_devices,
@@ -1412,6 +1535,7 @@ class Workspace(Gtk.ApplicationWindow):
             ),
         )
         del self.history[100:]
+        self.update_presence()
         self.persist()
         self.show_history()
 
@@ -1526,6 +1650,20 @@ class Workspace(Gtk.ApplicationWindow):
 
     def finish(self, key, code, status):
         job = self.jobs.pop(key)
+        if key == "discover":
+            self.display_nearby([])
+            if job.cancelled and self.scan.get_active():
+                self.discovery()
+            elif not job.cancelled:
+                self.scan_status.set_text(
+                    tr(
+                        "Discovery unavailable. Use manual IP.",
+                        "发现不可用，请使用手动地址。",
+                    )
+                )
+            return
+        if key in ("serve", "pair"):
+            self.publish("files" if key == "serve" else "pair")
         if job.cancelled and not (key == "send" and self.current.saved):
             status.set_text(tr("Stopped", "已停止"))
         elif code and not job.error:
@@ -1555,6 +1693,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.show_history()
             self.loading = False
             self.pages.set_sensitive(True)
+            self.scan.set_active(self.data.get("discovery") is True)
             if self.trusted:
                 self.pages.set_visible_child_name("send")
         elif key == "clipboard":
@@ -1591,7 +1730,9 @@ class Workspace(Gtk.ApplicationWindow):
             return
         if job.cancelled and kind not in ("paired", "sent", "received"):
             return
-        if kind == "identity" and key == "peers":
+        if kind == "nearby" and key == "discover":
+            self.display_nearby(event["devices"])
+        elif kind == "identity" and key == "peers":
             self.identity.set_text(event["fingerprint"])
             self.cert_name.set_text(event["name"])
             self.device.set_text(self.data.get("label") or event["name"])
@@ -1618,6 +1759,7 @@ class Workspace(Gtk.ApplicationWindow):
         elif kind in ("clipboard_done", "clipboard_apply"):
             self.clip_event(event)
         elif kind == "compare":
+            self.publish("pair")
             self.prompt = event
             self.pages.set_visible_child_name("pair")
             self.code.set_text(event["code"])
@@ -1628,6 +1770,8 @@ class Workspace(Gtk.ApplicationWindow):
             self.digits.grab_focus()
         elif kind == "listening":
             addr = event["address"]
+            if key in ("serve", "pair"):
+                self.publish("files" if key == "serve" else "pair", addr)
             port = addr.rsplit(":", 1)[1]
             self.refresh_addresses()
             if addr.startswith("0.0.0.0:"):

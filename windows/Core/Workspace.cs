@@ -17,6 +17,7 @@ public record Transfer(string Source, string Filename, string Fingerprint, bool 
 
 public sealed class Preferences
 {
+    public bool Discovery { get; set; }
     public string Inbox { get; set; } = "";
     public string LocalLabel { get; set; } = "";
     public Dictionary<string, Device> Devices { get; set; } = [];

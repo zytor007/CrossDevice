@@ -1,0 +1,104 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace CrossDevice;
+
+public partial class MainWindow
+{
+    private NearbyDevice[] sightings = [];
+    private readonly Dictionary<string, string> publications = [];
+    private bool browsing;
+
+    private string DestinationFor(Device? device) =>
+        sightings.FirstOrDefault(x => x.Service == "files" && x.Fingerprint == device?.Fingerprint)?.Address
+        ?? device?.Address ?? "";
+
+    private void Publish(string kind, string address = "off")
+    {
+        publications[kind] = address;
+        peer.DiscoveryCommand($"{kind} {address}");
+    }
+
+    private void DiscoveryToggle(object sender, RoutedEventArgs e)
+    {
+        settings.Discovery = Scan.IsChecked == true;
+        Save();
+        Discover();
+    }
+
+    private void RefreshNearby(object sender, RoutedEventArgs e) => Discover();
+
+    private async void Discover()
+    {
+        Scan.IsChecked = settings.Discovery;
+        Rescan.IsEnabled = settings.Discovery;
+        if (!settings.Discovery)
+        {
+            ShowNearby([]);
+            peer.Stop("discover");
+            return;
+        }
+        if (browsing) { peer.DiscoveryCommand("refresh"); return; }
+        browsing = true;
+        try
+        {
+            await peer.Run(e =>
+            {
+                if (!settings.Discovery || closing) return;
+                if (e.Event == "identity")
+                    foreach (var (kind, value) in publications) peer.DiscoveryCommand($"{kind} {value}");
+                if (e.Event == "nearby") ShowNearby(e.Devices ?? []);
+            }, "discover");
+        }
+        catch (Exception ex) { if (settings.Discovery) Notice.Text = $"搜索不可用，可手动连接。{ex.Message}"; }
+        finally
+        {
+            browsing = false;
+            ShowNearby([]);
+            if (settings.Discovery && !closing) ScanHint.Text = "发现已停止，可刷新重试。";
+        }
+    }
+
+    private void ShowNearby(NearbyDevice[] items)
+    {
+        var target = Recipient.SelectedItem as Device;
+        var old = DestinationFor(target);
+        sightings = items;
+        if (!desk.Sending && !Destination.IsKeyboardFocusWithin && Destination.Text == old)
+            Destination.Text = DestinationFor(target);
+        NearbyRows.Children.Clear();
+        ScanHint.Text = !settings.Discovery ? "开启后在等待配对和收件时广播本机名称及平台。" :
+            items.Length == 0 ? "未发现在线服务，可手动输入地址。" : "局域网广播仅用于查找地址，连接时会验证身份。";
+        foreach (var item in items.Take(12))
+        {
+            var device = desk.Trusted.FirstOrDefault(d => d.Fingerprint == item.Fingerprint);
+            var label = $"{item.Name}   ·   {item.Platform}   ·   {(device == null ? "未配对" : "已配对")}";
+            var button = new Button { Content = label + (item.Service == "pair" ? "   填入配对地址" :
+                device == null ? "   收件在线" : "   发送文件"), ToolTip = string.Join("   ",item.Addresses),
+                IsEnabled = item.Service == "pair" || device != null, Margin = new Thickness(0,6,0,0) };
+            button.Click += (_, _) =>
+            {
+                if (item.Service == "pair") Target.Text = item.Address;
+                else if (!desk.Sending && Recipient.Items.OfType<Device>().FirstOrDefault(d => d.Fingerprint == item.Fingerprint) is { } selected)
+                {
+                    Recipient.SelectedItem = selected;
+                    Destination.Text = item.Address;
+                    Nav.SelectedIndex = 1;
+                }
+            };
+            NearbyRows.Children.Add(button);
+        }
+        ShowPresence();
+    }
+
+    private void ShowPresence()
+    {
+        if (Devices.SelectedItem is not Device device) return;
+        var state = sightings.Any(x => x.Service == "files" && x.Fingerprint == device.Fingerprint)
+            ? "收件在线" : "未发现收件服务";
+        var recent = settings.History.FirstOrDefault(x => x.Fingerprint == device.Fingerprint);
+        Fingerprint.Text = device.Name + (settings.Discovery ? "   ·   " + state : "") +
+            (recent == null ? "" : $"   ·   最近活动 {recent.Time.LocalDateTime:MM/dd HH:mm}") + "\n" + device.Fingerprint;
+    }
+}

@@ -152,6 +152,32 @@ def check(peer, root):
             "GTK: explicit handoff, rejection, app-only input, take back and session cleanup passed"
         )
         peer_b = b.identity.get_text()
+        assert not a.scan.get_active()
+        a.scan.set_active(True)
+        until(
+            lambda: "discover" in a.jobs and "onnect" not in a.scan_status.get_text(), a
+        )
+        original = a.destination.get_text()
+        candidate = dict(
+            name="Demo",
+            platform="Windows",
+            fingerprint=peer_b,
+            service="files",
+            address="192.0.2.2:49181",
+            addresses=["192.0.2.2:49181"],
+        )
+        a.display_nearby([candidate])
+        assert a.inbox_address(peer_b) == candidate["address"]
+        a.destination.set_text("127.0.0.1:5522")
+        a.display_nearby([])
+        assert a.destination.get_text() == "127.0.0.1:5522"
+        a.destination.set_text(original)
+        a.scan.set_active(False)
+        until(lambda: not a.jobs, a)
+        assert a.inbox_address(peer_b) == original
+        print(
+            "GTK: discovery toggle, suggested route, manual override and shutdown passed"
+        )
         a.rename(peer_b, "书房")
         a.local_label.set_text("手提电脑")
         a.set_label()

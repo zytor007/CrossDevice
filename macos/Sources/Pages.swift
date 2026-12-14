@@ -54,6 +54,7 @@ struct DevicesPage: View {
                 Button { desk.refresh() } label: { Label("刷新", systemImage: "arrow.clockwise") }
                     .buttonStyle(.plain).foregroundStyle(Ink.accent).disabled(desk.refreshing)
             }
+            DiscoveryPanel(desk: desk, nearby: desk.nearby)
             if desk.peers.isEmpty {
                 VStack(alignment: .leading, spacing: 15) {
                     HStack(alignment: .bottom) {
@@ -222,5 +223,48 @@ struct ProfilePage: View {
                 if desk.busy { Text("结束正在进行的操作后可切换资料。").font(.caption).foregroundStyle(Ink.muted) }
             }.padding(20).frame(maxWidth: .infinity, alignment: .leading).surface()
         }
+    }
+}
+
+struct ServiceStatus: View {
+    @ObservedObject var nearby: Nearby
+    let peer: String
+    let last: Date?
+    var body: some View {
+        HStack(spacing: 6) {
+            if let item = nearby.inbox(peer) {
+                Text("收件在线 · \(item.platform)").foregroundStyle(Ink.green)
+            } else if nearby.enabled { Text("未发现收件服务").foregroundStyle(Ink.muted) }
+            if let last { Text("最近活动 \(last.formatted(.relative(presentation: .numeric)))").foregroundStyle(Ink.muted) }
+        }.font(.caption).lineLimit(1)
+    }
+}
+
+private struct DiscoveryPanel: View {
+    @ObservedObject var desk: Workspace
+    @ObservedObject var nearby: Nearby
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Toggle("附近设备", isOn: Binding(get: { nearby.enabled }, set: desk.enableNearby)).toggleStyle(.switch)
+                Spacer()
+                if nearby.enabled { Button("重新查找") { desk.enableNearby(true); nearby.refresh() } }
+            }
+            Text(nearby.unavailable ? "搜索不可用，可手动输入地址。" : "开启后在局域网查找设备，并在等待配对或收件时广播本机名称和平台。")
+                .font(.caption).foregroundStyle(Ink.muted)
+            ForEach(nearby.devices.prefix(8)) { item in
+                HStack {
+                    Image(systemName: "dot.radiowaves.left.and.right").foregroundStyle(Ink.green)
+                    Text(item.name).lineLimit(1)
+                    Text(item.platform + (item.fingerprint.isEmpty ? " · 未配对" : " · 已配对")).foregroundStyle(Ink.muted)
+                    Spacer()
+                    if item.service == "pair" {
+                        Button("选择配对地址") { desk.open(.pair, join: true, pairAddress: item.address) }
+                    } else if desk.peers.contains(item.fingerprint) {
+                        Button("发送文件") { desk.select(item.fingerprint); desk.open(.send) }
+                    } else { Text("收件在线").foregroundStyle(Ink.muted) }
+                }.font(.callout).help(item.addresses.joined(separator: "  "))
+            }
+        }.padding(14).surface()
     }
 }

@@ -10,6 +10,7 @@ final class Workspace: ObservableObject {
     @Published private(set) var afterPairing: Flow?
     @Published var draft: [SendItem] = []
     @Published var joining = false
+    private var selectedPairAddress = ""
     @Published private(set) var profile: URL
     @Published private(set) var name: String
     @Published private(set) var identity = ""
@@ -85,6 +86,8 @@ final class Workspace: ObservableObject {
         editStore { $0.selectedPeer = id }
     }
     func suggested(_ flow: Flow, peer: String) -> String {
+        if flow == .pair { return selectedPairAddress }
+        if flow == .send, let item = nearby.inbox(peer) { return item.address }
         guard let info = store.devices[peer] else { return "" }
         if flow == .send, let address = info.fileAddress { return address }
         if flow == .note, let address = info.noteAddress { return address }
@@ -131,6 +134,12 @@ final class Workspace: ObservableObject {
         }
     }
 
+    func enableNearby(_ enabled: Bool) {
+        editStore { $0.discovery = enabled }
+        if enabled { nearby.start(executable: executable, profile: profile, name: name) }
+        else { nearby.stop() }
+    }
+
     func switchProfile(_ url: URL, onSuccess: @escaping () -> Void = {}) {
         guard !busy, !refreshing, forgetting == nil else { return }
         guard FileManager.default.fileExists(atPath: url.appendingPathComponent("identity.json").path) else {
@@ -168,6 +177,7 @@ final class Workspace: ObservableObject {
                             self.problem = "正在协作，未切换设备资料。请结束操作后重试。"
                             return
                         }
+                        self.nearby.stop()
                         self.profile = candidate
                         self.runs = [:]
                         self.draft = []
@@ -178,6 +188,9 @@ final class Workspace: ObservableObject {
                     self.name = deviceName
                     self.identity = fingerprint
                     self.loadMetadata()
+                    if self.store.discovery == true && !self.shuttingDown {
+                        self.nearby.start(executable: self.executable, profile: self.profile, name: deviceName)
+                    } else { self.nearby.stop() }
                     self.peers = found.sorted { self.label($0).localizedStandardCompare(self.label($1)) == .orderedAscending }
                 } else {
                     if candidate == nil { self.identity = ""; self.peers = [] }
@@ -216,7 +229,8 @@ final class Workspace: ObservableObject {
         } catch { forgetting = nil; problem = error.localizedDescription }
     }
 
-    func open(_ flow: Flow, then next: Flow? = nil, join: Bool = false) {
+    func open(_ flow: Flow, then next: Flow? = nil, join: Bool = false, pairAddress: String = "") {
+        selectedPairAddress = pairAddress
         if flow == .pair && (runs[.pair]?.active != true || next != nil) { afterPairing = next }
         joining = join
         if runs[flow]?.active != true { runs.removeValue(forKey: flow) }
@@ -340,8 +354,7 @@ final class Workspace: ObservableObject {
     func shutdown() {
         shuttingDown = true
         stopClipboard()
-        nearby.stopPublishing()
-        nearby.stopSearching()
+        nearby.stop()
         for process in processes.values { process.stop() }
         reader?.stop()
         revoker?.stop()
@@ -352,9 +365,8 @@ final class Workspace: ObservableObject {
         switch event.event {
         case "listening":
             run.address = event.address
-            if run.action == .pairHost, let bound = Endpoint(event.address ?? ""), bound.host == "0.0.0.0" {
-                nearby.publish(name: name, port: bound.port)
-            }
+            if run.action == .pairHost { nearby.set("pair", event.address) }
+            if run.action == .inbox { nearby.set("files", event.address) }
             run.title = flow == .pair ? "等待对方配对" : (flow == .inbox ? "收件箱已开启" : "等待对方加入")
             run.detail = run.path?.lastPathComponent ?? ""
             editStore { latest in
@@ -363,7 +375,7 @@ final class Workspace: ObservableObject {
                 if flow == .note { latest.notePath = run.path?.path }
             }
         case "compare":
-            if run.action == .pairHost { nearby.stopPublishing() }
+            if run.action == .pairHost { nearby.set("pair", nil) }
             run.code = event.code
             run.peer = event.fingerprint ?? ""
             run.candidateName = event.name ?? ""
@@ -485,7 +497,8 @@ final class Workspace: ObservableObject {
         guard var run = runs[flow], run.id == id else { return }
         processes.removeValue(forKey: flow)
         if flow == .send { finishSend(run); return }
-        if flow == .pair { nearby.stopPublishing() }
+        if flow == .pair { nearby.set("pair", nil) }
+        if flow == .inbox { nearby.set("files", nil) }
         run.code = nil
         if run.receipt {
             run.status = .success

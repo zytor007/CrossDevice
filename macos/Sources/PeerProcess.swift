@@ -14,6 +14,7 @@ struct PeerEvent: Decodable {
     var bytes: Int64?
     var total: Int64?
     var message: String?
+    var devices: [Nearby.Candidate]?
 }
 
 /// Drain stdout before publishing exit, including a final receipt in the last read.

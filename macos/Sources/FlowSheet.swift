@@ -117,7 +117,7 @@ struct FlowSheet: View {
             } else {
                 VStack(alignment: .leading, spacing: 7) {
                     if flow == .pair {
-                        NearbyPicker(nearby: desk.nearby, address: $address)
+                        NearbyPicker(nearby: desk.nearby, address: $address, enable: desk.enableNearby)
                     }
                     FieldTitle(title: flow == .send ? "对方收件地址" : (flow == .note ? "对方便笺地址" : "对方配对地址"))
                     TextField("例如 192.168.1.12:\(flow.port)", text: $address)
@@ -417,10 +417,15 @@ private struct SendQueueEditor: View {
 private struct NearbyPicker: View {
     @ObservedObject var nearby: Nearby
     @Binding var address: String
+    let enable: (Bool) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            FieldTitle(title: "附近正在等待的设备")
-            if nearby.candidates.isEmpty {
+            HStack {
+                Toggle("附近正在等待的设备", isOn: Binding(get: { nearby.enabled }, set: enable))
+                Spacer()
+                if nearby.enabled { Button("刷新") { nearby.refresh() } }
+            }
+            if !nearby.enabled { Text("发现已关闭，可手动填写 IP 和端口。").foregroundStyle(Ink.muted) } else if nearby.candidates.isEmpty {
                 Text(nearby.unavailable ? "附近设备搜索不可用，请输入配对地址。" : "正在查找。请对方先点击「等待配对」。")
                     .font(.callout).foregroundStyle(Ink.muted)
             } else {
@@ -430,7 +435,7 @@ private struct NearbyPicker: View {
                             Button { address = item.address } label: {
                                 HStack {
                                     Image(systemName: "desktopcomputer")
-                                    Text(item.name).lineLimit(1)
+                                    Text("\(item.name) · \(item.platform)" + (item.fingerprint.isEmpty ? "" : " · 已配对")).lineLimit(1)
                                     Spacer()
                                     Text(item.address).font(.system(size: 11, design: .monospaced))
                                     Image(systemName: address == item.address ? "checkmark.circle.fill" : "circle")
@@ -440,13 +445,13 @@ private struct NearbyPicker: View {
                     }
                 }.frame(height: min(112, CGFloat(nearby.candidates.count) * 38))
             }
-        }.padding(.bottom, 6).onAppear { nearby.search() }.onDisappear { nearby.stopSearching() }
+        }.padding(.bottom, 6)
     }
 }
 private struct DiscoveryHint: View {
     @ObservedObject var nearby: Nearby
     var body: some View {
-        if nearby.publishFailed { Text("本机无法广播。对方仍可输入上方地址连接。").font(.callout).foregroundStyle(Ink.muted) }
+        if !nearby.enabled { Text("附近发现已关闭，请对方手动输入地址。").font(.callout).foregroundStyle(Ink.muted) } else if nearby.unavailable { Text("本机无法广播。对方仍可输入上方地址连接。").font(.callout).foregroundStyle(Ink.muted) }
     }
 }
 private struct FieldTitle: View {

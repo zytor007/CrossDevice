@@ -146,6 +146,7 @@ struct DeviceRow: View {
                             .lineLimit(1).truncationMode(.middle).help(desk.label(peer))
                         if selected { StatusDot(text: "当前", color: Ink.green) }
                     }
+                    ServiceStatus(nearby: desk.nearby, peer: peer, last: desk.store.activities.first { $0.peerID == peer && $0.outcome == .done }?.date)
                     Text(briefID(peer)).font(.system(size: 11, design: .monospaced)).foregroundStyle(Ink.muted)
                 }
                 Spacer()

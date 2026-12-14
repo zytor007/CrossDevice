@@ -10,6 +10,8 @@ use std::time::Duration;
 
 #[path = "peer/clipboard.rs"]
 mod clipboard;
+#[path = "peer/discovery.rs"]
+mod discovery;
 #[path = "peer/input.rs"]
 mod input;
 #[path = "peer/output.rs"]
@@ -158,6 +160,7 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         return Err(USAGE.into());
     };
     let valid = match operation.as_str() {
+        "discover" => out.events && rest.is_empty(),
         "id" | "peers" => rest.is_empty(),
         "forget" | "pair" | "listen" | "pair-listen" => rest.len() == 1,
         "connect" | "receive" | "serve" => rest.len() == 2,
@@ -179,6 +182,9 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
     let id = local.cert_fp();
     out.line(json!({"event":"identity", "fingerprint":id, "name":local.identity.certificate.device_name}),
         format_args!("IDENTITY {id}"));
+    if operation == "discover" {
+        return discovery::run(local, out).await;
+    }
     if operation == "id" {
         return Ok(());
     }

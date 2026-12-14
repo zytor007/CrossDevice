@@ -69,6 +69,7 @@ public partial class MainWindow : Window
             RefreshDevices();
             Nav.SelectedIndex = desk.Trusted.Count > 0 ? 1 : 0;
             Notice.Text = "";
+            Discover();
             started.TrySetResult();
         }
         catch (Exception ex) { Notice.Text = ex.Message; started.TrySetException(ex); }
@@ -114,7 +115,7 @@ public partial class MainWindow : Window
     {
         DeviceInfo.Visibility = Devices.SelectedItem == null ? Visibility.Collapsed : Visibility.Visible;
         if (Devices.SelectedItem is not Device d) return;
-        Fingerprint.Text = d.Name + "\n" + d.Fingerprint;
+        ShowPresence();
         Alias.Text = d.Alias;
         Recipient.SelectedItem = d;
     }
@@ -122,7 +123,7 @@ public partial class MainWindow : Window
     private void SelectRecipient(object sender, SelectionChangedEventArgs e)
     {
         var d = Recipient.SelectedItem as Device;
-        Destination.Text = d?.Address ?? "";
+        Destination.Text = DestinationFor(d);
         RecipientId.Text = d?.Fingerprint ?? "请先配对设备";
     }
 
@@ -184,9 +185,10 @@ public partial class MainWindow : Window
         {
             await desk.Pair(listen, listen ? "0.0.0.0:49180" : Target.Text.Trim(), ev =>
             {
-                if (ev.Event == "listening") PairState.Text = "等待配对   " + LocalEndpoint(ev.Address);
+                if (ev.Event == "listening") { PairState.Text = "等待配对   " + LocalEndpoint(ev.Address); Publish("pair",ev.Address); }
                 if (ev.Event == "compare")
                 {
+                    Publish("pair");
                     PairState.Text = $"{ev.Name}   ·   {ev.Address}\n{ev.Fingerprint}";
                     Code.Text = ev.Code;
                     Nav.SelectedIndex = 0;
@@ -202,6 +204,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { PairState.Text = CancelPair.IsEnabled ? ex.Message : "已取消配对"; }
         finally
         {
+            Publish("pair");
             pairing = false;
             ClearCode();
             PairForm.Visibility = Visibility.Visible;
@@ -271,6 +274,7 @@ public partial class MainWindow : Window
                 switch (ev.Event)
                 {
                     case "listening":
+                        Publish("files",ev.Address);
                         Listening.Text = LocalEndpoint(ev.Address);
                         InboxLight.Text = "正在收件 · UDP 49181";
                         break;
@@ -292,6 +296,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { InboxState.Text = stopping ? "已停止收件" : ex.Message; }
         finally
         {
+            Publish("files");
             receiving = false;
             InboxLight.Text = "已关闭";
             Listening.Text = "尚未监听";

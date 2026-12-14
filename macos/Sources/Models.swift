@@ -166,6 +166,7 @@ struct DeviceInfo: Codable {
     var noteAddress: String?
 }
 struct DeskStorage: Codable {
+    var discovery: Bool?
     var devices: [String: DeviceInfo] = [:]
     var activities: [Activity] = []
     var selectedPeer: String?

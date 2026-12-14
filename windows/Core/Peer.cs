@@ -5,10 +5,12 @@ using System.Text.Json;
 
 namespace CrossDevice;
 
+public record NearbyDevice(string Id, string Name, string Platform, string Service, string Fingerprint, string Address, string[] Addresses);
+
 public record PeerEvent(string Event, string Fingerprint = "", string Name = "",
     string Address = "", string Code = "", string Path = "", long Bytes = 0,
     long Total = 0, string Message = "", string Text = "", string Digest = "",
-    string Phase = "", ulong Serial = 0, JsonElement Input = default)
+    string Phase = "", ulong Serial = 0, JsonElement Input = default, NearbyDevice[]? Devices = null)
 {
     public override string ToString() => Event;
 }
@@ -80,6 +82,13 @@ public sealed class Peer(string executable, string profile, string name) : IAsyn
         if (value.Any(char.IsControl)) throw new ArgumentException("仅支持一行文字。");
         if (!running.TryGetValue("control", out var child)) throw new InvalidOperationException("会话已结束。");
         child.StandardInput.WriteLine(value);
+    }
+
+    public void DiscoveryCommand(string line)
+    {
+        if (line.Any(char.IsControl) || !running.TryGetValue("discover", out var child)) return;
+        try { child.StandardInput.WriteLine(line); }
+        catch (Exception e) when (e is IOException or InvalidOperationException) { }
     }
 
     public void Stop(string slot)

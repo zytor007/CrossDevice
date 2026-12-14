@@ -116,6 +116,12 @@
                 <Button x:Name="CancelPair" Visibility="Collapsed" Content="取消配对" Click="Decline" Margin="0,10,0,0"/>
               </StackPanel>
             </Border>
+            <DockPanel Margin="0,10,0,6">
+              <Button x:Name="Rescan" DockPanel.Dock="Right" Content="刷新" Click="RefreshNearby"/>
+              <CheckBox x:Name="Scan" VerticalAlignment="Center" Content="附近设备" Click="DiscoveryToggle"/>
+            </DockPanel>
+            <TextBlock x:Name="ScanHint" Style="{StaticResource Hint}"/>
+            <StackPanel x:Name="NearbyRows" Margin="0,0,0,10"/>
             <TextBlock x:Name="Count" Style="{StaticResource Caption}"/>
             <ListBox x:Name="Devices" SelectionChanged="SelectDevice" MaxHeight="180" MinHeight="48" AutomationProperties.Name="已配对设备"/>
             <StackPanel x:Name="DeviceInfo" Visibility="Collapsed">
