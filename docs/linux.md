@@ -9,7 +9,7 @@
 ![rust](https://img.shields.io/badge/rust-1.92%2B-orange)
 ![license](https://img.shields.io/badge/license-MIT-green)
 [![release](https://img.shields.io/github/v/release/zytor007/CrossDevice?include_prereleases&label=release)](https://github.com/zytor007/CrossDevice/releases)
-![platform](https://img.shields.io/badge/platform-Linux%20X11%20%7C%20Windows%20check%20%7C%20macOS%20planned-lightgrey)
+![platform](https://img.shields.io/badge/platform-Linux%20X11%20legacy%20workspace-lightgrey)
 
 ![Crossdev 控制台](images/dashboard.png)
 
