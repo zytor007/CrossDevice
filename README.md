@@ -30,7 +30,11 @@
   <img alt="MIT license" src="https://img.shields.io/badge/License-MIT-BBE46A?labelColor=1D2928">
 </p>
 
-CrossDevice 在同一网络的可信设备之间传文件。macOS SwiftUI、Linux GTK 4 和 Windows WPF 工作台共用 <code>cd-peer</code>，支持双向配对、设备备注、批量文件队列、保存回执和失败重试。单次纯文本剪贴板与应用内协作均需单独授权。
+CrossDevice 用于在同一网络的可信设备之间传文件、分享纯文本和协作编辑。macOS SwiftUI、Linux GTK 4 和 Windows WPF 共用 `cd-peer`。**0.2.0 是本地测试版本，尚未发布。**
+
+- 在「配对设备」开启[附近发现](docs/guide.md#附近设备)。看到服务后仍需在两端核对六位数字。也可手填 IP 和端口。
+- 选择或拖入多份文件，按设备查看速度、预计时间和保存回执。断线或重启后可[恢复未完成项](docs/guide.md#暂停与恢复)。兼容的两端会从已校验的完整块继续。
+- [单次分享](docs/guide.md#单次纯文本剪贴板)和[临时自动同步](docs/guide.md#临时自动同步)默认关闭，每次只授权一台设备。可预览多屏布局，键鼠交接仅作用于应用内。
 
 > **下载前请注意版本。** 当前协议的三平台安装包尚未发布。Releases 中的 <code>v0.1.0</code> Debian 包属于旧版 Linux X11 工作台，使用独立的 <code>crossdev</code> 协议，不能与当前客户端配对。请先从同一提交构建两端。
 
@@ -145,7 +149,7 @@ Linux X11 图形壳的构建还需要 WebKitGTK、X11 与指示器开发包。CI
 
 ## 路线图
 
-下一步在 Windows MSVC 上运行完整测试，并在实体局域网验收三组设备。[单次剪贴板](docs/guide.md#单次纯文本剪贴板)默认关闭，上限为 4096 个 UTF-8 字节。[输入协作](docs/input.md)仅作用于应用窗口。全局键鼠、自动剪贴板同步和当前协议的断点续传尚未启用。
+下一步在 Windows MSVC 上运行完整测试，并在实体局域网验收三组设备。系统级跨屏仍关闭。[输入协作与布局](docs/input.md)说明了预览范围和权限边界。[本地验证记录](docs/validation-2026-12-14.md)列出构建、回环、Docker 互测及尚待验收的项目。
 
 ## 许可证
 

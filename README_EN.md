@@ -30,7 +30,12 @@
   <img alt="MIT license" src="https://img.shields.io/badge/License-MIT-BBE46A?labelColor=1D2928">
 </p>
 
-CrossDevice transfers files between trusted devices on the same network. The macOS SwiftUI, Linux GTK 4 and Windows WPF workspaces share <code>cd-peer</code> for pairing, trust management, batch transfers, save receipts and retries. One-time plain text sharing and in-app collaboration each require separate consent.
+CrossDevice connects trusted devices on the same network. The macOS SwiftUI, Linux GTK 4 and Windows WPF workspaces share `cd-peer`. **0.2.0 is an unpublished test build.**
+
+- Opt in to nearby discovery on both devices or enter an IP and port. DNS-SD advertises active pairing and inbox services. Check the six digits on both screens before trusting a device.
+- Drop files on a device, pause a batch or restore unfinished items after a restart. Review the destination before sending again. Keep the same peer, source path, target name and inbox. Compatible clients verify the source and the received prefix before resuming in 1 MiB blocks. Wait for the save receipt.
+- Share text once or authorize automatic sharing of new text for up to 60 seconds with one peer. Both sides must agree on the direction. Sharing starts disabled, requires fresh consent after disconnect and is limited to 4096 UTF-8 bytes per item. Avoid sensitive data. Filtering cannot detect every secret.
+- Preview the edge and corner dead zones for a local monitor and a simulated remote screen. Input remains inside CrossDevice windows.
 
 > **Before downloading** — Build both devices from the same revision for now. The current three-platform packages have not been published. The <code>v0.1.0</code> Debian package on Releases uses the legacy Linux X11 <code>crossdev</code> protocol and cannot pair with current clients.
 
@@ -157,7 +162,7 @@ Building the Linux X11 graphical shell also requires WebKitGTK, X11, and indicat
 
 ## Roadmap
 
-Next steps are Windows execution and testing all three OS pairs on real LAN devices. One-time clipboard sharing is off by default and limited to 4096 UTF-8 bytes. Both devices must approve each transfer within 60 seconds. Avoid sensitive data. [Input collaboration](docs/input.md) only affects the application window. Global keyboard and mouse control, automatic clipboard sync and resumable transfers remain unavailable in the current protocol.
+Windows MSVC execution, the WPF window, OS permissions and all three physical LAN combinations still need validation. Apple Silicon and Rosetta loopback tests, Debian container transfers and cross-compilation are documented separately in the [test report](docs/validation-2026-12-14.md). The test packages include a macOS disk image, a Debian package and a self-contained Windows ZIP. The local Windows ZIP uses a GNU helper. No production signing or notarization has been performed.
 
 ## License
 

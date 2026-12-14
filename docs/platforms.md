@@ -35,7 +35,7 @@ cargo build --locked --release -p cd-sync --bin cd-peer
 - **发送文件**。选中接收设备的完整指纹，填入其收件地址，例如 `192.168.1.20:49181`，多选或拖入文件，确认目标名称后发送队列。单项重名可改名后重试。进度到 100% 后仍需等待「对方已保存」。
 - 已经用当前 CLI 配对过的 Linux 设备可在启动时加 `--profile "$HOME/.crossdevice/studio"` 复用该设备的资料。`--name` 只在创建身份时生效。`--inbox`、`--pair-bind` 和 `--inbox-bind` 可调整目录和本机监听地址。关闭已有窗口再用新参数启动。
 
-备注、收件目录、地址、显示名、亮暗主题和最近 100 条活动保存在资料目录的 `gtk.json`。本机显示名只影响本机界面。运行 `./linux/package.sh target/release/cd-peer` 可生成当前架构的用户安装包，在临时目录验证安装与更新。打包需 GNU tar 和 `desktop-file-utils`。
+备注、收件目录、地址、显示名、亮暗主题、最近 100 条活动和各设备的未完成队列保存在资料目录的 `gtk.json`。本机显示名只影响本机界面。运行 `./linux/package.sh target/release/cd-peer` 可生成当前架构的便携归档与 `.deb`，在临时目录验证用户安装与覆盖更新。打包需要 GNU tar、`binutils`、`dpkg` 和 `desktop-file-utils`。
 
 ### Windows WPF 工作台
 
@@ -102,8 +102,14 @@ A 开启持续收件，B 发送一次。把示例 IP 和 `PEER_FINGERPRINT` 替�
 | B 发送 | `"$peer" "$profile" "$name" send 192.168.1.20:49181 PEER_FINGERPRINT "./报告 01.pdf"` | `& $peer $deviceDir $name send 192.168.1.20:49181 PEER_FINGERPRINT ".\报告 01.pdf"` |
 
 - 收件端创建目录。单文件最大 4 GiB。接收端确认长度、BLAKE3 摘要和当前设备信任后才提交文件。核对发送端 `SENT` 与接收端 `RECEIVED` 的字节数和指纹。
-- 同名文件会被拒收。终端可在发送命令末尾加 `--as "报告 02.pdf"` 改用另一个文件名，源文件保持原名。断线后检查收件目录再从头重发。若文件已保存、回执丢失，重发同名文件也会被拒绝。
+- 同名文件会被拒收。终端可在发送命令末尾加 `--as "报告 02.pdf"`，源文件保持原名。断线后检查收件目录。若回执丢失，同名文件也会被拒绝。未保存时使用相同文件、设备和名称重新发送，按[暂停与恢复](guide.md#暂停与恢复)核对续传条件。
 - `serve` 持续收件，按 Ctrl+C 退出。`receive` 只处理一次。撤销信任后需重新配对。
+
+## 发现与地址
+
+两端在配对设备页自愿开启发现。`cd-peer --events` 使用 DNS-SD 浏览 `_cd-pair._udp.local.` 和 `_cd-files._udp.local.`。广播随等待配对或收件服务启动与撤回。只为监听通配地址的服务发布，回环和指定网卡监听不会广播。记录 TTL 为 20 秒，短时可能有缓存。换网后可手动刷新。设备名、平台、可用服务和地址对同一组播网络可见。随机标记用于匹配本地已信任指纹，广播不含私钥或信任表。
+
+发现状态表示最近观测到的服务，不能证明对端身份或连接可达。连接时仍需人工配对或验证已固定的证书指纹。桌面默认以 IPv4 监听。共享发现层可列出多个网卡及带作用域的 IPv6 地址。CLI 使用 `[IPv6地址]:端口`。跨 VLAN、VPN、Docker 和访客网络可能无法传递 mDNS，此时改用实际可达的 IP 和 UDP 端口。
 
 ## 端口与防火墙
 
@@ -112,7 +118,8 @@ A 开启持续收件，B 发送一次。把示例 IP 和 `PEER_FINGERPRINT` 替�
 | 等待配对 | UDP 49180 | 开启配对的 60 秒内 |
 | 文件收件 | UDP 49181 | 收件服务运行期间 |
 | 应用内输入或便笺 | UDP 49182 | 仅共享协作区期间 |
-| 单次文本剪贴板 | UDP 49183 | 明确授权接收后，最多 60 秒 |
+| 单次文本或临时自动同步 | UDP 49183 | 双方按设备明确授权，最多 60 秒 |
+| 附近发现 | UDP 5353 组播 | 本机启用发现期间，仅对可信网络开放 |
 
 `0.0.0.0` 会监听本机所有 IPv4 接口。连接时填写对方真实局域网 IP，可用 `hostname -I`、macOS 网络设置或 `ipconfig` 确认。可将监听地址限定到可信网卡。变更端口时须同步调整连接地址与放行规则。
 
@@ -123,15 +130,25 @@ A 开启持续收件，B 发送一次。把示例 IP 和 `PEER_FINGERPRINT` 替�
 
 ## 后续版本的下载与校验
 
-发布前更新 Cargo 工作区版本和锁文件，并同步检查 macOS 应用版本。推送与工作区一致的新 `v<版本号>` 标签后，[发布工作流](../.github/workflows/release.yml) 才会生成草稿。macOS 执行 `./macos/package.sh` 时会解压检查临时签名并比较内置和独立 helper。合并构建物后用 Python 3.11 以上执行 `python3 tools/check_release.py --dist dist`，验证版本、清单、压缩包结构及两套 helper 一致性。公开前核对[发布说明](RELEASE_NOTES.md)、实测记录、签名状态和每个归档的 SHA-256。
+测试版 Cargo、macOS 与 Windows 版本均为 `0.2.0`。暂无公开安装包。[发布工作流](../.github/workflows/release.yml)仅在版本标签匹配时创建草稿。`./macos/package.sh` 解压 ZIP、挂载 DMG、校验临时签名并核对内置程序。合并构建物时每组选一个 macOS 架构和一个 Linux 架构，使用 Python 3.11 以上执行 `python3 tools/check_release.py --dist dist --tag v0.2.0`。本地 Linux arm64 需追加 `--linux-arch aarch64`。此命令只比较版本、架构、清单、七个归档和内置程序，不创建标签。
 
 | 系统 | 预期归档 | 校验后启动 |
 | --- | --- | --- |
-| macOS | `CrossDevice-macos-<架构>.zip`、`cd-peer-macos-<架构>.tar.gz` | 解压应用或终端工具。当前仅本地临时签名，未用 Developer ID 签名和公证 |
-| Linux x86_64 | `cd-peer-linux-x86_64.tar.gz` | 解压后运行 `./cd-peer`，或安装 GTK 依赖后执行 `/usr/bin/python3 install.py` |
-| Windows x86_64 | `CrossDevice-windows-x86_64.zip`、`cd-peer-windows-x86_64.zip` | 解压工作台启动 `CrossDevice.exe`，或单独解压 CLI 后运行 `.\cd-peer.exe`。MSVC 运行和实机互传待验收 |
+| macOS arm64 或 x86_64 | `CrossDevice-macos-<架构>.dmg`、同名 ZIP、`cd-peer-macos-<架构>.tar.gz` | 打开 DMG 将应用拖到「应用程序」，或解压 ZIP。仅本地临时签名，未经 Developer ID 签名与公证。如系统禁止打开，请从源码构建 |
+| Linux arm64 或 amd64 | `cd-peer-linux-<架构>.tar.gz`、`crossdevice-peer_0.2.0_<Debian 架构>.deb` | 便携版解压后执行 `/usr/bin/python3 install.py`。Debian 用户可按下方命令安装 |
+| Windows x86_64 | `CrossDevice-windows-x86_64.zip`、`cd-peer-windows-x86_64.zip` | 将自包含工作台和 `cd-peer.exe` 解压到同一目录，运行 `CrossDevice.exe`。本地包用 GNU helper，发布工作流目标为 MSVC |
 
-将校验文件和对应归档放到同一目录。macOS 与 Windows 的清单均包含两个归档。以下命令检查平台的全部归档。
+Debian 安装前检查架构与依赖，升级时关闭工作台后使用新版包执行相同安装命令。不要同时安装便携版的用户菜单入口和系统版。卸载包会保留个人资料、信任记录和收件文件。Mac 和 Windows 可在退出后替换应用或整个解压目录。
+
+```sh
+dpkg --print-architecture
+sudo apt install ./crossdevice-peer_0.2.0_arm64.deb
+crossdevice-peer
+# 卸载时执行
+sudo apt remove crossdevice-peer
+```
+
+将校验文件和对应归档放到同一目录。macOS 清单包含三个归档，Windows 和 Linux 各有两个。
 
 ```sh
 # Linux
@@ -142,9 +159,7 @@ shasum -a 256 -c SHA256SUMS-macos.txt
 
 ```powershell
 foreach ($line in Get-Content .\SHA256SUMS-windows.txt) {
-    if ($line -notmatch '^([a-f0-9]{64})  ((?:CrossDevice|cd-peer)-windows-x86_64\.zip)
-```
-) {
+    if ($line -notmatch '^([a-f0-9]{64})  ((?:CrossDevice|cd-peer)-windows-x86_64\.zip)$') {
         throw 'Invalid checksum entry'
     }
     $expected = $Matches[1]
