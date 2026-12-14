@@ -9,6 +9,26 @@ pub(super) struct Output {
 }
 
 impl Output {
+    pub fn screens(
+        self,
+        peer: &str,
+        displays: Vec<cd_sync::input::preview::Display>,
+        revision: String,
+    ) {
+        self.event(
+            json!({"event":"screens","fingerprint":peer,"screens":displays,"revision":revision}),
+        );
+    }
+    pub fn mapped(
+        self,
+        peer: &str,
+        side: Option<cd_geometry::Side>,
+        preview: Option<cd_sync::input::preview::Preview>,
+    ) {
+        self.event(json!({"event":"mapped","fingerprint":peer,"side":side,
+            "entry":preview.as_ref().and_then(|p|p.entry),"estimated":preview.as_ref().is_some_and(|p|p.estimated),
+            "valid":preview.is_some()}));
+    }
     pub fn line(self, event: Value, terminal: Arguments<'_>) {
         if self.events {
             self.event(event);

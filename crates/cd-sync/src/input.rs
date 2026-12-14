@@ -5,9 +5,11 @@ pub mod preview;
 pub mod screens;
 use cd_core::ownership::constants::DISCONNECTED_THRESHOLD_MS;
 use cd_core::{Instant, OwnershipEvent as Event, OwnershipMachine, OwnershipState};
+use cd_geometry::Side;
 pub use cd_proto::collaboration::{Button, EditKey, InputEvent};
 use cd_proto::collaboration::{InputFrame as Frame, COLLAB_VERSION};
 use cd_transport::quic::{read_frame, write_frame, TransportError};
+use preview::{Display, Exchange, Placement, Selection};
 use quinn::{RecvStream, SendStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -36,6 +38,9 @@ pub enum Phase {
 pub enum Command {
     Handoff,
     Edge,
+    Map(Selection),
+    Unmap,
+    Border(Side, u8),
     Accept(u64),
     Reject(u64),
     Return,
@@ -54,6 +59,8 @@ pub enum Command {
 #[derive(Debug)]
 pub enum Notice {
     State(Phase, u64),
+    Screens(Vec<Display>, String),
+    Mapped(Option<Side>, Option<preview::Preview>),
     Input(InputEvent),
     Ignored(&'static str),
     FileSupport(bool),
@@ -91,6 +98,8 @@ struct Routing {
     locked: bool,
     interrupted: bool,
     denied: bool,
+    placement: Option<Placement>,
+    landing: Option<InputEvent>,
 }
 
 impl Routing {
@@ -104,6 +113,8 @@ impl Routing {
             locked: false,
             interrupted: false,
             denied: false,
+            placement: None,
+            landing: None,
         }
     }
 
@@ -159,6 +170,16 @@ impl Routing {
         use Command as C;
         let phase = self.phase();
         let frame = match cmd {
+            C::Border(side, position) if self.role == Role::Controller && phase == Phase::Local => {
+                let landing = self
+                    .placement
+                    .as_ref()
+                    .and_then(|p| p.landing(side, position))
+                    .ok_or("edge outside active mapping")?;
+                let offer = self.command(C::Edge)?;
+                self.landing = Some(landing);
+                return Ok(offer);
+            }
             C::Handoff | C::Edge if self.role == Role::Controller && phase == Phase::Local => {
                 let target = self.peer.clone();
                 let event = if matches!(cmd, C::Edge) {
@@ -174,6 +195,7 @@ impl Routing {
                 if self.phase() != Phase::Pending {
                     return Err("edge crossing blocked");
                 }
+                self.landing = None;
                 self.serial += 1;
                 Frame::Offer(self.serial)
             }
@@ -286,7 +308,9 @@ impl Routing {
                 if id == self.serial && phase == Phase::Pending =>
             {
                 self.accepted();
-                None
+                self.landing
+                    .take()
+                    .map(|event| Frame::Input { serial: id, event })
             }
             (Role::Controller, Frame::Rejected(id))
                 if id == self.serial && phase == Phase::Pending =>
@@ -341,11 +365,21 @@ async fn negotiate(
     session: &TrustedConnection,
     role: Role,
     inbox: bool,
-) -> Result<(SendStream, RecvStream, bool)> {
+    local: Option<Vec<Display>>,
+    node: &NetworkNode,
+) -> Result<(SendStream, RecvStream, bool, Option<Exchange>)> {
+    if local
+        .as_deref()
+        .is_some_and(|d| !preview::valid_snapshot(d))
+    {
+        return Err(InputError::Protocol);
+    }
+
     let hello = Frame::Hello {
         version: COLLAB_VERSION,
+        screens_v1: local.is_some(),
     };
-    let streams = match role {
+    let (mut send, mut recv, peer_inbox, enabled) = match role {
         Role::Controller => {
             let (mut send, mut recv) = session
                 .connection
@@ -353,10 +387,10 @@ async fn negotiate(
                 .await
                 .map_err(TransportError::from)?;
             write_frame(&mut send, &hello).await?;
-            let Frame::Ready { inbox } = read_frame::<Frame>(&mut recv).await? else {
+            let Frame::Ready { inbox, screens_v1 } = read_frame::<Frame>(&mut recv).await? else {
                 return Err(InputError::Protocol);
             };
-            (send, recv, inbox)
+            (send, recv, inbox, screens_v1 && local.is_some())
         }
         Role::Receiver => {
             let (mut send, mut recv) = session
@@ -364,14 +398,36 @@ async fn negotiate(
                 .accept_bi()
                 .await
                 .map_err(TransportError::from)?;
-            if read_frame::<Frame>(&mut recv).await? != hello {
+            let Frame::Hello {
+                version: COLLAB_VERSION,
+                screens_v1,
+            } = read_frame::<Frame>(&mut recv).await?
+            else {
                 return Err(InputError::Protocol);
-            }
-            write_frame(&mut send, &Frame::Ready { inbox }).await?;
-            (send, recv, false)
+            };
+            let screens_v1 = screens_v1 && local.is_some();
+            write_frame(&mut send, &Frame::Ready { inbox, screens_v1 }).await?;
+            (send, recv, false, screens_v1)
         }
     };
-    Ok(streams)
+    // Older peers silently ignore the optional hello field. Never send geometry
+    // before the positive reply, even when our local user opted in.
+    let exchange = if let Some(displays) = local.filter(|_| enabled) {
+        if !node.is_peer_trusted(&session.peer_fingerprint) {
+            return Err(InputError::Revoked);
+        }
+        write_frame(&mut send, &Frame::ScreensV1(displays.clone())).await?;
+        let Frame::ScreensV1(remote) = read_frame::<Frame>(&mut recv).await? else {
+            return Err(InputError::Protocol);
+        };
+        if !node.is_peer_trusted(&session.peer_fingerprint) {
+            return Err(InputError::Revoked);
+        }
+        Some(Exchange::new(displays, remote).ok_or(InputError::Protocol)?)
+    } else {
+        None
+    };
+    Ok((send, recv, peer_inbox, exchange))
 }
 
 async fn next_frame(
@@ -388,12 +444,14 @@ pub async fn run_session(
     session: &TrustedConnection,
     role: Role,
     inbox: Option<&Path>,
+    local: Option<Vec<Display>>,
     mut commands: mpsc::Receiver<Command>,
     mut notify: impl FnMut(Notice) -> std::io::Result<()>,
 ) -> Result<()> {
-    let (mut send, recv, peer_inbox) = timeout(
+    let requested = local.is_some();
+    let (mut send, recv, peer_inbox, exchange) = timeout(
         Duration::from_secs(10),
-        negotiate(session, role, inbox.is_some()),
+        negotiate(session, role, inbox.is_some(), local, node),
     )
     .await
     .map_err(|_| InputError::Timeout)??;
@@ -405,6 +463,11 @@ pub async fn run_session(
     let mut reported = (Phase::Local, 0);
     notify(Notice::State(reported.0, 0))?;
     notify(Notice::FileSupport(peer_inbox))?;
+    if let Some(e) = &exchange {
+        notify(Notice::Screens(e.remote.clone(), e.revision.clone()))?;
+    } else if requested {
+        notify(Notice::Screens(vec![], String::new()))?;
+    }
     let mut sending = tokio::task::JoinSet::new();
     let receive_file = || crate::transfer::receive_in_session(node, session, inbox);
     let mut receiving = Box::pin(receive_file());
@@ -457,10 +520,23 @@ pub async fn run_session(
                 }
                 command = commands.recv(), if !ending => {
                     if let Some(expired) = routing.expire(Instant::now()) { send_frame(&mut send, &expired).await?; }
-                    if matches!(command, Some(Command::Accept(_)|Command::Input(_)|Command::File(_))) && !node.is_peer_trusted(&session.peer_fingerprint) {
+                    if command.is_some() && !node.is_peer_trusted(&session.peer_fingerprint) {
                         return Err(InputError::Revoked);
                     }
                     match command {
+                        Some(Command::Map(selection)) if routing.phase()==Phase::Local => {
+                            let placement = exchange.as_ref().and_then(|e| e.select(&selection));
+                            let preview = placement.as_ref().and_then(Placement::preview);
+                            routing.placement = placement.filter(|_| preview.is_some() && role==Role::Controller);
+                            notify(Notice::Mapped(routing.placement.as_ref().map(|p| p.side),preview))?;
+                            None
+                        }
+                        Some(Command::Unmap) => {
+                            routing.placement = None;
+                            routing.landing = None;
+                            notify(Notice::Mapped(None,None))?;
+                            routing.command(Command::Take).unwrap_or(None)
+                        }
                         Some(Command::File(path)) => {
                             if !peer_inbox {
                                 notify(Notice::Ignored("the peer has no file inbox"))?;

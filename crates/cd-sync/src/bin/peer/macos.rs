@@ -102,6 +102,8 @@ impl Window {
 
     fn update(&self, notice: Notice, out: Output, peer: &str) -> io::Result<()> {
         match notice {
+            Notice::Screens(displays, revision) => out.screens(peer, displays, revision),
+            Notice::Mapped(side, preview) => out.mapped(peer, side, preview),
             Notice::State(phase, serial) => {
                 let name = CString::new(phase_name(phase)).expect("static phase name");
                 unsafe { cd_ui_state(name.as_ptr(), serial) };
@@ -192,12 +194,21 @@ pub(super) async fn run(
     // AppKit can enter a nested tracking loop while a button is held or a window is
     // being resized. Keep QUIC and the peer heartbeat independent of those events.
     let mut network = tokio::task::JoinSet::new();
+    let screens = options.screens.clone();
     network.spawn(async move {
-        input::run_session(&node, &peer, role, inbox.as_deref(), rx, |notice| {
-            updates
-                .try_send(notice)
-                .map_err(|_| io::Error::other("the input panel cannot keep up"))
-        })
+        input::run_session(
+            &node,
+            &peer,
+            role,
+            inbox.as_deref(),
+            screens,
+            rx,
+            |notice| {
+                updates
+                    .try_send(notice)
+                    .map_err(|_| io::Error::other("the input panel cannot keep up"))
+            },
+        )
         .await
     });
     let mut ui = tokio::time::interval(Duration::from_millis(12));

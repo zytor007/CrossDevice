@@ -16,6 +16,7 @@ const COMMANDS: &str = "handoff | edge | accept N | reject N | return | take | s
 #[derive(Default)]
 pub(super) struct Options<'a> {
     pub(super) native: bool,
+    screens: Option<Vec<input::preview::Display>>,
     note: Option<&'a str>,
     pub(super) inbox: Option<&'a Path>,
 }
@@ -26,6 +27,13 @@ impl<'a> Options<'a> {
         let mut args = args.iter().map(String::as_str);
         while let Some(flag) = args.next() {
             match (operation, flag) {
+                (_, "--screens") if options.screens.is_none() => {
+                    let screens: Vec<_> = serde_json::from_str(args.next()?).ok()?;
+                    if !input::preview::valid_snapshot(&screens) {
+                        return None;
+                    }
+                    options.screens = Some(screens);
+                }
                 ("control", "--pad") if !options.native => options.native = true,
                 ("control-listen", "--editor") if !options.native => {
                     options.native = true;
@@ -49,6 +57,9 @@ impl<'a> Options<'a> {
 }
 
 fn parse(line: &str) -> Option<Command> {
+    if let Some(json) = line.strip_prefix("map ") {
+        return Some(Command::Map(serde_json::from_str(json).ok()?));
+    }
     if let Some(path) = line.strip_prefix("file ").filter(|p| !p.is_empty()) {
         return Some(Command::File(path.into()));
     }
@@ -60,6 +71,10 @@ fn parse(line: &str) -> Option<Command> {
     Some(match words.as_slice() {
         ["handoff"] => Command::Handoff,
         ["edge"] => Command::Edge,
+        ["unmap"] => Command::Unmap,
+        ["border", side, pos] => {
+            Command::Border(serde_json::from_value(json!(side)).ok()?, pos.parse().ok()?)
+        }
         ["accept", id] => Command::Accept(id.parse().ok()?),
         ["reject", id] => Command::Reject(id.parse().ok()?),
         ["return"] => Command::Return,
@@ -152,36 +167,50 @@ pub(super) async fn run(
         workspace_commands().0
     });
     let mut serial = 0;
-    input::run_session(node, session, role, options.inbox, rx, |notice| {
-        match notice {
-            Notice::State(phase, id) => {
-                serial = id;
-                out.line(
-                    json!({"event":"state","phase":phase_name(phase),"serial":id}),
-                    format_args!("STATE {} {id}", phase_name(phase)),
-                )
+    input::run_session(
+        node,
+        session,
+        role,
+        options.inbox,
+        options.screens.clone(),
+        rx,
+        |notice| {
+            match notice {
+                Notice::Screens(displays, revision) => {
+                    out.screens(&session.peer_fingerprint, displays, revision)
+                }
+                Notice::Mapped(side, preview) => {
+                    out.mapped(&session.peer_fingerprint, side, preview)
+                }
+                Notice::State(phase, id) => {
+                    serial = id;
+                    out.line(
+                        json!({"event":"state","phase":phase_name(phase),"serial":id}),
+                        format_args!("STATE {} {id}", phase_name(phase)),
+                    )
+                }
+                Notice::Input(event) => out.line(
+                    json!({"event":"input", "input":event,"serial":serial}),
+                    format_args!("INPUT {event:?}"),
+                ),
+                Notice::Ignored(reason) => out.line(
+                    json!({"event":"ignored", "message":reason}),
+                    format_args!("IGNORED {reason}"),
+                ),
+                Notice::FileSupport(true) => eprintln!("The receiver has enabled its file inbox."),
+                Notice::FileSupport(false) => {}
+                Notice::DropTargetReady => eprintln!("Drop the file to send it."),
+                Notice::File { sent, path, bytes } => {
+                    out.file(sent, bytes, &path, &session.peer_fingerprint, true);
+                }
+                Notice::FileError(error) => out.line(
+                    json!({"event":"file_error","message":error}),
+                    format_args!("FILE_ERROR {error}"),
+                ),
             }
-            Notice::Input(event) => out.line(
-                json!({"event":"input", "input":event,"serial":serial}),
-                format_args!("INPUT {event:?}"),
-            ),
-            Notice::Ignored(reason) => out.line(
-                json!({"event":"ignored", "message":reason}),
-                format_args!("IGNORED {reason}"),
-            ),
-            Notice::FileSupport(true) => eprintln!("The receiver has enabled its file inbox."),
-            Notice::FileSupport(false) => {}
-            Notice::DropTargetReady => eprintln!("Drop the file to send it."),
-            Notice::File { sent, path, bytes } => {
-                out.file(sent, bytes, &path, &session.peer_fingerprint, true);
-            }
-            Notice::FileError(error) => out.line(
-                json!({"event":"file_error","message":error}),
-                format_args!("FILE_ERROR {error}"),
-            ),
-        }
-        io::stdout().flush()
-    })
+            io::stdout().flush()
+        },
+    )
     .await?;
     Ok(())
 }

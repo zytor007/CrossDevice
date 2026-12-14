@@ -151,6 +151,27 @@ class Worker:
             if action == "control-listen":
                 return self.event("listening")["address"]
             return
+        if action == "screens":
+            event = self.event("screens")
+            check(
+                len(event["screens"]) == 1 and event["screens"][0]["width"] == args[0],
+                "Wrong peer screen",
+            )
+            return event["revision"]
+        if action == "mapped":
+            event = self.event("mapped")
+            check(
+                event["side"] == "top" and event["entry"][0] == 480,
+                "Wrong landing preview",
+            )
+            return
+        if action == "landing":
+            event = self.event("input")
+            check(
+                event["serial"] == 2 and event["input"]["Move"]["x"] == 32768,
+                "Wrong granted landing",
+            )
+            return
         if action == "phase":
             event = self.event("state")
             check(
@@ -380,11 +401,35 @@ def transfer(a, b, name, alias=None, failure=None):
 
 
 def collaboration(sender, receiver):
+    def snapshot(width, scale):
+        return json.dumps(
+            [
+                dict(
+                    x=-width,
+                    y=0,
+                    width=width,
+                    height=900,
+                    scale=scale,
+                    pixels_w=int(width * scale),
+                    pixels_h=int(900 * scale),
+                    rotation=0,
+                )
+            ]
+        )
+
     address = receiver.call(
-        "control-listen", f"{receiver.bind}:{49180 if receiver.fixed else 0}", sender.fp
+        "control-listen",
+        f"{receiver.bind}:{49180 if receiver.fixed else 0}",
+        sender.fp,
+        "--screens",
+        snapshot(960, 1.5),
     )
     sender.call(
-        "control", receiver.connect + ":" + address.rsplit(":", 1)[1], receiver.fp
+        "control",
+        receiver.connect + ":" + address.rsplit(":", 1)[1],
+        receiver.fp,
+        "--screens",
+        snapshot(1440, 2),
     )
 
     def phase(name, serial):
@@ -392,14 +437,33 @@ def collaboration(sender, receiver):
             device.call("phase", name, serial)
 
     phase("local", 0)
-    sender.call("answer", "handoff")
+    revision = sender.call("screens", 960)
+    receiver.call("screens", 1440)
+    sender.call(
+        "answer",
+        "map "
+        + json.dumps(
+            dict(
+                revision=revision,
+                source=0,
+                target=0,
+                side="top",
+                dead=8,
+                offset=0,
+                position=50,
+            )
+        ),
+    )
+    sender.call("mapped")
+    sender.call("answer", "border top 50")
     phase("pending", 1)
     receiver.call("answer", "reject 1")
     phase("local", 1)
-    sender.call("answer", "handoff")
+    sender.call("answer", "border top 50")
     phase("pending", 2)
     receiver.call("answer", "accept 2")
     phase("remote", 2)
+    receiver.call("landing")
     sender.call("answer", "text Test 交接")
     receiver.call("input")
     receiver.call("answer", "take")
@@ -412,7 +476,7 @@ def collaboration(sender, receiver):
     receiver.call("phase", "local", 3)
     receiver.call("disconnected")
     print(
-        "  app-only control, rejection, grant, text, local priority and disconnect passed",
+        "  screen exchange, edge landing, app-only control, rejection, grant, text, local priority and disconnect passed",
         flush=True,
     )
 

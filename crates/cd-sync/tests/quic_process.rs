@@ -885,3 +885,106 @@ async fn temporary_text_sync_requires_matching_grants_filters_echo_and_stops_on_
         client.json("error").await;
     }
 }
+
+#[tokio::test]
+async fn screen_consent_revision_edge_landing_and_revocation() {
+    use serde_json::json;
+    let root = tempfile::tempdir().unwrap();
+    let alice = root.path().join("Alice");
+    let bob = root.path().join("Bob");
+    let (a, b) = pair(&alice, &bob, true).await;
+    let source = json!({"x":0,"y":0,"width":1440,"height":900,"pixels_w":2880,"pixels_h":1800,"scale":2.0,"mm_w":320,"mm_h":200,"rotation":0});
+    let local = json!([source]).to_string();
+    let mut old = String::new();
+    for mode in 0..3 {
+        let mut remote = json!([source,{"x":-1080,"y":-200,"width":1080,"height":1920,"pixels_w":1350,"pixels_h":2400,"scale":1.25,"rotation":90,"mm_w":180,"mm_h":320}]);
+        if mode == 2 {
+            remote[1]["x"] = json!(-960);
+        }
+        let data = remote.to_string();
+        let mut args = vec!["control-listen", "127.0.0.1:0", &a];
+        if mode != 0 {
+            args.extend(["--screens", &data]);
+        }
+        let mut dst = Peer::launch(&bob, &args, true).await;
+        let addr = dst.json("listening").await;
+        let mut ctl = Peer::launch(
+            &alice,
+            &[
+                "control",
+                addr["address"].as_str().unwrap(),
+                &b,
+                "--screens",
+                &local,
+            ],
+            true,
+        )
+        .await;
+        for p in [&mut ctl, &mut dst] {
+            assert_eq!(p.json("state").await["phase"], "local");
+        }
+        let screens = ctl.json("screens").await;
+        if mode == 0 {
+            assert_eq!(screens["screens"], json!([]));
+            ctl.answer("handoff").await;
+            assert_eq!(dst.json("state").await["phase"], "pending");
+            ctl.answer("quit").await;
+            tokio::join!(ctl.exit(true), dst.exit(true));
+            continue;
+        }
+        assert_eq!(screens["screens"][1]["rotation"], 90);
+        assert_eq!(screens["screens"][1]["pixels_h"], 2400);
+        assert_eq!(dst.json("screens").await["screens"][0]["scale"], 2.0);
+        let route = format!(
+            "map {}",
+            json!({"revision":screens["revision"],"source":0,"target":1,"offset":20,"dead":10,"position":50,"side":"left"})
+        );
+        if mode == 2 {
+            ctl.answer(&old).await;
+            assert_eq!(ctl.json("mapped").await["valid"], false);
+            ctl.answer("border left 50").await;
+            ctl.json("ignored").await;
+        }
+        old = route.clone();
+        ctl.answer(&route).await;
+        let preview = ctl.json("mapped").await;
+        assert_eq!(preview["entry"][1], 720);
+        for cmd in [
+            "border right 50",
+            "border left 0",
+            "fullscreen on",
+            "border left 50",
+            "fullscreen off",
+            "drag on",
+            "border left 50",
+            "drag off",
+        ] {
+            ctl.answer(cmd).await;
+            if cmd.starts_with("border") {
+                ctl.json("ignored").await;
+            }
+        }
+        ctl.answer("border left 50").await;
+        for p in [&mut ctl, &mut dst] {
+            assert_eq!(p.json("state").await["phase"], "pending");
+        }
+        ctl.answer("text premature").await;
+        ctl.json("ignored").await;
+        dst.answer("accept 1").await;
+        for p in [&mut ctl, &mut dst] {
+            assert_eq!(p.json("state").await["phase"], "remote");
+        }
+        assert_eq!(dst.json("input").await["input"]["Move"]["y"], 24576);
+        if mode == 1 {
+            ctl.child.kill().await.unwrap();
+            assert_eq!(dst.json("state").await["phase"], "local");
+            dst.exit(false).await;
+        } else {
+            Peer::start(&bob, &["forget", &a]).await.exit(true).await;
+            for p in [&mut ctl, &mut dst] {
+                assert_eq!(p.json("state").await["phase"], "local");
+            }
+            tokio::join!(ctl.exit(false), dst.exit(false));
+        }
+    }
+}

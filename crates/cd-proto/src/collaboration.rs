@@ -69,17 +69,47 @@ pub enum EditKey {
     Down,
 }
 
+/// Oriented desktop coordinates, relative to the primary display. Only
+/// geometry crosses the link, never display names, serials or OS handles.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Display {
+    #[serde(default)]
+    pub x: i32,
+    #[serde(default)]
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub pixels_w: Option<u32>,
+    pub pixels_h: Option<u32>,
+    pub scale: f64,
+    pub mm_w: Option<f64>,
+    pub mm_h: Option<f64>,
+    pub rotation: Option<u16>,
+}
+
 /// The controller allocates a new serial number for each handoff on this stream.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub enum InputFrame {
-    Hello { version: u16 },
-    Ready { inbox: bool },
+    Hello {
+        version: u16,
+        #[serde(default)]
+        screens_v1: bool,
+    },
+    Ready {
+        inbox: bool,
+        #[serde(default)]
+        screens_v1: bool,
+    },
+    ScreensV1(Vec<Display>),
     Offer(u64),
     Granted(u64),
     Rejected(u64),
     Release(u64),
     Released(u64),
-    Input { serial: u64, event: InputEvent },
+    Input {
+        serial: u64,
+        event: InputEvent,
+    },
     Heartbeat,
     End,
 }
