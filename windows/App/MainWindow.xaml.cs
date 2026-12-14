@@ -85,6 +85,7 @@ public partial class MainWindow : Window
     {
         for (var i = 0; i < Pages.Children.Count; i++)
             Pages.Children[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
+        if (ClipboardPage.Visibility != Visibility.Visible) CancelPermission();
         Viewport.ScrollToTop();
     }
 
@@ -93,6 +94,8 @@ public partial class MainWindow : Window
         current ??= (Recipient.SelectedItem as Device)?.Fingerprint;
         var list = desk.Trusted.Select(d => settings.Devices.GetValueOrDefault(d.Fingerprint) ?? d).ToList();
         Count.Text = list.Count == 0 ? "尚未配对设备" : $"已配对设备   {list.Count}";
+        ClipDevices.ItemsSource = list;
+        ClipDevices.SelectedItem = list.Find(d => d.Fingerprint == current) ?? list.FirstOrDefault();
         Devices.ItemsSource = Recipient.ItemsSource = list;
         Devices.SelectedItem = Recipient.SelectedItem = list.Find(d => d.Fingerprint == current) ?? list.FirstOrDefault();
     }

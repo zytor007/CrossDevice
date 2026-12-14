@@ -21,4 +21,4 @@ if ! [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
     cat "$XDG_RUNTIME_DIR/weston.log" >&2
     exit 1
 fi
-/usr/bin/python3 linux/test_workspace.py "${1:-target/debug/cd-peer}"
+CD_ISOLATED_DISPLAY=1 /usr/bin/python3 linux/test_workspace.py "${1:-target/debug/cd-peer}"

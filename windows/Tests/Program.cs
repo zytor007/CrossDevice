@@ -100,6 +100,22 @@ try
     await a.Send("127.0.0.1:1", target, [cancelled, new Draft(path, "skip")],
         (_, e) => { if (e?.Event == "identity") a.Cancel(); });
     Check(!cancelled.Saved && cancelled.Status.Contains("取消"), "cancel");
+    var clipReady = Signal();
+    var fixture = "clipboard-fixture 🦀\n第二行";
+    var written = "";
+    var clip = pb.ClipboardOnce(a.Fingerprint, "127.0.0.1:0", null,
+        address => clipReady.TrySetResult(address), text => { written = text; return true; });
+    await pa.ClipboardOnce(target.Fingerprint, await clipReady.Task.WaitAsync(TimeSpan.FromSeconds(10)),
+        fixture, _ => { }, _ => false);
+    await clip;
+    Check(written == fixture && !File.ReadAllText(metadata).Contains("clipboard-fixture"), "clipboard receipt");
+    var cancelReady = Signal();
+    var cancelClip = pa.ClipboardOnce(target.Fingerprint, "127.0.0.1:0", null,
+        address => cancelReady.TrySetResult(address), _ => false);
+    await cancelReady.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    pa.CancelClipboard();
+    await Failed(cancelClip);
+    Console.WriteLine("Desktop: private clipboard pipe, apply receipt and cancellation passed");
     await b.Forget(a.Fingerprint);
     var revoked = new Draft(path, "revoked.bin");
     await a.Send(addr, target, [revoked], (_, _) => { });

@@ -15,6 +15,7 @@ import struct
 import subprocess
 from tempfile import NamedTemporaryFile
 import threading
+import time
 
 import gi
 
@@ -311,6 +312,12 @@ class Workspace(Gtk.ApplicationWindow):
                 self.inbox_page(),
             ),
             (
+                "clipboard",
+                tr("Clipboard", "剪贴板"),
+                "edit-paste-symbolic",
+                self.clipboard_page(),
+            ),
+            (
                 "history",
                 tr("Activity", "活动记录"),
                 "document-open-recent-symbolic",
@@ -364,6 +371,8 @@ class Workspace(Gtk.ApplicationWindow):
 
     def navigate(self, *_):
         key = self.pages.get_visible_child_name()
+        if key != "clipboard" and self.clip_peer:
+            self.stop_clip()
         for page, nav in self.nav.items():
             nav.set_active(page == key)
         self.viewport.get_vadjustment().set_value(0)
@@ -485,6 +494,10 @@ class Workspace(Gtk.ApplicationWindow):
         self.devices.set_model(Gtk.StringList.new(self.trusted))
         if selected in self.trusted:
             self.devices.set_selected(self.trusted.index(selected))
+        self.clip_devices.set_model(Gtk.StringList.new(self.trusted))
+        if selected in self.trusted:
+            self.clip_devices.set_selected(self.trusted.index(selected))
+        self.clip_selection()
         self.select_device()
 
     def pick_device(self, peer):
@@ -526,6 +539,8 @@ class Workspace(Gtk.ApplicationWindow):
         ):
             if peer == self.batch_peer and "send" in self.jobs:
                 self.cancel_batch()
+            if self.clip_peer == peer:
+                self.stop_clip()
             self.forgetting = peer
             self.run_peer("forget", peer)
 
@@ -855,6 +870,223 @@ class Workspace(Gtk.ApplicationWindow):
         dialog.connect("response", selected)
         dialog.show()
 
+    def clipboard_page(self):
+        self.clip_reader = None
+        self.clip_tag = ""
+        self.clip_until = 0
+        self.clip_peer = ""
+        self.clip_deadline = 0
+        self.clip_generation = 0
+        self.clip_devices = Gtk.DropDown(model=Gtk.StringList.new([]))
+        self.clip_label = text()
+        self.clip_address = address(49183)
+        self.clip_devices.connect("notify::selected", self.clip_selection)
+        self.clip_form = section(
+            self.clip_label,
+            self.clip_devices,
+            self.clip_address,
+            row(
+                button(
+                    tr("Send text…", "发送剪贴板文本…"),
+                    lambda: self.authorize_clip(False),
+                    True,
+                ),
+                button(
+                    tr("Receive once…", "接收一次…"), lambda: self.authorize_clip(True)
+                ),
+            ),
+        )
+        self.clip_cancel = button(tr("Cancel permission", "取消授权"), self.stop_clip)
+        self.clip_cancel.set_visible(False)
+        self.status["clipboard"] = text()
+        self.status["clipboard"].set_selectable(True)
+        self.clip_watch = None
+        return row(
+            text(tr("Clipboard", "剪贴板"), "headline"),
+            text(
+                tr(
+                    "Off by default. Authorize one device for 60 seconds. Plain text only, up to 4 KiB. Never send passwords or verification codes.",
+                    "默认关闭。只授权指定设备一次，60 秒后过期。仅限 4 KiB 以内的纯文本，请勿传送密码或验证码。",
+                ),
+                "dim-label",
+            ),
+            text(
+                tr(
+                    "Start receiving first, then enter that address on the sender.",
+                    "接收端先开启一次接收，发送端填写对方显示的地址。",
+                )
+            ),
+            self.clip_form,
+            self.clip_cancel,
+            self.status["clipboard"],
+            vertical=True,
+        )
+
+    def clip_selection(self, *_):
+        item = self.clip_devices.get_selected_item()
+        peer = item.get_string() if item else ""
+        self.clip_label.set_text(
+            self.label(peer) if peer else tr("Pair a device first", "请先配对设备")
+        )
+        addr = self.contacts.get(peer, {}).get("address", "")
+        self.clip_address.set_text(
+            addr.rsplit(":", 1)[0] + ":49183" if ":" in addr else ""
+        )
+
+    def clip_change(self, *_):
+        self.clip_generation += 1
+
+    def authorize_clip(self, receive):
+        item = self.clip_devices.get_selected_item()
+        if not item or self.clip_peer:
+            return
+        peer = item.get_string()
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            buttons=Gtk.ButtonsType.YES_NO,
+            text=tr(
+                "Allow this device to replace your clipboard once?",
+                "允许此设备覆盖本机剪贴板一次？",
+            )
+            if receive
+            else tr(
+                "Send current clipboard text to this device once?",
+                "将当前剪贴板文本发送给此设备一次？",
+            ),
+            secondary_text=f"{self.label(peer)}\n{peer}",
+        )
+        dialog.set_default_response(Gtk.ResponseType.NO)
+
+        def response(dialog, choice):
+            dialog.destroy()
+            if choice == Gtk.ResponseType.YES:
+                self.start_clip(peer, receive)
+
+        dialog.connect("response", response)
+        dialog.present()
+
+    def stop_clip(self):
+        self.clip_deadline = 0
+        if self.clip_reader:
+            self.clip_reader.cancel()
+            self.clip_reader = None
+        if job := self.jobs.get("clipboard"):
+            job.stop()
+        else:
+            self.end_clip()
+
+    def unwatch(self):
+        if self.clip_watch is not None:
+            self.get_clipboard().disconnect(self.clip_watch)
+            self.clip_watch = None
+
+    def end_clip(self):
+        self.unwatch()
+        self.clip_form.set_sensitive(True)
+        self.clip_cancel.set_visible(False)
+        self.clip_peer = ""
+        self.clip_deadline = 0
+
+    def start_clip(self, peer, receive, bind="0.0.0.0:49183"):
+        if peer not in self.trusted or self.clip_peer or self.closed:
+            return
+        self.clip_peer = peer
+        self.clip_form.set_sensitive(False)
+        self.clip_cancel.set_visible(True)
+        self.clip_deadline = time.monotonic() + 60
+        self.clip_watch = self.get_clipboard().connect("changed", self.clip_change)
+        self.clip_changed = self.clip_generation
+        self.clip_receiving = receive
+        status = self.status["clipboard"]
+        grant = {
+            "allow_once": peer,
+            "previous": self.clip_tag if time.monotonic() < self.clip_until else "",
+        }
+
+        def launch():
+            if not self.run_peer(
+                "clipboard-listen" if receive else "clipboard-send",
+                bind if receive else self.clip_address.get_text().strip(),
+                peer,
+            ):
+                self.end_clip()
+                return
+            self.jobs["clipboard"].answer(json.dumps(grant, ensure_ascii=False))
+
+        if receive:
+            launch()
+            return
+        board = self.get_clipboard()
+        types = board.get_formats().get_mime_types()
+        if any(
+            t in types
+            for t in (
+                "x-kde-passwordManagerHint",
+                "application/x-kde-passwordmanagerhint",
+                "application/x-keepassxc",
+            )
+        ):
+            status.set_text(tr("Protected clipboard", "拒绝发送敏感剪贴板内容。"))
+            self.end_clip()
+            return
+        request = Gio.Cancellable()
+        self.clip_reader = request
+
+        def ready(board, result):
+            if self.clip_reader != request or self.closed:
+                return
+            self.clip_reader = None
+            try:
+                content = board.read_text_finish(result)
+            except GLib.Error:
+                content = None
+            if (
+                not content
+                or len(content.encode()) > 4096
+                or self.clip_changed != self.clip_generation
+                or time.monotonic() >= self.clip_deadline
+            ):
+                status.set_text(
+                    tr(
+                        "Copy up to 4 KiB of plain text and try again.",
+                        "请重新复制 4 KiB 以内的纯文本。",
+                    )
+                )
+                self.end_clip()
+                return
+            grant["text"] = content
+            launch()
+
+        board.read_text_async(request, ready)
+
+    def clip_event(self, event):
+        kind = event["event"]
+        if kind == "clipboard_apply":
+            applied = False
+            if (
+                self.clip_receiving
+                and event["fingerprint"] == self.clip_peer
+                and self.clip_peer in self.trusted
+                and time.monotonic() < self.clip_deadline
+                and self.clip_generation == self.clip_changed
+            ):
+                try:
+                    applied = self.get_clipboard().set_content(
+                        Gdk.ContentProvider.new_for_value(event["text"])
+                    )
+                except (GLib.Error, ValueError, TypeError):
+                    pass
+            self.jobs["clipboard"].answer("applied" if applied else "declined")
+        elif kind == "clipboard_done" and event["fingerprint"] == self.clip_peer:
+            self.clip_tag = event["digest"]
+            self.clip_until = time.monotonic() + 10
+            self.status["clipboard"].set_text(
+                tr("Applied locally", "已写入本机剪贴板")
+                if self.clip_receiving
+                else tr("Applied by peer", "对方已写入剪贴板")
+            )
+
     def history_page(self):
         self.history_rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         self.no_history = text(tr("No transfers yet", "暂无收发记录"), "dim-label")
@@ -978,6 +1210,8 @@ class Workspace(Gtk.ApplicationWindow):
 
     def run_peer(self, operation, *args):
         key = "pair" if operation == "pair-listen" else operation
+        if operation.startswith("clipboard-"):
+            key = "clipboard"
         if self.closed or key in self.jobs:
             return False
         status = self.status.get("pair" if key == "forget" else key, self.problem)
@@ -1026,6 +1260,8 @@ class Workspace(Gtk.ApplicationWindow):
             self.pages.set_sensitive(True)
             if self.trusted:
                 self.pages.set_visible_child_name("send")
+        elif key == "clipboard":
+            self.end_clip()
         elif key == "forget" and not code:
             self.trusted.remove(self.forgetting)
             self.contacts.pop(self.forgetting, None)
@@ -1072,6 +1308,8 @@ class Workspace(Gtk.ApplicationWindow):
             self.persist()
             status.set_text(tr("Paired · ", "已配对 · ") + self.label(peer))
             self.clear_code()
+        elif kind in ("clipboard_done", "clipboard_apply"):
+            self.clip_event(event)
         elif kind == "compare":
             self.prompt = event
             self.pages.set_visible_child_name("pair")
@@ -1143,6 +1381,8 @@ class Workspace(Gtk.ApplicationWindow):
 
     def close_workspace(self, *_):
         self.closed = True
+        self.unwatch()
+        self.stop_clip()
         self.pending.clear()
         for job in self.jobs.values():
             job.stop()

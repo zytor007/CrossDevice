@@ -5,6 +5,8 @@ struct PeerEvent: Decodable {
     let event: String
     var fingerprint: String?
     var name: String?
+    var text: String?
+    var digest: String?
     var code: String?
     var address: String?
     var phase: String?

@@ -1,13 +1,14 @@
 import Foundation
 
 enum Page: String, CaseIterable, Identifiable {
-    case home = "工作台", devices = "配对设备", activity = "活动记录", settings = "本机资料"
+    case home = "工作台", devices = "配对设备", activity = "活动记录", clipboard = "剪贴板", settings = "本机资料"
     var id: Self { self }
     var icon: String {
         switch self {
         case .home: return "square.grid.2x2"
         case .devices: return "desktopcomputer"
         case .activity: return "clock.arrow.circlepath"
+        case .clipboard: return "doc.on.clipboard"
         case .settings: return "desktopcomputer"
         }
     }

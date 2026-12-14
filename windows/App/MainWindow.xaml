@@ -83,6 +83,7 @@
         <ListBoxItem Tag="&#xE724;">发送文件</ListBoxItem>
         <ListBoxItem Tag="&#xE896;">本机收件箱</ListBoxItem>
         <ListBoxItem Tag="&#xE81C;">活动记录</ListBoxItem>
+        <ListBoxItem Tag="&#xE77F;">剪贴板</ListBoxItem>
         <ListBoxItem Tag="&#xE713;">本机资料</ListBoxItem>
       </ListBox>
     </DockPanel>
@@ -182,6 +183,26 @@
             <ListBox x:Name="History" Margin="0,20,0,0" MinHeight="100" MaxHeight="360" SelectionChanged="SelectHistory" AutomationProperties.Name="收发记录"/>
             <TextBlock x:Name="Details" Style="{StaticResource Hint}" Margin="0,12"/>
             <Button x:Name="Resend" Click="Requeue" Content="重新添加到队列" IsEnabled="False"/>
+          </StackPanel>
+
+          <StackPanel Visibility="Collapsed" x:Name="ClipboardPage">
+            <TextBlock Style="{StaticResource Title}" Text="剪贴板"/>
+            <TextBlock Style="{StaticResource Hint}" Text="默认关闭。一次授权仅对指定设备生效，60 秒后过期。只发送 4 KiB 以内的纯文本，请勿传送密码、验证码或其他秘密。"/>
+            <Border Style="{StaticResource Section}">
+              <StackPanel x:Name="ClipForm">
+                <TextBlock Style="{StaticResource Caption}" Text="已配对设备"/>
+                <ComboBox x:Name="ClipDevices" SelectionChanged="SelectClipboardPeer" AutomationProperties.Name="剪贴板设备"/>
+                <TextBlock x:Name="ClipFingerprint" Margin="0,8,0,0" Style="{StaticResource Hint}"/>
+                <TextBlock Style="{StaticResource Caption}" Text="接收端先开启一次接收，发送端填写对方显示的地址。"/>
+                <TextBox x:Name="ClipAddress" AutomationProperties.Name="对方剪贴板地址"/>
+                <WrapPanel Margin="0,20,0,0">
+                  <Button Click="SendText" Style="{StaticResource MainAction}" Content="发送剪贴板文本…"/>
+                  <Button Click="ReceiveText" Margin="12,0,0,0" Content="接收一次…"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+            <TextBlock Margin="0,18,0,12" x:Name="ClipState" Style="{StaticResource Hint}"/>
+            <Button x:Name="CancelText" Click="StopText" Visibility="Collapsed" Content="取消授权"/>
           </StackPanel>
 
           <StackPanel Visibility="Collapsed">

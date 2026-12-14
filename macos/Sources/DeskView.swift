@@ -29,6 +29,7 @@ struct DeskView: View {
                         case .home: HomePage(desk: desk)
                         case .devices: DevicesPage(desk: desk)
                         case .activity: HistoryPage(desk: desk)
+                        case .clipboard: ClipboardPage(desk: desk)
                         case .settings: ProfilePage(desk: desk)
                         }
                     }
@@ -96,7 +97,7 @@ struct DeskView: View {
 
             Text("工作区").font(.system(size: 10, weight: .medium)).foregroundStyle(Ink.sideMuted)
                 .padding(.leading, 20).padding(.bottom, 7)
-            ForEach([Page.home, .devices, .activity]) { page in
+            ForEach([Page.home, .devices, .clipboard, .activity]) { page in
                 SideLink(page: page, desk: desk)
                     .padding(.horizontal, 9).padding(.bottom, 2)
             }

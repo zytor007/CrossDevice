@@ -7,7 +7,10 @@ namespace CrossDevice;
 
 public record PeerEvent(string Event, string Fingerprint = "", string Name = "",
     string Address = "", string Code = "", string Path = "", long Bytes = 0,
-    long Total = 0, string Message = "");
+    long Total = 0, string Message = "", string Text = "", string Digest = "")
+{
+    public override string ToString() => Event;
+}
 
 /// One workspace owns all its helpers. Callbacks run on the caller's UI context.
 public sealed class Peer(string executable, string profile, string name) : IAsyncDisposable
@@ -23,6 +26,52 @@ public sealed class Peer(string executable, string profile, string name) : IAsyn
         if (!SixDigits(digits)) throw new ArgumentException("请输入对方屏幕上的六位数字。");
         if (!running.TryGetValue("pair", out var p)) throw new InvalidOperationException("配对已结束。");
         p.StandardInput.WriteLine(digits);
+    }
+
+    private string digest = "";
+    private long until;
+    private bool clipboardCancelled;
+
+    public void CancelClipboard()
+    {
+        clipboardCancelled = true;
+        Stop("clipboard-listen");
+        Stop("clipboard-send");
+    }
+
+    // A null payload grants one receive. Private pipe only, no text in arguments or history.
+    public async Task ClipboardOnce(string fingerprint, string address, string? payload,
+        Action<string> listening, Func<string, bool> apply)
+    {
+        if (running.ContainsKey("clipboard-listen") || running.ContainsKey("clipboard-send"))
+            throw new InvalidOperationException("请先完成当前剪贴板任务。");
+        if (payload != null && Encoding.UTF8.GetByteCount(payload) is < 1 or > 4096)
+            throw new ArgumentException("只支持 4 KiB 以内的纯文本。");
+        var op = payload == null ? "clipboard-listen" : "clipboard-send";
+        var grant = new { allow_once = fingerprint, text = payload,
+            previous = Environment.TickCount64 < until ? digest : "" };
+        var deadline = Environment.TickCount64 + 60000;
+        clipboardCancelled = false;
+        var done = false;
+        await Run(e =>
+        {
+            if (clipboardCancelled) return;
+            if (e.Event == "identity") running[op].StandardInput.WriteLine(JsonSerializer.Serialize(grant));
+            if (e.Event == "listening") listening(e.Address);
+            if (e.Fingerprint != fingerprint) return;
+            if (e.Event == "clipboard_apply" && payload == null)
+            {
+                var applied = Environment.TickCount64 < deadline && apply(e.Text);
+                running[op].StandardInput.WriteLine(applied ? "applied" : "declined");
+            }
+            if (e.Event == "clipboard_done")
+            {
+                digest = e.Digest;
+                until = Environment.TickCount64 + 10000;
+                done = true;
+            }
+        }, op, address, fingerprint);
+        if (!done) throw new IOException("未收到剪贴板写入回执。");
     }
 
     public void Stop(string slot)
@@ -78,6 +127,7 @@ public sealed class Peer(string executable, string profile, string name) : IAsyn
     public async ValueTask DisposeAsync()
     {
         closed = true;
+        CancelClipboard();
         foreach (var key in running.Keys) Stop(key);
         foreach (var p in running.Values)
         {

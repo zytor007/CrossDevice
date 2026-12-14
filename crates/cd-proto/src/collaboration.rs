@@ -72,3 +72,13 @@ pub enum InputFrame {
     Heartbeat,
     End,
 }
+
+/// One text-only exchange per authorized connection. Never log the payload.
+#[derive(Serialize, Deserialize)]
+pub enum ClipboardFrame {
+    TextOffer { version: u16, bytes: u32 },
+    TextReady { version: u16, max_bytes: u32 },
+    Text(String),
+    Applied,
+    Declined,
+}

@@ -22,6 +22,7 @@ SMALL = "报告 🦀 01.txt"
 LARGE = "大 文件.bin"
 COPY = "报告 02.txt"
 REVOKED = "revoked.txt"
+CLIPBOARD_FIXTURE = "一份测试文本 🦀\nCrossDevice"
 DATA = b"CrossDevice\x00" + bytes(range(256))
 
 
@@ -143,6 +144,25 @@ class Worker:
         if action == "forget":
             self.start("forget", args[0])
             self.end(True)
+            return
+        if action in ("clipboard-listen", "clipboard-send"):
+            address, peer = args
+            self.start(action, address, peer)
+            grant = {"allow_once": peer}
+            if action == "clipboard-send":
+                grant["text"] = CLIPBOARD_FIXTURE
+            write(self.child.stdin, grant)
+            if action == "clipboard-listen":
+                return self.event("listening")["address"]
+            return
+        if action == "apply":
+            event = self.event("clipboard_apply")
+            check(
+                event["fingerprint"] == args[0] and event["text"] == CLIPBOARD_FIXTURE,
+                "Unexpected clipboard data",
+            )
+            self.child.stdin.write(b"applied\n")
+            self.child.stdin.flush()
             return
         if action == "listen":
             address, pair = args
@@ -317,6 +337,21 @@ def suite(a, b):
         print(
             "  rejection, wrong code, pairing and trust on restart passed", flush=True
         )
+        # Reuse the idle test pairing port so no additional inbound rules are needed.
+        listener = receiver.call(
+            "clipboard-listen",
+            f"{receiver.bind}:{49180 if receiver.fixed else 0}",
+            sender.fp,
+        )
+        sender.call(
+            "clipboard-send",
+            receiver.connect + ":" + listener.rsplit(":", 1)[1],
+            receiver.fp,
+        )
+        receiver.call("apply", sender.fp)
+        sender.call("done", "clipboard_done", receiver.fp)
+        receiver.call("done", "clipboard_done", sender.fp)
+        print("  synthetic text and apply acknowledgement passed", flush=True)
         transfer(sender, receiver, EMPTY)
         transfer(sender, receiver, SMALL)
         sender.call("change")

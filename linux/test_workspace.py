@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import sys
+import os
 import socket
 from tempfile import TemporaryDirectory
 import time
@@ -77,6 +78,38 @@ def check(peer, root):
     try:
         pair(a, b, False)
         pair(a, b, True)
+        if os.environ.get("CD_ISOLATED_DISPLAY") == "1":
+            a.go("clipboard")
+            b.go("clipboard")
+            content = "clipboard-fixture 🦀\n第二行"
+            board = a.get_clipboard()
+            assert board.set_content(Gdk.ContentProvider.new_for_value(content))
+            b.start_clip(a.identity.get_text(), True, "127.0.0.1:0")
+            until(lambda: "127.0.0.1:" in b.status["clipboard"].get_text(), b)
+            a.clip_address.set_text(b.status["clipboard"].get_text().split()[-1])
+            a.start_clip(b.identity.get_text(), False)
+            until(lambda: not a.clip_peer and not b.clip_peer, a, b)
+            assert a.clip_tag and a.clip_tag == b.clip_tag, [
+                w.status["clipboard"].get_text() for w in (a, b)
+            ]
+            stored = []
+            board.read_text_async(
+                None,
+                lambda board, result: stored.append(board.read_text_finish(result)),
+            )
+            until(lambda: stored, a, b)
+            assert stored == [content]
+            assert not a.history and not b.history
+            assert all(
+                "clipboard-fixture" not in w.metadata.read_text() for w in (a, b)
+            )
+            b.start_clip(a.identity.get_text(), True, "127.0.0.1:0")
+            until(lambda: "127.0.0.1:" in b.status["clipboard"].get_text(), b)
+            b.stop_clip()
+            until(lambda: not b.jobs, b)
+            print(
+                "GTK: isolated clipboard text, OS write receipt and cancellation passed"
+            )
         peer_b = b.identity.get_text()
         a.rename(peer_b, "书房")
         a.local_label.set_text("手提电脑")

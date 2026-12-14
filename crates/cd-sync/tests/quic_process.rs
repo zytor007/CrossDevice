@@ -15,7 +15,12 @@ struct Peer {
 
 impl Peer {
     async fn start(dir: &Path, args: &[&str]) -> Self {
+        Self::launch(dir, args, false).await
+    }
+
+    async fn launch(dir: &Path, args: &[&str], events: bool) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_cd-peer"))
+            .args(events.then_some("--events"))
             .env("CROSSDEVICE_TEST_BACKGROUND", "1")
             .arg(dir)
             .arg(dir.file_name().unwrap())
@@ -32,7 +37,14 @@ impl Peer {
             lines,
             fingerprint: String::new(),
         };
-        peer.fingerprint = peer.field("IDENTITY ").await;
+        peer.fingerprint = if events {
+            peer.json("identity").await["fingerprint"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        } else {
+            peer.field("IDENTITY ").await
+        };
         peer
     }
 
@@ -55,6 +67,16 @@ impl Peer {
         line.strip_prefix(prefix)
             .unwrap_or_else(|| panic!("expected {prefix}, got {line}"))
             .to_owned()
+    }
+
+    async fn json(&mut self, expected: &str) -> serde_json::Value {
+        let line = self.field("").await;
+        let event: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(event["event"], expected);
+        if expected != "clipboard_apply" {
+            assert!(!line.contains("clipboard-fixture"));
+        }
+        event
     }
 
     async fn answer(&mut self, code: &str) {
@@ -531,4 +553,68 @@ async fn closing_the_workspace_pipe_releases_both_listeners() {
             .success());
         std::net::UdpSocket::bind(address).unwrap();
     }
+}
+
+#[tokio::test]
+async fn clipboard_requires_two_one_time_grants_and_a_successful_os_write() {
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("A");
+    let bob = dir.path().join("B");
+    let (a, b) = pair(&alice, &bob, true).await;
+    let text = "clipboard-fixture 🦀\n你好";
+    let mut tag = String::new();
+    for attempt in ["reject", "apply", "duplicate", "sensitive", "wrong-grant"] {
+        let mut receiver = Peer::launch(&bob, &["clipboard-listen", "127.0.0.1:0", &a], true).await;
+        let addr = receiver.json("listening").await["address"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let previous = if attempt == "duplicate" { &tag } else { "" };
+        if attempt == "wrong-grant" {
+            receiver.answer(&json!({"allow_once":b}).to_string()).await;
+            receiver.json("error").await;
+            receiver.exit(false).await;
+            break;
+        }
+        receiver
+            .answer(&json!({"allow_once":a,"previous":previous}).to_string())
+            .await;
+        let mut sender = Peer::launch(&alice, &["clipboard-send", &addr, &b], true).await;
+        let value = if attempt == "sensitive" {
+            "password=clipboard-fixture"
+        } else {
+            text
+        };
+        sender
+            .answer(&json!({"allow_once":b,"text":value}).to_string())
+            .await;
+        if matches!(attempt, "apply" | "reject") {
+            let apply = receiver.json("clipboard_apply").await;
+            assert!(apply["text"] == text && apply["fingerprint"] == a);
+            receiver
+                .answer(if attempt == "apply" {
+                    "applied"
+                } else {
+                    "declined"
+                })
+                .await;
+        }
+        let success = attempt == "apply";
+        let expected = if success { "clipboard_done" } else { "error" };
+        let result = sender.json(expected).await;
+        let received = receiver.json(expected).await;
+        if success {
+            tag = result["digest"].as_str().unwrap().to_string();
+            assert_eq!(tag.len(), 64);
+            assert_eq!(tag, received["digest"]);
+        }
+        assert!(sender.exit(success).await.is_empty());
+        assert!(receiver.exit(success).await.is_empty());
+    }
+
+    Peer::start(&bob, &["forget", &a]).await.exit(true).await;
+    let mut revoked = Peer::launch(&bob, &["clipboard-listen", "127.0.0.1:0", &a], true).await;
+    revoked.json("error").await;
+    revoked.exit(false).await;
 }

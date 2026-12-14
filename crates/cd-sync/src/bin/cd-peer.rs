@@ -8,6 +8,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::Path;
 use std::time::Duration;
 
+#[path = "peer/clipboard.rs"]
+mod clipboard;
 #[path = "peer/input.rs"]
 mod input;
 #[path = "peer/output.rs"]
@@ -159,6 +161,7 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         "id" | "peers" => rest.is_empty(),
         "forget" | "pair" | "listen" | "pair-listen" => rest.len() == 1,
         "connect" | "receive" | "serve" => rest.len() == 2,
+        "clipboard-send" | "clipboard-listen" => rest.len() == 2 && clipboard::private_pipes(out),
         "send" => rest.len() == 3 || matches!(rest, [_, _, _, flag, _] if flag == "--as"),
         "control" | "control-listen" => rest.len() >= 2,
         _ => false,
@@ -195,9 +198,10 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
     let address = rest[0].parse::<SocketAddr>()?;
     let listening = matches!(
         operation.as_str(),
-        "listen" | "pair-listen" | "receive" | "serve" | "control-listen"
+        "listen" | "pair-listen" | "receive" | "serve" | "control-listen" | "clipboard-listen"
     );
-    if operation.starts_with("control") || operation == "send" {
+    let clipboard = operation.starts_with("clipboard-");
+    if operation.starts_with("control") || operation == "send" || clipboard {
         cd_proto::decode_fingerprint(&rest[1])?;
         if !local.is_peer_trusted(&rest[1]) {
             return Err("pair this peer first".into());
@@ -234,6 +238,7 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         io::stdout().flush()?;
     }
     let (answer, closed) = if out.events
+        && !clipboard
         && !operation.starts_with("control")
         && std::env::var("CROSSDEVICE_WORKSPACE_STDIN").as_deref() == Ok("1")
     {
@@ -311,6 +316,14 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
                     out.error(&error);
                 }
             },
+            "clipboard-send" | "clipboard-listen" => {
+                tokio::time::timeout(
+                    clipboard::WINDOW,
+                    clipboard::run(out, &node, address, &rest[1], listening),
+                )
+                .await
+                .map_err(|_| "clipboard authorization expired")??;
+            }
             "control" | "control-listen" => {
                 let (session, role) = if listening {
                     let session = node.accept_trusted().await?;

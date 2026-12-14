@@ -21,7 +21,13 @@ final class Workspace: ObservableObject {
     @Published private(set) var forgetting: String?
     @Published var problem: String?
 
-    private let executable: URL
+    let executable: URL
+    @Published var clipboard: PeerProcess?
+    @Published var clipboardStatus = ""
+    var clipboardPeer = ""
+    var clipboardCancelled = false
+    var clipboardDigest = ""
+    var clipboardUntil = Date.distantPast
     private let initialName: String
     private var processes: [Flow: PeerProcess] = [:]
     private var reader: PeerProcess?
@@ -42,7 +48,7 @@ final class Workspace: ObservableObject {
         if let id = store.selectedPeer, peers.contains(id) { return id }
         return peers.first
     }
-    var busy: Bool { runs.values.contains(where: \.active) }
+    var busy: Bool { clipboard != nil || runs.values.contains(where: \.active) }
     var inboxURL: URL {
         if let path = store.inboxPath { return URL(fileURLWithPath: path) }
         return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
@@ -187,6 +193,7 @@ final class Workspace: ObservableObject {
     func forget(_ peer: String) {
         guard peers.contains(peer), forgetting == nil else { return }
         let peerName = label(peer)
+        if clipboardPeer == peer { stopClipboard() }
         forgetting = peer
         var reason = ""
         do {
@@ -332,6 +339,7 @@ final class Workspace: ObservableObject {
     }
     func shutdown() {
         shuttingDown = true
+        stopClipboard()
         nearby.stopPublishing()
         nearby.stopSearching()
         for process in processes.values { process.stop() }

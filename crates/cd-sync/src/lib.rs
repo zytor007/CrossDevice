@@ -3,6 +3,7 @@
 //! Implements secure cross-device synchronization using QUIC transport
 //! with SAS-based pairing verification and persistent device whitelisting.
 
+pub mod clipboard;
 pub mod input;
 pub mod network;
 pub mod pairing;

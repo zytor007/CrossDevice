@@ -79,6 +79,32 @@ struct WorkspaceCheck {
         try check(a.label(b.identity) == b.name && b.suggested(.send, peer: a.identity) == "127.0.0.1:49181", "保存设备名称及实际连接地址")
         a.rename(b.identity, to: "  设计组 Mac  ")
         try check(a.label(b.identity) == "设计组 Mac" && a.store.devices[b.identity]?.name == b.name, "本地备注不改变对方真实名称")
+        if CommandLine.arguments.contains("--windows") {
+            let source = NSPasteboard.withUniqueName()
+            let dest = NSPasteboard.withUniqueName()
+            defer { source.releaseGlobally(); dest.releaseGlobally() }
+            source.clearContents()
+            try check(source.setString("跨设备剪贴板 🦀\n第二行", forType: .string), "准备独立测试剪贴板")
+            let addr = try loopback()
+            b.shareOnce(peer: a.identity, address: addr, receive: true, board: dest)
+            try until("剪贴板等待") { b.clipboardStatus.contains(addr) }
+            a.shareOnce(peer: b.identity, address: addr, receive: false, board: source)
+            try until("写入一次") { a.clipboard == nil && b.clipboard == nil }
+            try check(a.clipboardStatus.contains("对方已写入") && b.clipboardStatus.contains("已写入本机") &&
+                      source.string(forType: .string) == dest.string(forType: .string), "剪贴板写入回执")
+            try check(!a.clipboardDigest.isEmpty && a.clipboardDigest == b.clipboardDigest, "剪贴板摘要一致")
+            let changedAddress = try loopback()
+            b.shareOnce(peer: a.identity, address: changedAddress, receive: true, board: dest)
+            try until("授权接收") { b.clipboardStatus.contains(changedAddress) }
+            dest.clearContents()
+            dest.setString("保留本机新复制的内容", forType: .string)
+            source.clearContents()
+            source.setString("另一份文本", forType: .string)
+            a.shareOnce(peer: b.identity, address: changedAddress, receive: false, board: source)
+            try until("拒绝覆盖新内容") { a.clipboard == nil && b.clipboard == nil }
+            try check(!a.clipboardStatus.contains("已写入") && dest.string(forType: .string) == "保留本机新复制的内容", "本机剪贴板优先")
+            print("通过 · 独立 NSPasteboard 单次授权、文本交换、回执与本机复制优先")
+        }
         let bad = root.appendingPathComponent("无效资料")
         try FileManager.default.createDirectory(at: bad, withIntermediateDirectories: true)
         try Data("broken".utf8).write(to: bad.appendingPathComponent("identity.json"))
