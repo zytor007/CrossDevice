@@ -77,6 +77,7 @@ struct WorkspaceCheck {
         b.confirm(a.runs[.pair]!.code!)
         try until("双方配对与刷新") { !a.refreshing && !b.refreshing && a.runs[.pair]?.status == .success && b.runs[.pair]?.status == .success && a.selected == b.identity && b.selected == a.identity }
         try check(a.label(b.identity) == b.name && b.suggested(.send, peer: a.identity) == "127.0.0.1:49181", "保存设备名称及实际连接地址")
+        try check(a.clipboardAddress(b.identity) == "127.0.0.1:49183" && a.clipboardAddress("unknown").isEmpty, "剪贴板使用选定设备的地址")
         a.rename(b.identity, to: "  设计组 Mac  ")
         try check(a.label(b.identity) == "设计组 Mac" && a.store.devices[b.identity]?.name == b.name, "本地备注不改变对方真实名称")
         if CommandLine.arguments.contains("--windows") {

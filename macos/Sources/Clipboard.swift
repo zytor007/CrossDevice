@@ -9,6 +9,11 @@ extension Workspace {
         clipboardStatus = "本次授权已取消"
     }
 
+    func clipboardAddress(_ peer: String) -> String {
+        guard let endpoint = Endpoint(suggested(.send, peer: peer)) else { return "" }
+        return "\(endpoint.host):49183"
+    }
+
     /// Only called after the user has confirmed this operation and fingerprint.
     func shareOnce(peer: String, address: String, receive: Bool, board: NSPasteboard = .general) {
         guard clipboard == nil, peers.contains(peer), forgetting == nil else { return }
@@ -91,8 +96,22 @@ struct ClipboardPage: View {
                 .foregroundStyle(Ink.muted)
             if let peer = desk.selected {
                 VStack(alignment: .leading, spacing: 12) {
-                    Picker("已配对设备", selection: Binding(get: { peer }, set: desk.select)) {
-                        ForEach(desk.peers, id: \.self) { id in Text(desk.label(id)).tag(id) }
+                    HStack {
+                        Text("已配对设备")
+                        Menu {
+                            ForEach(desk.peers, id: \.self) { id in
+                                Button(desk.label(id)) { desk.select(id) }
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(desk.label(peer)).lineLimit(1)
+                                Image(systemName: "chevron.down").font(.caption)
+                            }
+                            .foregroundStyle(Ink.text)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(Ink.well, in: RoundedRectangle(cornerRadius: 6))
+                        }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     }
                     Text(peer).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     Hairline().frame(height: 1)
@@ -103,7 +122,10 @@ struct ClipboardPage: View {
                             .buttonStyle(ActionStyle(primary: true))
                         Button("接收一次…") { receiving = true; pending = peer }.buttonStyle(ActionStyle())
                     }
-                }.disabled(desk.clipboard != nil)
+                }
+                    .id(peer)
+                    .onAppear { target = desk.clipboardAddress(peer) }
+                    .disabled(desk.clipboard != nil)
                     .padding(20).surface(radius: 12)
             } else {
                 Button("先配对设备") { desk.open(.pair) }.buttonStyle(ActionStyle(primary: true))
