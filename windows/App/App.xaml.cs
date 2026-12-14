@@ -14,12 +14,26 @@ public partial class App : Application
             var temp = Directory.CreateTempSubdirectory("CrossDevice-WPF-");
             try
             {
-                var test = new MainWindow(temp.FullName);
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
-                test.Show();
-                await test.SmokeTest().WaitAsync(TimeSpan.FromSeconds(25));
-                await test.Shutdown();
-                test.Close();
+                string? previous = null;
+                foreach (var name in new[] { "first", "second", "first" })
+                {
+                    var test = new MainWindow(Path.Combine(temp.FullName, name));
+                    try
+                    {
+                        test.Show();
+                        var id = await test.SmokeTest().WaitAsync(TimeSpan.FromSeconds(15));
+                        if (previous == null) previous = id;
+                        else if ((id == previous) != (name == "first"))
+                            throw new InvalidOperationException("Profile isolation or reopen failed");
+                    }
+                    finally
+                    {
+                        await test.Shutdown();
+                        test.Close();
+                    }
+                    await test.VerifyPortReleased();
+                }
                 temp.Delete(true);
                 Shutdown(0);
             }

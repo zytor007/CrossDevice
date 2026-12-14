@@ -12,6 +12,6 @@ try {
         throw 'WPF smoke test timed out'
     }
     if ($app.ExitCode -ne 0) { throw "WPF smoke test exited $($app.ExitCode)" }
-    Write-Host 'WPF startup, identity, pages, resize and shutdown passed'
+    Write-Host 'WPF two profiles, reopen, pages, DPI, resize, shutdown and UDP rebind passed'
 }
 finally { Pop-Location }

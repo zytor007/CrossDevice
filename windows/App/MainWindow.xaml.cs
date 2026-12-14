@@ -475,7 +475,10 @@ public partial class MainWindow : Window
     private void PauseBatch(object sender, RoutedEventArgs e) => desk.Cancel(true);
     private void CancelBatch(object sender, RoutedEventArgs e) => desk.Cancel();
 
-    internal async Task SmokeTest()
+    private Task? testReceiver;
+    private IPEndPoint? testEndpoint;
+
+    internal async Task<string> SmokeTest()
     {
         await started.Task;
         foreach (var width in new[] { 800, 1180 })
@@ -489,7 +492,33 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("Page not visible");
             }
         }
-        if (Identity.Text == "") throw new InvalidOperationException("Missing identity");
+        if (string.IsNullOrEmpty(desk.Fingerprint)) throw new InvalidOperationException("Missing identity");
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
+        if (!(dpi.DpiScaleX > 0 && dpi.DpiScaleY > 0) || MonitorList.Items.Count == 0)
+            throw new InvalidOperationException("No usable display or DPI");
+        // Keep the real listener alive until window shutdown. Never use the user's inbox.
+        var ready = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        testReceiver = peer.Run(ev =>
+        {
+            if (ev.Event == "listening") ready.TrySetResult(IPEndPoint.Parse(ev.Address));
+        }, "serve", "127.0.0.1:0", Directory.CreateDirectory(Path.ChangeExtension(metadata, "test-inbox")).FullName);
+        if (await Task.WhenAny(ready.Task, testReceiver) == testReceiver)
+        {
+            await testReceiver;
+            throw new InvalidOperationException("Inbox exited early");
+        }
+        testEndpoint = await ready.Task;
+        return desk.Fingerprint;
+    }
+
+    internal async Task VerifyPortReleased()
+    {
+        if (testReceiver == null || testEndpoint == null) throw new InvalidOperationException("No test listener");
+        try { await testReceiver; }
+        catch (IOException) when (stopped) { } // Closing the workspace pipe interrupts serve.
+        using var socket = new UdpClient();
+        socket.ExclusiveAddressUse = true;
+        socket.Client.Bind(testEndpoint);
     }
 
     internal async Task Shutdown()
