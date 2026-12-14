@@ -24,6 +24,7 @@ public sealed class InputSession(Peer peer, bool hosting)
                 if (e.Event == "state")
                 {
                     if (e.Serial < serial || (e.Phase is "pending" or "remote" && e.Serial <= blocked)) return;
+                    if (e.Phase is "local" or "returning" or "suspended") blocked = Math.Max(blocked,e.Serial);
                     serial = e.Serial;
                     Phase = e.Phase;
                 }

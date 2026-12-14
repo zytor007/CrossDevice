@@ -165,6 +165,7 @@ static CDWindow *ui;
     if (self.commands.count >= 128) {
         [self.commands removeAllObjects];
         self.active = NO;
+        self.blocked = self.serial;
         [self.commands addObject:@"take"];
         return;
     }
@@ -174,6 +175,9 @@ static CDWindow *ui;
     if (!self.active && ![self.phase isEqual:@"pending"]) return;
     self.blocked = self.serial;
     self.active = NO;
+    self.entry.enabled = NO;
+    self.note.showPeer = NO;
+    [self.note setNeedsDisplay:YES];
     [self.commands removeAllObjects];
     [self enqueue:@"take"];
 }
@@ -407,10 +411,13 @@ void cd_ui_edge(const char *edge) {
 
 void cd_ui_state(const char *state, unsigned long long serial) {
     @autoreleasepool {
+        if (serial < ui.serial) return;
         ui.phase = [NSString stringWithUTF8String:state];
         ui.serial = serial;
         BOOL local = [ui.phase isEqual:@"local"];
-        BOOL pending = [ui.phase isEqual:@"pending"];
+        BOOL pending = [ui.phase isEqual:@"pending"] && serial > ui.blocked;
+        if (local || [ui.phase isEqual:@"returning"] || [ui.phase isEqual:@"suspended"])
+            ui.blocked = MAX(ui.blocked, serial);
         ui.active = [ui.phase isEqual:@"remote"] && serial > ui.blocked;
         [ui.pad setNeedsDisplay:YES];
         ui.note.showPeer = NO;

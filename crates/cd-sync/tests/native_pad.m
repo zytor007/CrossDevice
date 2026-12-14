@@ -32,6 +32,11 @@ int main(int argc, const char *argv[]) {
         assert(strcmp(cd_ui_command(), "take") == 0);
         cd_ui_state("remote", 2);
         assert(!ui.active);
+        cd_ui_state("local", 3);
+        cd_ui_state("remote", 3);
+        assert(!ui.active);
+        cd_ui_state("remote", 1);
+        assert(!ui.active);
         [ui lockSession:nil];
         [ui sleep:nil];
         [ui wake:nil];

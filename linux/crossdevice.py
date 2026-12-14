@@ -426,10 +426,11 @@ class Workspace(Gtk.ApplicationWindow):
         for widget in [self.choose_screen, self.target_screen]:
             widget.connect("notify::selected", self.clear_mapping)
         self.refresh_monitors()
+        self.target_row = row(Gtk.Label(label=tr("Peer", "对端")), self.target_screen)
         self.layout_box = section(
             text(tr("Screen layout", "屏幕布局"), "title-3"),
-            self.choose_screen,
-            self.target_screen,
+            row(Gtk.Label(label=tr("Local", "本机")), self.choose_screen),
+            self.target_row,
             self.screen_hint,
             self.screen_rows,
             row(
@@ -463,6 +464,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.clear_mapping()
         self.remote_samples = samples
         self.revision = revision
+        self.target_row.set_visible(bool(samples))
         self.target_screen.set_visible(bool(samples))
         self.target_screen.set_model(
             Gtk.StringList.new(
@@ -1720,6 +1722,8 @@ class Workspace(Gtk.ApplicationWindow):
                 and event["serial"] <= self.blocked_serial
             ):
                 return
+            if event["phase"] in ("local", "returning", "suspended"):
+                self.blocked_serial = max(self.blocked_serial, event["serial"])
             self.control_phase = event["phase"]
             self.control_serial = event["serial"]
             self.control_allowed = (
@@ -1770,6 +1774,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.release_guard()
         self.mapped_side = None
         self.control_allowed = False
+        self.blocked_serial = self.control_serial
         self.marker.set_visible(False)
         self.input_line.set_text("")
         if job := self.jobs.get("control"):

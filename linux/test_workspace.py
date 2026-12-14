@@ -202,6 +202,9 @@ def check(peer, root):
         assert not b.control_allowed and not b.marker.get_visible()
         assert b.input_buffer.get_text(*b.input_buffer.get_bounds(), False) == "编辑 🦀"
         phase("local")
+        b.input_event(dict(event="state", phase="local", serial=3))
+        b.input_event(dict(event="state", phase="remote", serial=3))
+        assert b.control_phase == "local" and not b.control_allowed
         a.refresh_monitors(a.monitors)
         until(lambda: not a.jobs and not b.jobs, a, b)
         assert (

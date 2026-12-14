@@ -6,7 +6,7 @@ namespace CrossDevice;
 public partial class MainWindow
 {
     private Forms.NotifyIcon? tray;
-    private bool exitRequested;
+    private bool exitRequested, trayFailed;
 
     private void RestoreWindow()
     {
@@ -27,6 +27,7 @@ public partial class MainWindow
 
     private void RefreshTray(object sender, RoutedEventArgs e)
     {
+        if (trayFailed) return;
         if (TrayMode.IsChecked != true && NotifyInbox.IsChecked != true)
         {
             RemoveTray();
@@ -55,7 +56,9 @@ public partial class MainWindow
         catch (Exception error)
         {
             RemoveTray();
+            trayFailed = true;
             TrayMode.IsChecked = NotifyInbox.IsChecked = false;
+            trayFailed = false;
             Notice.Text = "系统托盘不可用。 " + error.Message;
         }
     }

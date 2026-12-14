@@ -96,6 +96,26 @@ struct ScreenLayout: View {
                 })
         }.frame(maxWidth: .infinity).frame(height: 206).background(Ink.well, in: RoundedRectangle(cornerRadius: 10)).clipped()
     }
+    private func selector(_ label: String, _ samples: [ScreenSample], _ choice: Binding<Int>) -> some View {
+        HStack {
+            Text(label)
+            Menu {
+                ForEach(samples.indices, id: \.self) { i in
+                    Button("\(i+1) · " + samples[i].caption) { choice.wrappedValue = i }
+                }
+            } label: {
+                HStack {
+                    if samples.indices.contains(choice.wrappedValue) {
+                        Text("\(choice.wrappedValue+1) · " + samples[choice.wrappedValue].caption)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                    } else { Text("暂无显示器") }
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                }.foregroundStyle(Ink.text).padding(.horizontal, 10).frame(height: 30).surface(radius: 6, fill: Ink.well)
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).disabled(samples.isEmpty)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -105,16 +125,12 @@ struct ScreenLayout: View {
                     Button("停止交换并结束会话") { desk.stop(.note) }.buttonStyle(ActionStyle())
                 }
             }
-            Picker("本机", selection: $source) {
-                ForEach(displays.indices, id: \.self) { i in Text("\(i+1) · " + displays[i].caption).tag(i) }
-            }
+            selector("本机", displays, $source)
             if remote.isEmpty {
                 Text("未交换布局或对方版本较旧，按同尺寸估算。双方可在协作便笺中勾选本次交换。")
                     .font(.caption).foregroundStyle(Ink.muted)
             } else {
-                Picker("对端", selection: $target) {
-                    ForEach(remote.indices, id: \.self) { i in Text("\(i+1) · " + remote[i].caption).tag(i) }
-                }
+                selector("对端", remote, $target)
                 Text(run?.action == .noteJoin ? "拖动对端屏幕并保存。在输入面板移到彩色边缘申请交接，Esc 收回。" :
                         "拖动对端屏幕预览。由加入方设置输入面板边缘，交接仍需你逐次批准。")
                     .font(.caption).foregroundStyle(Ink.muted)

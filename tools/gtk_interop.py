@@ -112,6 +112,29 @@ def gtk(peer, screenshots):
             check(w.queue[0].saved, "Missing outbound receipt")
             snapshot("send")
             reply("done")
+            if request() == "exchange":
+                w.go("control")
+                w.input_bind = "0.0.0.0:49180"
+                w.exchange.set_active(True)
+                w.start_input(True)
+                until(lambda: "49180" in w.input_status.get_text(), w)
+                reply("ready")
+                until(lambda: bool(w.remote_samples), w)
+                check(request() == "screens", "Missing display check")
+                reply([w.samples, w.remote_samples])
+                until(lambda: w.control_phase == "pending", w)
+                check(request() == "approve", "Missing approval")
+                w.input_accept.emit("clicked")
+                until(lambda: w.control_phase == "remote" and w.marker.get_visible(), w)
+                reply("landed")
+                snapshot("handoff")
+                w.take_input()
+                check(request() == "finish", "Missing close")
+                w.stop_input()
+                until(lambda: "control" not in w.jobs, w)
+                reply("closed")
+            else:
+                reply("skipped")
         finally:
             w.close()
 
@@ -170,6 +193,53 @@ def host(args):
         check(remote(addr.split(":")[-1]) == "done", "GTK send failed")
         check(local.run("done", "received", peer) == len(DATA), "Bad incoming count")
         check((local.inbox / NAME).read_bytes() == DATA, "Different return contents")
+        if args.screens:
+            screens = json.loads(args.screens.read_text(encoding="utf-8"))
+            check(remote("exchange") == "ready", "GTK control unavailable")
+            local.start(
+                "control", "127.0.0.1:49180", peer, "--screens", json.dumps(screens)
+            )
+            local.run("phase", "local", 0)
+            event = local.event("screens")
+            received, observed = remote("screens")
+            check(
+                all(
+                    all(row.get(k) == v for k, v in expected.items())
+                    for row, expected in zip(observed, screens, strict=True)
+                ),
+                "Host geometry changed",
+            )
+            check(
+                all(
+                    all(row.get(k) == v for k, v in expected.items())
+                    for row, expected in zip(event["screens"], received, strict=True)
+                ),
+                "GTK geometry changed",
+            )
+            route = dict(
+                revision=event["revision"],
+                side="right",
+                source=0,
+                target=0,
+                dead=8,
+                offset=0,
+                position=50,
+            )
+            local.run("answer", "map " + json.dumps(route))
+            check(local.event("mapped")["entry"] is not None, "Missing edge")
+            local.run("answer", "border right 50")
+            local.run("phase", "pending", 1)
+            check(remote("approve") == "landed", "Missing granted GTK landing")
+            local.run("phase", "remote", 1)
+            local.run("phase", "local", 1)
+            check(remote("finish") == "closed", "GTK peer still connected")
+            local.close()
+            print(
+                "PASS · GTK and host display samples, edge landing, approval and take back"
+            )
+        else:
+            # The worker has already drained its final file receipt.
+            check(remote("skip") == "skipped", "Failed to finish GTK test")
         print(
             "PASS · bidirectional GTK, conflict and contents",
             len(DATA),
@@ -181,6 +251,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--peer", type=Path, required=True)
     parser.add_argument("--docker")
+    parser.add_argument(
+        "--screens",
+        type=Path,
+        help="Explicitly exchange a host JSON display array with the isolated GTK window",
+    )
     parser.add_argument("--window", action="store_true")
     parser.add_argument("--container-peer", default="/build/release/cd-peer")
     parser.add_argument(
