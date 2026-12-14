@@ -8,8 +8,59 @@ crates/cd-ui/dist/
 crates/cd-ui/binaries/
 *.cdpart
 *.log
-crates/cd-ui/gen/schemas/macOS-schema.json
-linux/__pycache__/
+/crates/cd-ui/gen/schemas/
 windows/**/obj/
 windows/**/bin/
-tools/__pycache__/
+
+# Local Python environments and caches
+__pycache__/
+*.py[co]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local environment files and signing keys
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.key
+*.pem
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+id_rsa
+id_ed25519
+id_ecdsa
+
+# Device identities, trust records and local activity
+.crossdevice/
+identity.json
+identity.json.bak
+identity.key.der
+identity.cert.der
+whitelist.json
+workspace.json
+gtk.json
+desktop.json
+desktop.json.*
+devices.sqlite
+devices.sqlite-*
+crossdev-diagnostics*.json
+
+# Transfer checkpoints and staging files
+resume-v1/
+.*.crossdevice.lock
+.*.cdnew-*
+.*.cdold-*
+
+# Local planning documents and working notes
+/docs/PRODUCT_SPEC.md
+/docs/IMPLEMENTATION_PLAN.md
+/docs/private/
+/docs/drafts/
+*.local.md

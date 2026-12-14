@@ -119,7 +119,7 @@ name="Studio Mac"
 
 这套工作台仍然可以从源码构建。历史安装包可在 [Releases](https://github.com/zytor007/CrossDevice/releases/tag/v0.1.0) 查看。它只包含 Linux amd64 的 Debian 包，面向早期 Linux 工作台，不包含当前 macOS 应用。
 
-旧版 Linux 架构、HTTP 控制台、自检命令和已知平台限制收录在 [Linux X11 开发说明](docs/linux.md)。产品规格与详细实施方案可继续查看[产品规格](docs/PRODUCT_SPEC.md)和[实施方案](docs/IMPLEMENTATION_PLAN.md)。
+旧版 Linux 架构、HTTP 控制台、自检命令和已知平台限制收录在 [Linux X11 开发说明](docs/linux.md)。
 
 ## 架构与信任
 
@@ -132,7 +132,7 @@ name="Studio Mac"
 | <code>windows/</code> | WPF 原生窗口、C# 事件处理与集成测试、MSVC 构建与打包脚本 |
 | <code>linux/</code> | 当前协议的 GTK 窗口、用户级安装器和双窗口集成测试 |
 | <code>macos/</code> | SwiftUI 工作台、原生便笺、构建脚本与桌面集成测试 |
-| <code>docs/</code> | 用户指南、平台说明、规格文档与界面截图 |
+| <code>docs/</code> | 用户指南、平台说明、验证结果与界面截图 |
 
 当前设备配对使用双方核验的六位代码与固定设备证书。QUIC 连接使用双向 TLS。设备信息和活动记录保存在本机。文件在完成完整性校验和信任检查后才写入收件目录。旧版 X11 工作台单独维护设备记录。
 

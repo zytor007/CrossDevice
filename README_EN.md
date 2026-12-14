@@ -130,7 +130,7 @@ The same workspace also includes the earlier Linux X11 implementation. It covers
 
 This workspace can still be built from source. The historical [v0.1.0 Release](https://github.com/zytor007/CrossDevice/releases/tag/v0.1.0) contains a Debian package for Linux amd64 only. It targets the earlier Linux workspace and does not include the current macOS app.
 
-See [Linux X11 development notes](docs/linux.md) for the legacy architecture, HTTP console, self-check commands, and known platform limitations. The original [product specification](docs/PRODUCT_SPEC.md) and [implementation plan](docs/IMPLEMENTATION_PLAN.md) are also available.
+See [Linux X11 development notes](docs/linux.md) for the legacy architecture, HTTP console, self-check commands, and known platform limitations.
 
 ## Architecture and trust
 
@@ -143,7 +143,7 @@ The workspace keeps two deliberate product paths.
 | `windows/` | WPF app, C# event adapter, tests, MSVC build and packaging scripts |
 | `linux/` | Current GTK workspace, user installer and two-window integration test |
 | `macos/` | SwiftUI workspace, native notes, build scripts, and desktop integration tests |
-| `docs/` | User guide, platform notes, specifications, and screenshots |
+| `docs/` | User guide, platform notes, test results, and screenshots |
 
 Current pairing uses a six-digit code verified by both users and a pinned device certificate. QUIC connections use mutual TLS. Device details and activity records are stored locally. Files are written to the inbox only after integrity and trust checks pass. The legacy X11 application maintains separate device records.
 

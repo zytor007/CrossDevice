@@ -175,14 +175,12 @@ cargo run -- geometry --air both   # 4K ↔ Air 共享边与速度校验
 ## 目录
 
 ```text
-crates/            Rust workspace（daemon / 协议 / 传输 / 输入 / 剪贴板 / 文件 / UI）
-../docs/          产品规格与实施方案
-images/           Linux X11 工作台截图
+crates/           Rust workspace（daemon / 协议 / 传输 / 输入 / 剪贴板 / 文件 / UI）
+docs/             使用指南、平台说明和验证结果
+docs/images/      Linux X11 工作台截图
 prototype/        高保真交互原型（单文件 HTML）
 ```
 
-- [产品规格](PRODUCT_SPEC.md)
-- [实施方案](IMPLEMENTATION_PLAN.md)
 - [交互原型](../prototype/index.html)
 
 ![交互原型](images/prototype.png)

@@ -1,5 +1,4 @@
 //! Acceptance numbers from the measured Linux 4K + MacBook Air profiles.
-//! These mirror section 3.3 of IMPLEMENTATION_PLAN.md.
 
 use cd_geometry::presets::{self, AIR_13_ID, LINUX_4K_ID};
 use cd_geometry::{compare_devices, Side};

@@ -16,7 +16,7 @@
 - **本地进程**。[QUIC 集成测试](../crates/cd-sync/tests/quic_process.rs) 启动真实程序，覆盖拒绝配对、错误指纹、撤销信任、中文与表情文件名、空文件、重名、控制会话断线和重启。中断用例用库客户端在收到 `Ready` 后截断上传，检查接收进程失败且目录为空，再启动新进程重发并反向传输。另有续传用例检查源文件变动、损坏块、前缀不符、信任撤销和恢复。
 - **安全校验**。[接收端测试](../crates/cd-sync/src/transfer.rs) 覆盖短数据、错误摘要、传输中撤销信任、越界路径、Windows 保留名和文件大小限制。按当前协议，单文件上限 4 GiB。macOS arm64 已在真实进程回环传输 4 GiB，尚未做 4 GiB 实体跨机互传。
 - **Linux 桌面**。GTK 4 在 Xvfb 和无显示器的 Weston Wayland 下通过两个窗口的配对拒绝、显示名与备注、历史地址、重启、批量、模拟文件拖放、重名改名、逐项回执、取消、撤销、隔离剪贴板写入、应用内文本与指针、收回控制与关闭监听测试。已验证用户级安装及菜单文件格式。实体桌面选择器和实际发行版的应用菜单仍需验收。
-- **Windows**。在 macOS 用 .NET 10 SDK 交叉发布了 win-x64 自包含 WPF 程序。用 macOS 的真实 `cd-peer` 运行了 [C# 核心集成测试](../windows/Tests/Program.cs)，涵盖两个独立身份、错码、队列、取消、重名、保存回执、单次与临时自动文本管道、暂停和恢复待发送项、输入授权与收回、撤销与端口释放。在 Linux 用 MinGW 交叉链接了 `x86_64-pc-windows-gnu` 的 `cd-peer.exe` 与 `quic_process` 测试程序，未运行这些程序。PowerShell 7 在 Mac 上用 WPF 与 GNU 产物演练双归档、解压逐文件比对和校验。[CI](../.github/workflows/ci.yml) 面向 `windows-2022` 上的 `x86_64-pc-windows-msvc`。本机回环和跨机互传分开记录。作业未分配 runner、执行步骤为零时，查看 GitHub 注解区分账单限制、排队和实际编译或测试错误。
+- **Windows**。在 macOS 用 .NET 10 SDK 交叉发布了 win-x64 自包含 WPF 程序。用 macOS 的真实 `cd-peer` 运行了 [C# 核心集成测试](../windows/Tests/Program.cs)，涵盖两个独立身份、错码、队列、取消、重名、保存回执、单次与临时自动文本管道、暂停和恢复待发送项、输入授权与收回、撤销与端口释放。在 Linux 用 MinGW 交叉链接了 `x86_64-pc-windows-gnu` 的 `cd-peer.exe` 与 `quic_process` 测试程序，未运行这些程序。PowerShell 7 在 Mac 上用 WPF 与 GNU 产物演练双归档、解压逐文件比对和校验。[CI](../.github/workflows/ci.yml) 面向 `windows-2022` 上的 `x86_64-pc-windows-msvc`。本机回环和跨机互传分开记录。
 
 ## 自动互测
 
