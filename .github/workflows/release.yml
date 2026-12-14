@@ -30,7 +30,7 @@ jobs:
           }
 
   linux:
-    name: Linux x86_64 CLI
+    name: Linux x86_64 CLI and GTK workspace
     needs: verify-version
     runs-on: ubuntu-24.04
     steps:
@@ -45,10 +45,17 @@ jobs:
       - name: Build CLI
         run: cargo build --locked --release -p cd-sync --bin cd-peer
 
+      - name: Verify the GTK workspace with the release binary
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi gir1.2-gtk-4.0 librsvg2-common xvfb xauth desktop-file-utils
+          ./linux/test.sh target/release/cd-peer
+
       - name: Package
         run: |
           mkdir dist
-          tar -czf dist/cd-peer-linux-x86_64.tar.gz -C target/release cd-peer
+          tar -czf dist/cd-peer-linux-x86_64.tar.gz -C target/release cd-peer \
+            -C ../../linux crossdevice.py crossdevice.svg install.py
           (cd dist && sha256sum cd-peer-linux-x86_64.tar.gz > SHA256SUMS-linux.txt)
 
       - uses: actions/upload-artifact@v4

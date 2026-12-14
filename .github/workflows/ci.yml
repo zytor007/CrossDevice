@@ -27,10 +27,11 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Install WebKitGTK and Tauri dependencies
+      - name: Install GTK 4 test and legacy Tauri dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
+            python3-gi gir1.2-gtk-4.0 librsvg2-common xvfb xauth desktop-file-utils \
             libwebkit2gtk-4.1-dev \
             libxdo-dev \
             libayatana-appindicator3-dev \
@@ -39,6 +40,11 @@ jobs:
 
       - name: Format
         run: cargo fmt --all -- --check
+
+      - name: Test the GTK launcher and two workspaces with real peers
+        run: |
+          cargo build --locked -p cd-sync --bin cd-peer
+          ./linux/test.sh target/debug/cd-peer
 
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings

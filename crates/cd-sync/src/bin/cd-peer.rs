@@ -15,9 +15,9 @@ mod output;
 use output::Output;
 
 // A force-quit workspace cannot run its normal cleanup. End its listeners and
-// drop any uncommitted transfer when the helper has been reparented by macOS.
+// drop any uncommitted transfer when the helper has been reparented on macOS or Linux.
 async fn workspace_closed(out: Output) {
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     if let Some(parent) = std::env::var("CROSSDEVICE_WORKSPACE_PID")
         .ok()
         .filter(|_| out.events)
@@ -31,7 +31,7 @@ async fn workspace_closed(out: Output) {
         }
         return;
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(unix))]
     let _ = out;
     std::future::pending().await
 }

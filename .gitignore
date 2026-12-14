@@ -8,3 +8,5 @@ crates/cd-ui/dist/
 crates/cd-ui/binaries/
 *.cdpart
 *.log
+crates/cd-ui/gen/schemas/macOS-schema.json
+linux/__pycache__/
