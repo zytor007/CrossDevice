@@ -232,3 +232,67 @@ class TextSync:
             self.status(tr("Applied by peer", "对方已写入"))
         else:
             self.status(tr("Skipped", "已跳过"))
+
+
+class StatusItem:
+    """Expose a restore-only item to desktops implementing StatusNotifier."""
+
+    interface = "org.kde.StatusNotifierItem"
+    xml = """<node><interface name="org.kde.StatusNotifierItem">
+      <method name="Activate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+      <method name="ContextMenu"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+      <property name="Category" type="s" access="read"/>
+      <property name="Id" type="s" access="read"/>
+      <property name="Title" type="s" access="read"/>
+      <property name="Status" type="s" access="read"/>
+      <property name="IconName" type="s" access="read"/>
+    </interface></node>"""
+
+    def __init__(self, bus, restore):
+        self.bus = bus
+        self.restore = restore
+        node = Gio.DBusNodeInfo.new_for_xml(self.xml)
+        self.object = bus.register_object(
+            "/StatusNotifierItem", node.interfaces[0], self.activate, self.get, None
+        )
+        self.watch = Gio.bus_watch_name_on_connection(
+            bus,
+            "org.kde.StatusNotifierWatcher",
+            Gio.BusNameWatcherFlags.NONE,
+            self.register,
+            None,
+        )
+
+    def register(self, bus, name, owner):
+        bus.call(
+            owner,
+            "/StatusNotifierWatcher",
+            name,
+            "RegisterStatusNotifierItem",
+            GLib.Variant("(s)", ("/StatusNotifierItem",)),
+            None,
+            Gio.DBusCallFlags.NONE,
+            2000,
+            None,
+            None,
+        )
+
+    def activate(self, bus, sender, path, interface, method, args, call):
+        self.restore()
+        call.return_value(None)
+
+    def get(self, bus, sender, path, interface, name):
+        return GLib.Variant(
+            "s",
+            {
+                "Category": "ApplicationStatus",
+                "Id": "crossdevice",
+                "Title": "CrossDevice",
+                "Status": "Active",
+                "IconName": "folder-download-symbolic",
+            }[name],
+        )
+
+    def close(self):
+        Gio.bus_unwatch_name(self.watch)
+        self.bus.unregister_object(self.object)

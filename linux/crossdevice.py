@@ -25,7 +25,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 # The installed launcher uses -I. Import only from its own installation.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cd_desktop import Job, SessionGuard, TextSync, tr  # noqa: E402
+from cd_desktop import Job, SessionGuard, StatusItem, TextSync, tr  # noqa: E402
 
 sys.path.pop(0)
 
@@ -1270,7 +1270,58 @@ class Workspace(Gtk.ApplicationWindow):
                 self.persist()
             job.stop()
 
+    def tray_changed(self, *_):
+        if self.tray:
+            self.tray.close()
+            self.tray = None
+        app = self.get_application()
+        if self.background.get_active() and app.get_dbus_connection():
+            try:
+                self.tray = StatusItem(app.get_dbus_connection(), self.present)
+            except GLib.Error:
+                self.problem.set_text(
+                    tr(
+                        "Tray unavailable. Reopen from the launcher.",
+                        "托盘不可用，可从应用菜单重新打开。",
+                    )
+                )
+
+    def quit_workspace(self):
+        self.background.set_active(False)
+        self.close()
+
+    def notify_received(self):
+        if self.notices.get_active():
+            message = Gio.Notification.new(
+                tr("CrossDevice received a file", "CrossDevice 已收到文件")
+            )
+            message.set_body(
+                tr(
+                    "Verified and saved. Open the inbox to view it.",
+                    "文件已校验并保存。打开收件目录查看。",
+                )
+            )
+            message.set_default_action("app.show")
+            self.get_application().send_notification("inbox", message)
+
     def inbox_page(self):
+        self.tray = None
+        self.background = Gtk.CheckButton(
+            label=tr(
+                "Keep transfers running on close for this session",
+                "仅本次关窗后保留文件收发",
+            )
+        )
+        self.notices = Gtk.CheckButton(
+            label=tr(
+                "Notify on receipt without filenames", "收件后通知我（隐藏文件名）"
+            )
+        )
+        app = self.get_application()
+        available = bool(app.get_application_id() and app.get_dbus_connection())
+        self.background.set_sensitive(available)
+        self.notices.set_sensitive(available)
+        self.background.connect("toggled", self.tray_changed)
         self.folder = text(str(self.inbox))
         self.folder.set_selectable(True)
         self.browse = button(
@@ -1299,6 +1350,23 @@ class Workspace(Gtk.ApplicationWindow):
                 ),
             ),
             section(self.bound, self.receive, self.incoming, self.status["serve"]),
+            section(
+                self.notices,
+                self.background,
+                text(
+                    tr(
+                        "Restore from the tray or app launcher. Hiding ends pairing, clipboard and input.",
+                        "关窗时停止配对、剪贴板和输入。可从托盘或应用菜单恢复。",
+                    )
+                    if available
+                    else tr(
+                        "Session bus unavailable. Closing exits.",
+                        "会话总线不可用，关窗即退出。",
+                    ),
+                    "dim-label",
+                ),
+                button(tr("Quit CrossDevice", "退出 CrossDevice"), self.quit_workspace),
+            ),
             vertical=True,
         )
 
@@ -2426,6 +2494,7 @@ class Workspace(Gtk.ApplicationWindow):
                 self.contacts.setdefault(peer, {})["address"] = self.batch_address
             else:
                 self.incoming_item = None
+                self.notify_received()
             self.record(path, name, peer, result, "send" if sent else "receive")
         elif kind == "error":
             job.error = event["message"]
@@ -2456,6 +2525,16 @@ class Workspace(Gtk.ApplicationWindow):
                 self.incoming_item = None
 
     def close_workspace(self, *_):
+        if self.background.get_active():
+            self.stop_clip()
+            self.stop_input()
+            if job := self.jobs.get("pair"):
+                job.stop()
+            self.set_visible(False)
+            return True
+        if self.tray:
+            self.tray.close()
+            self.tray = None
         self.closed = True
         self.monitors.disconnect(self.monitor_watch)
         for monitor, signal in self.monitor_signals:
@@ -2493,7 +2572,9 @@ def main():
     app = Gtk.Application(application_id="app.crossdevice.Peer")
 
     def activate(app):
-        window = app.get_active_window() or Workspace(
+        window = next(
+            (w for w in app.get_windows() if isinstance(w, Workspace)), None
+        ) or Workspace(
             app,
             args.peer.resolve(),
             args.profile,
@@ -2504,6 +2585,9 @@ def main():
         )
         window.present()
 
+    show = Gio.SimpleAction.new("show", None)
+    show.connect("activate", lambda *_: activate(app))
+    app.add_action(show)
     app.connect("startup", lambda _: style())
     app.connect("activate", activate)
     return app.run([])

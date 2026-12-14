@@ -355,7 +355,16 @@ def check(peer, root):
         until(lambda: "127.0.0.1:" in b.status["serve"].get_text(), b)
         port = int(b.bound.get_text().split(":")[-1])
         listener = b.jobs["serve"].process
+        assert not b.background.get_active() and not b.notices.get_active()
+        b.background.set_active(True)
         b.close()
+        until(lambda: not b.get_visible(), b)
+        assert not b.closed and listener.poll() is None
+        b.present()
+        until(lambda: b.get_visible(), b)
+        b.checkpoints()
+        until(lambda: "partials" not in b.jobs, b)
+        b.quit_workspace()
         until(lambda: listener.poll() is not None, b)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
             udp.bind(("127.0.0.1", port))

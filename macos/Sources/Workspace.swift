@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Darwin
 import Foundation
+import UserNotifications
 
 extension ScreenSample {
     static func current() -> [ScreenSample] {
@@ -25,6 +26,38 @@ extension ScreenSample {
 
 final class Workspace: ObservableObject {
     let nearby = Nearby()
+    @Published var menuEnabled = false
+    @Published var notifyInbox = false
+    private var noticeRequest = UUID()
+
+    func setInboxNotices(_ enabled: Bool) {
+        noticeRequest = UUID()
+        let token = noticeRequest
+        notifyInbox = enabled
+        guard enabled else { return }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { [weak self] granted, _ in
+            DispatchQueue.main.async {
+                guard let self, self.noticeRequest == token, !granted else { return }
+                self.notifyInbox = false
+                self.problem = "系统未允许通知。可在系统设置中为 CrossDevice 开启通知。"
+            }
+        }
+    }
+
+    func background() {
+        stopClipboard()
+        stop(.note)
+        stop(.pair)
+        sheet = nil
+    }
+    private func receivedNotice() {
+        guard notifyInbox else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "CrossDevice 已收到文件"
+        content.body = "文件已校验并保存。打开收件目录查看。"
+        let request = UNNotificationRequest(identifier: "inbox", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { _ in }
+    }
     @Published var page: Page = .home
     @Published var sheet: Flow?
     @Published private(set) var afterPairing: Flow?
@@ -492,6 +525,7 @@ final class Workspace: ObservableObject {
                 run.bytes = nil
                 run.total = nil
                 run.receivedCount += 1
+                receivedNotice()
                 run.receivedBytes += count
                 run.title = "收件箱已开启"
                 run.detail = "最近收到 · " + run.detail

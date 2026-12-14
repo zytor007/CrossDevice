@@ -214,6 +214,11 @@ struct ProfilePage: View {
                 Button("管理收件箱") { desk.open(.inbox) }.buttonStyle(ActionStyle())
             }.padding(20).surface()
             VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(text: "本次运行")
+                Toggle("收到文件后通知我（隐藏文件名）", isOn: Binding(get: { desk.notifyInbox }, set: desk.setInboxNotices))
+                Toggle("显示菜单栏图标，关窗后保留文件收发", isOn: $desk.menuEnabled)
+                Text("关窗时停止配对、便笺和剪贴板。可从菜单栏重新打开工作台或退出。").foregroundStyle(Ink.muted)
+                Divider()
                 Checkpoints(desk: desk).id(desk.profile)
                 Divider()
                 SectionTitle(text: "资料目录")

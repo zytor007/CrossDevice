@@ -341,6 +341,8 @@ public partial class MainWindow : Window
                         InboxState.Text = $"{Path.GetFileName(ev.Path)}   ·   {Progress(ev, Incoming)}";
                         break;
                     case "received":
+                        if (NotifyInbox.IsChecked == true)
+                            tray?.ShowBalloonTip(3500, "CrossDevice 已收到文件", "文件已校验并保存。打开收件目录查看。", System.Windows.Forms.ToolTipIcon.Info);
                         Incoming.Value = 1;
                         Notice.Text = $"本机已保存   ·   {Path.GetFileName(ev.Path)}   ·   {ev.Bytes:N0} B";
                         InboxState.Text = Notice.Text + "\n" + ev.Fingerprint;
@@ -556,6 +558,7 @@ public partial class MainWindow : Window
     internal async Task Shutdown()
     {
         closing = true;
+        RemoveTray();
         SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
         FinishInput();
         desk.Cancel(true);
@@ -568,6 +571,14 @@ public partial class MainWindow : Window
         if (stopped) return;
         args.Cancel = true;
         if (closing) return;
+        if (TrayMode.IsChecked == true && tray != null && !exitRequested)
+        {
+            FinishInput();
+            CancelPermission();
+            if (pairing) peer.Stop("pair");
+            Hide();
+            return;
+        }
         IsEnabled = false;
         await Shutdown();
         await Dispatcher.InvokeAsync(Close);

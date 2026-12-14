@@ -296,6 +296,10 @@
             <TextBlock Style="{StaticResource Title}" Text="本机资料"/>
             <TextBlock Style="{StaticResource Caption}" Text="证书名称与指纹"/>
             <TextBox x:Name="Identity" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0" Background="Transparent"/>
+            <TextBlock Style="{StaticResource Caption}" Text="本次运行"/>
+            <CheckBox x:Name="TrayMode" Content="关窗后在系统托盘保留文件收发" Checked="RefreshTray" Unchecked="RefreshTray"/>
+            <CheckBox x:Name="NotifyInbox" Content="收到文件后通知我（隐藏文件名）" Checked="RefreshTray" Unchecked="RefreshTray" Margin="0,6"/>
+            <TextBlock Style="{StaticResource Hint}" Text="隐藏时停止配对、剪贴板和协作。双击托盘图标恢复，右键菜单可退出。"/>
             <TextBlock Style="{StaticResource Caption}" Text="续传检查点"/>
             <TextBlock Style="{StaticResource Hint}" Text="仅清理本地进度。源文件和已保存文件会保留。"/>
             <WrapPanel Margin="0,8">

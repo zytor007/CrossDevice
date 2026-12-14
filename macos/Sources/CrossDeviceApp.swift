@@ -3,7 +3,11 @@ import SwiftUI
 
 private final class Lifecycle: NSObject, NSApplicationDelegate {
     weak var workspace: Workspace?
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        guard let workspace, workspace.menuEnabled else { return true }
+        workspace.background()
+        return false
+    }
     func applicationWillTerminate(_ notification: Notification) { workspace?.shutdown() }
 }
 
@@ -52,5 +56,29 @@ struct CrossDeviceApp: App {
                 Button("刷新设备") { desk.refresh() }.keyboardShortcut("r")
             }
         }
+        MenuBarExtra("CrossDevice", systemImage: "rectangle.connected.to.line.below", isInserted: $desk.menuEnabled) {
+            InboxMenu(desk: desk)
+        }
+    }
+}
+
+private struct InboxMenu: View {
+    @ObservedObject var desk: Workspace
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        let running = desk.runs[.inbox]?.active == true
+        Text(running ? "正在收件 · 已收 \(desk.runs[.inbox]?.receivedCount ?? 0) 份" : "收件箱已关闭")
+        Button("显示工作台") {
+            openWindow(id: "workspace")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        Button("打开收件目录") { NSWorkspace.shared.open(desk.inboxURL) }
+            .disabled(!FileManager.default.fileExists(atPath: desk.inboxURL.path))
+        if running {
+            Button("停止收件") { desk.stop(.inbox) }
+        }
+        Divider()
+        Button("退出 CrossDevice") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
     }
 }

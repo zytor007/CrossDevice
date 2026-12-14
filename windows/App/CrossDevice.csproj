@@ -9,6 +9,7 @@
     <ApplicationIcon>CrossDevice.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <ProjectReference Include="../Core/Desktop.csproj" />
     <Resource Include="CrossDevice.ico" />
   </ItemGroup>
