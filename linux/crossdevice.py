@@ -10,6 +10,8 @@ import sys
 import os
 from pathlib import Path
 import socket
+import re
+import subprocess
 import struct
 from tempfile import NamedTemporaryFile
 import time
@@ -23,7 +25,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 # The installed launcher uses -I. Import only from its own installation.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cd_desktop import Job, TextSync, tr  # noqa: E402
+from cd_desktop import Job, SessionGuard, TextSync, tr  # noqa: E402
 
 sys.path.pop(0)
 
@@ -375,9 +377,17 @@ class Workspace(Gtk.ApplicationWindow):
     def layout_panel(self):
         self.monitors = self.get_display().get_monitors()
         self.monitor_watch = self.monitors.connect(
-            "items-changed", lambda *_: self.refresh_monitors()
+            "items-changed", self.refresh_monitors
         )
+        self.mapped_side = None
+        self.edge_armed = False
+        self.remote_samples = []
+        self.revision = ""
+        self.monitor_signals = []
         self.choose_screen = Gtk.DropDown(hexpand=True)
+        self.target_screen = Gtk.DropDown(hexpand=True, visible=False)
+        self.offset = Gtk.SpinButton.new_with_range(-100, 100, 1)
+        self.screen_hint = text("", "dim-label")
         self.direction = Gtk.DropDown(
             model=Gtk.StringList.new(
                 [
@@ -410,29 +420,22 @@ class Workspace(Gtk.ApplicationWindow):
         self.remote_screen.add_controller(drag)
         self.status["layout"] = text("", "dim-label")
         self.direction.connect("notify::selected", lambda *_: self.place_screen())
-        self.edge.connect(
-            "value-changed", lambda *_: self.status["layout"].set_text("")
-        )
-        self.dead.connect(
-            "value-changed", lambda *_: self.status["layout"].set_text("")
-        )
-        self.choose_screen.connect(
-            "notify::selected", lambda *_: self.status["layout"].set_text("")
-        )
+        for widget in [self.edge, self.dead, self.offset]:
+            widget.connect("value-changed", self.clear_mapping)
+        self.offset.connect("value-changed", lambda *_: self.place_screen())
+        for widget in [self.choose_screen, self.target_screen]:
+            widget.connect("notify::selected", self.clear_mapping)
         self.refresh_monitors()
         self.layout_box = section(
-            text(tr("Screen layout", "屏幕布局预览"), "title-3"),
+            text(tr("Screen layout", "屏幕布局"), "title-3"),
             self.choose_screen,
-            text(
-                tr(
-                    "Drag the peer. Same-size preview only. No system input.",
-                    "拖动对方屏幕。按同尺寸估算，不控制系统指针。",
-                ),
-                "dim-label",
-            ),
+            self.target_screen,
+            self.screen_hint,
             self.screen_rows,
             row(
                 self.direction,
+                Gtk.Label(label=tr("Offset %", "偏移 %")),
+                self.offset,
                 Gtk.Label(label=tr("Dead zone %", "两端死区 %")),
                 self.dead,
             ),
@@ -440,45 +443,176 @@ class Workspace(Gtk.ApplicationWindow):
                 Gtk.Label(label=tr("Edge %", "边缘 %")),
                 self.edge,
                 button(tr("Save & preview", "保存并预览"), self.preview_screen),
+                button(tr("Disable edge", "停用边缘"), self.clear_mapping),
             ),
             self.status["layout"],
         )
         return self.layout_box
 
-    def refresh_monitors(self):
-        self.samples = []
-        names = []
+    def clear_mapping(self, *_):
+        if self.mapped_side:
+            self.mapped_side = None
+            self.control_command("unmap")
+        self.edge_armed = False
+        self.status["layout"].set_text("")
+        self.pad_hint.set_text(
+            tr("Pointer area · Esc takes back control", "指针区 · Esc 立即收回")
+        )
+
+    def remote_monitors(self, samples, revision):
+        self.clear_mapping()
+        self.remote_samples = samples
+        self.revision = revision
+        self.target_screen.set_visible(bool(samples))
+        self.target_screen.set_model(
+            Gtk.StringList.new(
+                [self.describe_screen(d, i) for i, d in enumerate(samples)]
+            )
+        )
+        self.screen_hint.set_text(
+            tr(
+                "Drag to place the peer. Save to enable the joining pad edge.",
+                "拖动对方屏幕调整方向和偏移。保存后启用加入方指针区边缘。",
+            )
+            if samples
+            else tr(
+                "No exchange or older peer. Same-size estimate only.",
+                "未交换或对方版本较旧，按同尺寸估算。",
+            )
+        )
+        self.restore_screen()
+
+    def layout_peer(self):
+        item = self.input_devices.get_selected_item()
+        return self.control_peer or (item.get_string() if item else "")
+
+    def restore_screen(self):
+        peer = self.layout_peer()
+        self.layout_box.set_visible(bool(peer))
+        self.remote_screen.set_label(self.label(peer)[:12] if peer else "—")
+        info = self.contacts.get(peer, {})
+
+        def number(name, maximum, default=0):
+            try:
+                v = int(info.get(name, default))
+                if (name == "offset" and -100 <= v <= 100) or 0 <= v <= maximum:
+                    return v
+            except ValueError:
+                pass
+            return default
+
+        match = self.revision == info.get("revision", "")
+        self.direction.set_selected(
+            {"left": 0, "top": 1, "right": 2, "bottom": 3}.get(info.get("edge"), 2)
+            if match
+            else 2
+        )
+        self.dead.set_value(number("dead", 40, 8) if match else 8)
+        self.offset.set_value(number("offset", 100) if match else 0)
+        self.edge.set_value(number("position", 100, 50) if match else 50)
+        self.choose_screen.set_selected(
+            number("source", len(self.samples) - 1) if match else 0
+        )
+        if self.remote_samples:
+            self.target_screen.set_selected(
+                number("target", len(self.remote_samples) - 1) if match else 0
+            )
+        self.place_screen()
+
+    @staticmethod
+    def describe_screen(d, i):
+        angle = f" · {d['rotation']}°" if d.get("rotation") is not None else ""
+        return f"{i + 1} · {d['width']} × {d['height']} · {d['pixels_w']} × {d['pixels_h']} px · {d['scale']:g}×{angle} · ({d['x']}, {d['y']})"
+
+    def rotations(self):
+        # GDK doesn't expose output transforms on every backend. Never guess a rotation.
+        if "X11" not in type(self.get_display()).__name__:
+            return {}
+        try:
+            data = subprocess.run(
+                ["xrandr", "--query"],
+                capture_output=True,
+                text=True,
+                timeout=1,
+                check=True,
+            ).stdout
+        except (OSError, subprocess.SubprocessError, UnicodeError):
+            return {}
+        angles = {"left": 270, "right": 90, "inverted": 180, None: 0}
+        return {
+            name: angles[rotation or None]
+            for name, rotation in re.findall(
+                r"^(\S+) connected (?:primary )?\d+x\d+[+-]\d+[+-]\d+ (?:(left|right|inverted) )?\(",
+                data,
+                re.MULTILINE,
+            )
+        }
+
+    def refresh_monitors(self, *_):
+        for monitor, signal in self.monitor_signals:
+            monitor.disconnect(signal)
+        self.monitor_signals = []
+        samples = []
+        rotation = self.rotations()
         for m in self.monitors:
+            for prop in ("geometry", "scale-factor", "width-mm", "height-mm", "scale"):
+                if m.find_property(prop):
+                    self.monitor_signals.append(
+                        (m, m.connect("notify::" + prop, self.refresh_monitors))
+                    )
             g = m.get_geometry()
             w, h = m.get_width_mm(), m.get_height_mm()
-            sample = dict(width=g.width, height=g.height, scale=m.get_scale_factor())
-            if min(w, h) > 10:
-                sample.update(mm_w=w, mm_h=h)
-            self.samples.append(sample)
-            names.append(
-                f"{m.get_model() or 'Display'} · {g.width} × {g.height} · {m.get_scale_factor()}×"
-                + (f" · {w} × {h} mm" if min(w, h) > 10 else "")
+            scale = m.get_scale() if hasattr(m, "get_scale") else m.get_scale_factor()
+            angle = rotation.get(m.get_connector())
+            sample = dict(
+                x=g.x,
+                y=g.y,
+                width=g.width,
+                height=g.height,
+                scale=scale,
+                pixels_w=round(g.width * scale),
+                pixels_h=round(g.height * scale),
+                rotation=angle,
             )
-        self.choose_screen.set_model(Gtk.StringList.new(names))
-        self.status["layout"].set_text("")
+            if min(w, h) > 10:
+                if (g.width > g.height) != (w > h):
+                    w, h = h, w
+                sample.update(mm_w=w, mm_h=h)
+            samples.append(sample)
+        if self.control_peer and (samples != self.samples or _):
+            self.stop_input()
+        self.samples = samples
+        self.choose_screen.set_model(
+            Gtk.StringList.new(
+                [self.describe_screen(d, i) for i, d in enumerate(samples)]
+            )
+        )
+        self.clear_mapping()
 
     def place_screen(self):
         if self.remote_screen.get_parent():
             self.screen_rows.remove(self.remote_screen)
         x, y = [(0, 1), (1, 0), (2, 1), (1, 2)][self.direction.get_selected()]
+        v = self.offset.get_value() / 100
+        self.remote_screen.set_margin_top(round(max(0, v) * 44) if x != 1 else 0)
+        self.remote_screen.set_margin_bottom(round(max(0, -v) * 44) if x != 1 else 0)
+        self.remote_screen.set_margin_start(round(max(0, v) * 130) if x == 1 else 0)
+        self.remote_screen.set_margin_end(round(max(0, -v) * 130) if x == 1 else 0)
         self.screen_rows.attach(self.remote_screen, x, y, 1, 1)
-        self.status["layout"].set_text("")
+        self.clear_mapping()
 
     def move_screen(self, _, dx, dy):
         x, y = [(-138, 0), (0, -50), (138, 0), (0, 50)][self.direction.get_selected()]
-        x += dx
-        y += dy
+        v = self.offset.get_value() / 100
+        x, y = x + dx + (130 * v if not x else 0), y + dy + (44 * v if not y else 0)
+        vertical = abs(x / 138) > abs(y / 50)
         self.direction.set_selected(
-            (0 if x < 0 else 2) if abs(x) > abs(y) else (1 if y < 0 else 3)
+            (0 if x < 0 else 2) if vertical else (1 if y < 0 else 3)
         )
+        self.offset.set_value(round(100 * (y / 44 if vertical else x / 130)))
 
     def preview_screen(self):
-        peer = self.data.get("selected")
+        peer = self.layout_peer()
         idx = self.choose_screen.get_selected()
         if (
             peer not in self.trusted
@@ -487,16 +621,24 @@ class Workspace(Gtk.ApplicationWindow):
         ):
             return
         sample = dict(
-            source=self.samples[idx],
+            source=idx,
+            target=self.target_screen.get_selected() if self.remote_samples else 0,
+            revision=self.revision,
+            offset=self.offset.get_value_as_int(),
             side=["left", "top", "right", "bottom"][self.direction.get_selected()],
             dead=self.dead.get_value_as_int(),
             position=int(self.edge.get_value()),
         )
         self.contacts.setdefault(peer, {}).update(
-            edge=sample["side"], dead=str(sample["dead"])
+            {("edge" if k == "side" else k): str(v) for k, v in sample.items()}
         )
         self.persist()
-        self.run_peer("layout", peer, json.dumps(sample))
+        if self.remote_samples:
+            self.control_command("map " + json.dumps(sample))
+        else:
+            sample["source"] = self.samples[idx]
+            sample.pop("target")
+            self.run_peer("layout", peer, json.dumps(sample))
 
     def settings_page(self):
         self.lan = text()
@@ -533,7 +675,6 @@ class Workspace(Gtk.ApplicationWindow):
                     "dim-label",
                 ),
             ),
-            self.layout_panel(),
             section(text(tr("LAN addresses", "局域网地址"), "title-3"), self.lan),
             row(Gtk.Label(label=tr("Appearance", "外观")), self.theme),
             vertical=True,
@@ -605,9 +746,10 @@ class Workspace(Gtk.ApplicationWindow):
         self.clip_devices.set_model(Gtk.StringList.new(self.trusted))
         if selected in self.trusted:
             self.clip_devices.set_selected(self.trusted.index(selected))
-        self.input_devices.set_model(Gtk.StringList.new(self.trusted))
-        if selected in self.trusted:
-            self.input_devices.set_selected(self.trusted.index(selected))
+        if not self.control_peer:
+            self.input_devices.set_model(Gtk.StringList.new(self.trusted))
+            if selected in self.trusted:
+                self.input_devices.set_selected(self.trusted.index(selected))
         self.input_selection()
         self.clip_selection()
         self.select_device()
@@ -677,19 +819,6 @@ class Workspace(Gtk.ApplicationWindow):
             self.label(peer) if peer else tr("Pair a device first", "请先配对设备")
         )
         self.destination.set_text(self.inbox_address(peer))
-        self.layout_box.set_visible(bool(peer))
-        if peer:
-            info = self.contacts.get(peer, {})
-            self.remote_screen.set_label(self.label(peer)[:12])
-            self.direction.set_selected(
-                {"left": 0, "top": 1, "right": 2, "bottom": 3}.get(info.get("edge"), 2)
-            )
-            self.dead.set_value(
-                int(info["dead"])
-                if info.get("dead") in {str(i) for i in range(41)}
-                else 8
-            )
-            self.place_screen()
         self.data["selected"] = peer
         self.show_recovery()
         self.persist()
@@ -1197,10 +1326,18 @@ class Workspace(Gtk.ApplicationWindow):
         self.input_label = text("", "title-3")
         self.input_peer = text("", "dim-label")
         self.input_devices.connect("notify::selected", self.input_selection)
+        self.input_guard = None
+        self.exchange = Gtk.CheckButton(
+            label=tr(
+                "Exchange display geometry for this session only",
+                "仅本次交换显示器位置、尺寸、缩放与旋转",
+            )
+        )
         self.input_form = section(
             self.input_label,
             self.input_devices,
             self.input_address,
+            self.exchange,
             row(
                 button(
                     tr("Host", "共享本机协作区"), lambda: self.start_input(True), True
@@ -1256,7 +1393,14 @@ class Workspace(Gtk.ApplicationWindow):
         motion = Gtk.EventControllerMotion()
         motion.connect("motion", self.move_input)
         self.input_pad.add_controller(motion)
-        self.input_view = section(scroll(self.input_editor, 120), self.input_pad)
+        self.pad_hint = text("", "dim-label")
+        self.input_view = section(
+            scroll(self.input_editor, 120), self.pad_hint, self.input_pad
+        )
+        escape = Gtk.EventControllerKey()
+        escape.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        escape.connect("key-pressed", self.input_escape)
+        self.add_controller(escape)
         self.control_widgets()
         return row(
             text(tr("App collaboration", "应用内协作"), "headline"),
@@ -1279,10 +1423,21 @@ class Workspace(Gtk.ApplicationWindow):
             ),
             self.input_view,
             row(self.input_line, self.input_send),
+            self.layout_panel(),
             vertical=True,
         )
 
+    def input_escape(self, _, key, *args):
+        if self.control_peer and key == Gdk.KEY_Escape:
+            self.take_input()
+            return True
+        return False
+
     def input_selection(self, *_):
+        if self.control_peer:
+            return
+        self.exchange.set_active(False)
+        self.remote_monitors([], "")
         item = self.input_devices.get_selected_item()
         peer = item.get_string() if item else ""
         self.input_label.set_text(
@@ -1320,7 +1475,11 @@ class Workspace(Gtk.ApplicationWindow):
         self.input_line.set_sensitive(sending)
         self.input_send.set_sensitive(sending)
         self.input_editor.set_editable(not on or not self.control_join)
-        self.input_view.set_sensitive(not on or not self.control_join or sending)
+        self.input_view.set_sensitive(
+            not on or not self.control_join or sending or self.control_phase == "local"
+        )
+        if hasattr(self, "layout_box"):
+            self.layout_box.set_sensitive(not on or self.control_phase == "local")
 
     def start_input(self, receive):
         item = self.input_devices.get_selected_item()
@@ -1328,6 +1487,21 @@ class Workspace(Gtk.ApplicationWindow):
             return
         peer = item.get_string()
         if peer not in self.trusted:
+            return
+        self.refresh_monitors()
+        extra = (
+            ["--screens", json.dumps(self.samples)]
+            if self.exchange.get_active() and self.samples
+            else []
+        )
+        self.exchange.set_active(False)
+        try:
+            self.input_guard = SessionGuard(self.stop_input)
+        except GLib.Error:
+            # No logind on e.g. nested X servers. App-only focus guard still applies.
+            self.input_guard = None
+        except ValueError:
+            self.input_status.set_text(tr("Session is locked", "当前会话已锁定"))
             return
         self.control_join = not receive
         self.control_peer = peer
@@ -1341,7 +1515,9 @@ class Workspace(Gtk.ApplicationWindow):
             "control-listen" if receive else "control",
             self.input_bind if receive else self.input_address.get_text().strip(),
             peer,
+            *extra,
         ):
+            self.release_guard()
             self.control_peer = ""
             self.control_widgets()
 
@@ -1392,7 +1568,23 @@ class Workspace(Gtk.ApplicationWindow):
                 )
             )
 
-    def move_input(self, _, x, y):
+    def move_input(self, controller, x, y):
+        if (
+            self.mapped_side
+            and self.control_join
+            and self.control_phase == "local"
+            and self.is_active()
+            and not self.is_fullscreen()
+        ):
+            if controller and controller.get_current_event_state() & (
+                Gdk.ModifierType.BUTTON1_MASK
+                | Gdk.ModifierType.BUTTON2_MASK
+                | Gdk.ModifierType.BUTTON3_MASK
+            ):
+                return
+            self.try_border(
+                x, y, self.input_pad.get_width(), self.input_pad.get_height()
+            )
         if self.control_peer and self.control_join and self.control_phase == "remote":
             now = time.monotonic()
             if now - self.last_motion < 0.016:
@@ -1403,6 +1595,18 @@ class Workspace(Gtk.ApplicationWindow):
             self.control_command(
                 f"move {max(0, min(65535, round(x / width * 65535)))} {max(0, min(65535, round(y / height * 65535)))}"
             )
+
+    def try_border(self, x, y, w, h):
+        side = self.mapped_side
+        if not side or w < 16 or h < 16:
+            return
+        distance = {"left": x, "right": w - x, "top": y, "bottom": h - y}[side]
+        if distance > 12:
+            self.edge_armed = True
+        elif 0 <= distance <= 5 and self.edge_armed:
+            self.edge_armed = False
+            pos = round(100 * (y / h if side in ("left", "right") else x / w))
+            self.control_command(f"border {side} {pos}")
 
     def input_event(self, event):
         kind = event["event"]
@@ -1453,7 +1657,14 @@ class Workspace(Gtk.ApplicationWindow):
                 )
                 self.marker.set_visible(True)
 
+    def release_guard(self):
+        if self.input_guard:
+            self.input_guard.close()
+            self.input_guard = None
+
     def stop_input(self):
+        self.release_guard()
+        self.mapped_side = None
         self.control_allowed = False
         self.marker.set_visible(False)
         self.input_line.set_text("")
@@ -1979,7 +2190,9 @@ class Workspace(Gtk.ApplicationWindow):
         elif key == "clipboard":
             self.end_clip()
         elif key == "control":
+            self.release_guard()
             self.control_peer = ""
+            self.remote_monitors([], "")
             self.control_allowed = False
             self.marker.set_visible(False)
             self.input_line.set_text("")
@@ -2012,9 +2225,41 @@ class Workspace(Gtk.ApplicationWindow):
         if job.cancelled and kind not in ("paired", "sent", "received"):
             return
         if (
+            key == "control"
+            and kind in ("screens", "mapped")
+            and event["fingerprint"] == self.control_peer
+        ):
+            if kind == "screens":
+                self.remote_monitors(event["screens"], event["revision"])
+            elif event["valid"]:
+                self.mapped_side = event["side"]
+                self.edge_armed = False
+                if self.mapped_side:
+                    label = {"top": "上", "right": "右", "left": "左", "bottom": "下"}[
+                        self.mapped_side
+                    ]
+                    self.pad_hint.set_text(
+                        tr(
+                            f"Cross the {self.mapped_side} edge to request · Esc to take back",
+                            f"移到{label}侧边缘申请交接 · Esc 立即收回",
+                        )
+                    )
+                xy = event.get("entry")
+                self.status["layout"].set_text(
+                    (
+                        tr("Entry ", "落点 ")
+                        + str(tuple(xy))
+                        + (tr(" · estimated", " · 估算") if event["estimated"] else "")
+                    )
+                    if xy
+                    else tr("Dead zone · no crossing", "死区内，不交接")
+                )
+            return
+        if (
             kind == "layout"
             and key == "layout"
-            and event["fingerprint"] == self.data.get("selected")
+            and event["fingerprint"] == self.layout_peer()
+            and not self.remote_samples
         ):
             xy = event["entry"]
             status.set_text(
@@ -2136,6 +2381,8 @@ class Workspace(Gtk.ApplicationWindow):
     def close_workspace(self, *_):
         self.closed = True
         self.monitors.disconnect(self.monitor_watch)
+        for monitor, signal in self.monitor_signals:
+            monitor.disconnect(signal)
         self.unwatch()
         self.stop_clip()
         self.stop_input()

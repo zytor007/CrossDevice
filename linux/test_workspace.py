@@ -161,6 +161,9 @@ def check(peer, root):
         a.go("control")
         b.go("control")
         b.input_bind = "127.0.0.1:0"
+        assert not a.exchange.get_active() and not b.exchange.get_active()
+        a.exchange.set_active(True)
+        b.exchange.set_active(True)
         b.start_input(True)
         until(lambda: "127.0.0.1:" in b.input_status.get_text(), b)
         bind = b.input_status.get_text().split()[-1]
@@ -175,7 +178,14 @@ def check(peer, root):
         phase("pending")
         b.input_reject.emit("clicked")
         phase("local")
-        a.input_request.emit("clicked")
+        until(lambda: a.remote_samples and b.remote_samples, a, b)
+        assert a.remote_samples[0]["width"] == b.samples[0]["width"]
+        a.direction.set_selected(0)
+        a.offset.set_value(10)
+        a.preview_screen()
+        until(lambda: a.mapped_side == "left", a)
+        a.try_border(60, 50, 120, 100)
+        a.try_border(2, 50, 120, 100)
         phase("pending")
         b.input_accept.emit("clicked")
         phase("remote")
@@ -184,7 +194,7 @@ def check(peer, root):
         a.move_input(None, 15, 15)
         until(lambda: b.input_buffer.get_char_count() and b.marker.get_visible(), a, b)
         assert b.input_buffer.get_text(*b.input_buffer.get_bounds(), False) == "编辑 🦀"
-        b.take_input()
+        assert b.input_escape(None, Gdk.KEY_Escape)
         b.input_event(dict(event="state", phase="remote", serial=b.control_serial))
         b.input_event(
             dict(event="input", serial=b.control_serial, input={"Text": "late"})
@@ -192,8 +202,14 @@ def check(peer, root):
         assert not b.control_allowed and not b.marker.get_visible()
         assert b.input_buffer.get_text(*b.input_buffer.get_bounds(), False) == "编辑 🦀"
         phase("local")
-        a.go("send")
+        a.refresh_monitors(a.monitors)
         until(lambda: not a.jobs and not b.jobs, a, b)
+        assert (
+            not a.remote_samples
+            and not b.remote_samples
+            and not a.exchange.get_active()
+        )
+        a.go("send")
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
             udp.bind(("127.0.0.1", int(bind.split(":")[-1])))
         print(
@@ -226,7 +242,7 @@ def check(peer, root):
         print(
             "GTK: discovery toggle, suggested route, manual override and shutdown passed"
         )
-        a.go("settings")
+        a.go("control")
         a.move_screen(None, -270, 0)
         assert a.direction.get_selected() == 0
         a.preview_screen()
