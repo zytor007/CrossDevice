@@ -1,202 +1,128 @@
-# CrossDevice
+<p align="center">
+  <a href="https://github.com/zytor007/CrossDevice">
+    <img src="docs/images/crossdevice.svg" width="410" alt="CrossDevice">
+  </a>
+</p>
 
-**跨设备协同套件 · Rust + QUIC · 跨屏输入 / 剪贴板 / 文件传输**
+<p align="center"><strong>把可信设备连在一起，让文件与协作自然流动。</strong></p>
 
-一套面向局域网的多机协同工具：把另一台电脑的屏幕接在你的屏幕边缘，让鼠标键盘、剪贴板和文件像在本机一样流动。传输链路使用 QUIC 双向 TLS、证书指纹固定和 6 位 SAS 人工配对，不依赖公网中继。
+<p align="center">
+  <a href="README_EN.md">English</a> ·
+  <a href="https://github.com/zytor007/CrossDevice/releases">Releases</a> ·
+  <a href="#macos-workspace">macOS 工作台</a> ·
+  <a href="#cross-platform-peer">跨平台终端</a> ·
+  <a href="#linux-x11-workspace">Linux X11 工作台</a> ·
+  <a href="#development">开发与验证</a>
+</p>
 
-![rust](https://img.shields.io/badge/rust-1.80%2B-orange)
-![license](https://img.shields.io/badge/license-MIT-green)
-[![release](https://img.shields.io/github/v/release/zytor007/CrossDevice?include_prereleases&label=release)](https://github.com/zytor007/CrossDevice/releases)
-![platform](https://img.shields.io/badge/platform-Linux%20X11%20%7C%20Windows%20check%20%7C%20macOS%20planned-lightgrey)
+<p align="center">
+  <img src="docs/images/hero.webp#gh-light-mode-only" alt="CrossDevice macOS 工作台浅色界面">
+  <img src="docs/images/hero-dark.webp#gh-dark-mode-only" alt="CrossDevice macOS 工作台深色界面">
+</p>
 
-![Crossdev 控制台](docs/images/dashboard.png)
+<p align="center">
+  <img alt="Rust stable" src="https://img.shields.io/badge/Rust-stable-DEA584?logo=rust&logoColor=white">
+  <img alt="macOS 13 or later" src="https://img.shields.io/badge/macOS-13%2B-1D2928?logo=apple&logoColor=white">
+  <img alt="QUIC transport" src="https://img.shields.io/badge/Transport-QUIC-277E73">
+  <img alt="MIT license" src="https://img.shields.io/badge/License-MIT-BBE46A?labelColor=1D2928">
+</p>
 
-> 上图是实际控制台截图：两台 daemon 完成配对后，传输面板显示已完成的目录任务，白名单区块可查看并撤销已配对设备。
+CrossDevice 面向同一网络中的两台设备。Mac 用户可在原生工作台里配对、批量发送文件，并与另一台设备协作编辑 UTF-8 便笺。共享终端工具 <code>cd-peer</code> 可在 macOS 和 Linux 之间建立可信连接并传送文件。Rust 工作区也保留早期的 Linux X11 工作台，方便在同一个仓库继续推进跨系统支持。
 
-## 特性
+> **先了解版本关系。** 仓库保留了两套独立协议。macOS 工作台和 <code>cd-peer</code> 使用当前配对协议。Linux X11 工作台和 Releases 中的 <code>v0.1.0</code> Debian 包属于早期 <code>crossdev</code> 版本，使用另一套协议，不能与 <code>cd-peer</code> 直接互连。当前 Windows 目标先覆盖 Rust 终端程序。Windows 原生桌面工作台和输入后端仍在适配。
 
-| 模块 | 能力 | 状态 |
-|---|---|---|
-| 配对与发现 | UDP 广播发现、主动地址、SAS 6 位码人工批准、证书指纹固定 | ✅ Linux 实测 |
-| 跨屏输入 | X11 XI2 捕获、XTest 注入、按物理 mm 映射、边缘穿越与 750ms 回切、拖拽时禁止穿越 | ✅ Linux X11 |
-| 剪贴板 | 文本 / 图片 / 文件列表 C2 同步、防回环、历史、密码管理器排除 | ✅ Linux 实测 |
-| 文件传输 | FastCDC 分块、BLAKE3 块去重、断点续传、原子落盘、同名策略 rename/overwrite/skip/ask | ✅ Linux 实测 |
-| 传输控制 | 进行中/暂停/继续/取消、C0 双向状态同步、取消后清理 `.cdpart` | ✅ Linux 实测 |
-| 布局编辑 | 毫米坐标、左右共享边、间隙、覆盖率与速度倍率、`LayoutSet` 同步 | ✅ Linux 实测 |
-| 设备管理 | 白名单查看、撤销设备并立即断开会话 | ✅ Linux 实测 |
-| 桌面壳 | Tauri 2 原生窗口承载控制台；无 daemon 时自动拉起 | ✅ Linux 实测 |
-| 安装包 | Debian 包（daemon + 桌面壳 + systemd 用户服务） | ✅ 已构建 |
-| macOS / Windows 输入后端 | CGEventTap / SendInput + 低级钩子 | ⏳ 环境受限，见「已知限制」 |
-| Wayland | portal + libei | ⏳ 未实现 |
+## 平台一览
 
-## 架构
+| 平台 | 当前入口 | 状态 |
+| --- | --- | --- |
+| macOS 13 及以上 | 原生工作台与 <code>cd-peer</code> | 工作台、配对、文件传输和便笺已验证 |
+| Linux | <code>cd-peer</code> 与 Linux X11 <code>crossdev</code> | Mac 与 Linux 的 <code>cd-peer</code> 已完成双向文件传输验证 |
+| Windows | Rust 终端工具目标 | 跨编译验证与原生功能状态见下文 |
 
-```mermaid
-flowchart LR
-    UI["cd-ui · Tauri 桌面壳"] -->|HTTP / SSE| Daemon["cd-daemon · 控制台与编排"]
-    Daemon --> Transport["cd-transport · QUIC / TLS 1.3 / 证书固定"]
-    Daemon --> Clipboard["cd-clipboard · 快照 / 防回环 / 隐私"]
-    Daemon --> Files["cd-files + cd-sync · FastCDC / 续传 / 冲突"]
-    Daemon --> Store["cd-store · SQLite 白名单与任务"]
-    Daemon --> Platform["cd-platform · XRandR / 屏幕几何"]
-    Daemon --> Input["cd-input · XI2 捕获 / XTest 注入"]
-    Transport -->|"C0 控制 / C1 输入 / C2 数据"| Peer["对端 daemon"]
-```
+## macOS 工作台
 
-### 通道
+需要 Rust stable 与 Xcode Command Line Tools。脚本按本机 CPU 架构生成一个自带 <code>cd-peer</code> 的应用，最低支持 macOS 13。
 
-| 通道 | 载体 | 内容 |
-|---|---|---|
-| C0 | QUIC stream | Hello、配对、布局、心跳、文件通道仲裁、传输暂停/取消 |
-| C1 | QUIC DATAGRAM | 鼠标/键盘事件（20 字节，不重传） |
-| C2 | QUIC stream | 剪贴板 blob、manifest、chunk map、文件块 |
+<pre><code>./macos/build.sh
+open target/macos/CrossDevice.app</code></pre>
 
-### Workspace
+首次配对时，一台设备选择「在本机等待」，另一台选择「连接对方」。在两边分别核对并输入同一个六位数字，信任只在双方确认后建立。没有附近设备发现的网络可以直接输入 IP 地址和端口。
 
-| crate | 职责 |
-|---|---|
-| `cd-geometry` | 物理 mm 布局、共享边计算、DPI / 速度换算（纯函数） |
-| `cd-proto` | 协议类型、C0/C1/C2 帧、错误码 |
-| `cd-transport` | quinn、rustls、双向 TLS、证书固定、SAS |
-| `cd-input` | X11 捕获与注入（Windows/macOS 后端待补） |
-| `cd-clipboard` | 快照、物化、防回环、敏感应用策略 |
-| `cd-files` | manifest、FastCDC、续传、块缓存配额、跨平台命名 |
-| `cd-store` | SQLite 设备白名单、传输任务 |
-| `cd-core` | 输入所有权状态机 |
-| `cd-sync` | 配对、剪贴板 C2、文件传输、暂停/取消 |
-| `cd-daemon` | 长驻 daemon、HTTP/SSE 控制台、发现、诊断、自检 |
-| `cd-ui` | Tauri 2 桌面壳与 Linux 打包配置 |
+工作台提供多文件发送、保存回执、文件收件箱、协作便笺、设备备注、活动记录和失败后重试。收件地址由接收端界面显示。默认监听端口分别用于配对、文件传输和便笺协作。详细步骤、双 Mac 试用方法以及终端命令见[使用指南](docs/guide.md)。
 
-## 安全模型
+### 工作台截图
 
-- TLS 1.3 双向认证，首次连接使用自签证书，配对后固定证书指纹；指纹变化直接拒绝。
-- 6 位 SAS 由双方公钥与 nonce 计算，两端显示一致才允许写入白名单。
-- 未配对设备没有任何剪贴板、文件或输入权限。
-- 剪贴板记录 `origin_id + hash + seq`，避免回声；X11 下排除密码管理器窗口。
-- manifest 校验路径穿越、绝对路径、Windows 保留名与大小写冲突。
-- 控制台只监听 `127.0.0.1`，默认不暴露到局域网。
+| 配对设备 | 配对流程 |
+| --- | --- |
+| ![CrossDevice 的配对设备页面](docs/images/devices.png) | ![CrossDevice 的设备配对界面](docs/images/pairing.png) |
 
-## 快速开始
+| 文件活动与保存回执 | 深色工作台 |
+| --- | --- |
+| ![CrossDevice 的文件活动记录](docs/images/activity.png) | ![CrossDevice 工作台深色主题](docs/images/workspace-dark.png) |
 
-### 依赖
+## 跨平台终端工具
 
-- Rust stable（`rust-toolchain.toml` 已声明，1.80+）
-- Linux X11：`xrandr`、`xrdb`、`libx11`、`libxtst`
-- 桌面壳 / 打包：`libwebkit2gtk-4.1-dev`、`libxdo-dev`、`libayatana-appindicator3-dev`、`librsvg2-dev`
+<code>cd-peer</code> 使用当前的 QUIC 配对协议。它适合在 Linux 与 Mac 之间配对和传送文件，也可用于不需要图形界面的机器。Mac 应用已经内置同版本的工具。
 
-```bash
-# Ubuntu
-sudo apt install -y libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev
-```
+<pre><code>cargo build --locked --release -p cd-sync --bin cd-peer</code></pre>
 
-### 构建与测试
+在接收端开启服务。把地址替换成接收设备的局域网 IP。
 
-```bash
-cargo build --release
-cargo test --workspace
-cargo fmt --check
-cargo clippy --workspace --all-targets -- -D warnings
-```
+<pre><code>peer=./target/release/cd-peer
+profile="$HOME/.crossdevice/linux"
+name="Linux 工作站"
+"$peer" "$profile" "$name" serve 0.0.0.0:49181 "$HOME/Downloads/CrossDevice"</code></pre>
 
-### 启动 daemon
+在 Mac 工作台选择「本机收件箱」并开启接收后，发送端可在对方同意配对后发送单个文件。
 
-```bash
-# 本机
-cargo run -- daemon run
+<pre><code>peer=./target/release/cd-peer
+profile="$HOME/.crossdevice/studio"
+name="Studio Mac"
+"$peer" "$profile" "$name" pair 192.168.1.20:49180
+"$peer" "$profile" "$name" peers
+"$peer" "$profile" "$name" send 192.168.1.20:49181 PEER_FINGERPRINT ./报告.pdf</code></pre>
 
-# 指定端口与设备名
-cargo run -- daemon run --bind 0.0.0.0:7823 --http-bind 127.0.0.1:7824 --device-name "Studio 4K"
+接收端在完整接收、校验文件长度与 BLAKE3 摘要，并复核设备信任之后才保存文件。同名文件会被拒收，单文件上限为 4 GiB。Windows 工具的构建状态会由工作流检查，终端和原生界面的能力请以[平台一览](#平台一览)为准。
 
-# 主动连接另一台 daemon
-cargo run -- daemon run --peer 192.168.1.20:7823
-```
+## Linux X11 工作台
 
-浏览器打开 `http://127.0.0.1:7824/`，在控制台完成 SAS 批准、布局编辑、文件发送和传输控制。
+同一工作区还包括早期 Linux X11 实现，涵盖共享屏幕布局、鼠标键盘交接、系统剪贴板、目录传输、设备白名单以及浏览器控制台。图形壳使用 Tauri。
 
-### 桌面壳
+这套工作台仍然可以从源码构建。历史安装包可在 [Releases](https://github.com/zytor007/CrossDevice/releases/tag/v0.1.0) 查看。它只包含 Linux amd64 的 Debian 包，面向早期 Linux 工作台，不包含当前 macOS 应用。
 
-```bash
-cargo build -p cd-ui --release
-./target/release/crossdev-ui
-```
+旧版 Linux 架构、HTTP 控制台、自检命令和已知平台限制收录在 [Linux X11 开发说明](docs/linux.md)。产品规格与详细实施方案可继续查看[产品规格](docs/PRODUCT_SPEC.md)和[实施方案](docs/IMPLEMENTATION_PLAN.md)。
 
-桌面壳默认连接 `http://127.0.0.1:7824/`；若 daemon 未运行，会优先拉起同目录的 `crossdev`。可用 `CROSSDEV_CONSOLE` 指向其他控制台地址。
+## 架构与信任
 
-### Debian 安装包
+当前工作区有两条有意分开的产品路径。
 
-也可以直接从 [Releases](https://github.com/zytor007/CrossDevice/releases) 下载已构建的 `Crossdev_0.1.0_amd64.deb`。
+| 目录 | 用途 |
+| --- | --- |
+| <code>crates/cd-core</code>、<code>cd-proto</code>、<code>cd-transport</code>、<code>cd-sync</code>、<code>cd-store</code> | macOS 工作台和跨平台 <code>cd-peer</code> 使用的主路径 |
+| <code>crates/cd-x11-*</code>、<code>cd-daemon</code>、<code>cd-ui</code> | 保留原有 Rust crates 包名后的 Linux X11 工作台 |
+| <code>macos/</code> | SwiftUI 工作台、原生便笺、构建脚本与桌面集成测试 |
+| <code>docs/</code> | 用户指南、平台说明、规格文档与界面截图 |
 
-```bash
-cargo install tauri-cli --version "^2"
-cd crates/cd-ui
-cargo tauri build --bundles deb
-```
+当前设备配对使用双方核验的六位代码与固定设备证书。QUIC 连接使用双向 TLS。设备信息和活动记录保存在本机。文件在完成完整性校验和信任检查后才写入收件目录。两个工作区仍有不同的协议、设备记录和实现入口，后续跨版本互操作需要单独设计与验证。
 
-产物：`target/release/bundle/deb/Crossdev_0.1.0_amd64.deb`，包含：
+## 开发与验证
 
-- `/usr/bin/crossdev`（daemon）
-- `/usr/bin/crossdev-ui`（桌面壳）
-- `/usr/lib/systemd/user/crossdev.service`
-- 桌面入口与图标
+常用检查命令如下。
 
-## 自检
+<pre><code>cargo fmt --all -- --check
+cargo test --locked --workspace --exclude cd-ui
+cargo clippy --locked --workspace --exclude cd-ui --all-targets -- -D warnings
+./macos/test.sh --windows</code></pre>
 
-所有关键路径都有可重复的自检：
+Linux X11 图形壳的构建还需要 WebKitGTK、X11 与指示器开发包。CI 会检查 Linux 工作区、macOS 应用，并在 Windows runner 上编译和测试 MSVC 终端目标。Linux 输入泵需要带 X11 的桌面会话。Mac 原生面板测试也需要 macOS。
 
-```bash
-cargo run -- daemon self-test      # 配对 / 剪贴板 / 文件 / 续传 / 冲突 / 取消 / 暂停 / 撤销 / 布局
-cargo run -- files roundtrip       # manifest、块去重、断点续跑、冲突重命名
-cargo run -- sync self-test        # QUIC + SAS + C2 全链路
-cargo run -- link self-test        # C0/C1 通道
-cargo run -- clipboard self-test   # 防回环 + C2
-cargo run -- input self-test       # X11 捕获 + XTest 注入闭环
-cargo run -- geometry --air both   # 4K ↔ Air 共享边与速度校验
-```
+## 路线图
 
-## HTTP API 摘要
+- 在保留 Linux X11 桌面能力的同时，继续完成主路径的 Linux 适配。
+- 通过独立的 Windows Rust 构建检查，逐步验证 Windows 上的配对与文件传输。
+- 规划两条现有 QUIC 实现之间的设备互操作与数据迁移。
+- 为 Windows 输入和桌面界面设计并验证原生后端。
 
-| 方法 | 路径 | 作用 |
-|---|---|---|
-| GET | `/api/status` | 本机、对端、传输、冲突、剪贴板快照 |
-| GET | `/api/events` | SSE 实时事件流 |
-| GET | `/api/devices` | 白名单设备 |
-| POST | `/api/devices/<id>/revoke` | 撤销设备并断开会话 |
-| GET | `/api/transfers` | 传输历史 |
-| POST | `/api/transfers/<id>/pause` `/resume` `/cancel` | 传输控制 |
-| POST | `/api/files/send` | 发送文件或目录，可带 `clipboard` 意图 |
-| POST | `/api/conflicts/<id>` | 同名冲突决策：rename / overwrite / skip |
-| POST | `/api/settings/files/<policy>` | 同名策略 |
-| POST | `/api/settings/layout` | 设置左右布局与间隙 |
-| POST | `/api/settings/pair` | 共享边、指针速度、边缘阻力 |
-| GET | `/api/diagnostics` | 导出诊断包 |
+## 许可证
 
-## 目录
-
-```text
-crates/            Rust workspace（daemon / 协议 / 传输 / 输入 / 剪贴板 / 文件 / UI）
-docs/             产品规格与实施方案
-docs/images/      README 截图
-prototype/        高保真交互原型（单文件 HTML）
-```
-
-- [产品规格](docs/PRODUCT_SPEC.md)
-- [实施方案](docs/IMPLEMENTATION_PLAN.md)
-- [交互原型](prototype/index.html)
-
-![交互原型](docs/images/prototype.png)
-
-## 已知限制
-
-- **macOS 输入后端**：缺少 Apple SDK，当前环境无法交叉编译验证，尚未实现 CGEventTap / CGEventPost。
-- **Windows 输入后端**：无 Windows 实机；Windows 交叉检查可通过，但原生捕获/注入与跨平台键码映射尚未完成。
-- **Wayland**：当前会话为 X11，portal + libei 未实现。
-- **签名与公证**：无 macOS Developer ID、Windows EV/OV 证书；Debian 包已构建，AppImage 未打包。
-- 文件传输暂不支持目录合并（merge）策略；同名策略支持 rename / overwrite / skip / ask。
-
-## 说明
-
-本项目以“可交付产品”标准推进：每个阶段保持 `fmt`、`clippy -D warnings`、`test` 与 daemon self-test 全绿；无法在当前环境验证的平台能力会明确标注，不虚报为已完成。
-
-## License
-
-[MIT](LICENSE) © 2026 zytor007
+本仓库使用 [MIT License](LICENSE)。

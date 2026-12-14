@@ -3,11 +3,13 @@ name = "cd-input"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Input capture and injection backends (X11 first)"
 
 [dependencies]
 cd-geometry.workspace = true
-cd-proto.workspace = true
+cd-proto = { package = "cd-x11-proto", path = "../cd-x11-proto" }
 thiserror.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]

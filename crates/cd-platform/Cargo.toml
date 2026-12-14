@@ -3,6 +3,8 @@ name = "cd-platform"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Platform monitor detection (X11 xrandr / Xft.dpi) and input backends"
 
 [dependencies]

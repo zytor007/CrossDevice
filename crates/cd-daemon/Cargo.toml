@@ -3,6 +3,8 @@ name = "cd-daemon"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Headless cross-device daemon and diagnostic CLI"
 
 [[bin]]
@@ -11,15 +13,15 @@ path = "src/main.rs"
 
 [dependencies]
 cd-geometry.workspace = true
-cd-proto.workspace = true
-cd-core.workspace = true
+cd-proto = { package = "cd-x11-proto", path = "../cd-x11-proto" }
+cd-core = { package = "cd-x11-core", path = "../cd-x11-core" }
 cd-platform.workspace = true
 cd-input.workspace = true
-cd-transport.workspace = true
+cd-transport = { package = "cd-x11-transport", path = "../cd-x11-transport" }
 cd-clipboard.workspace = true
 cd-files.workspace = true
-cd-store.workspace = true
-cd-sync.workspace = true
+cd-store = { package = "cd-x11-store", path = "../cd-x11-store" }
+cd-sync = { package = "cd-x11-sync", path = "../cd-x11-sync" }
 blake3.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -136,9 +136,28 @@ pub fn path_key(path: &str, target: TargetPlatform) -> String {
     }
 }
 
+/// A single received file name must survive a round trip without any rewriting.
+/// Directory manifests have their own sanitizing and collision policies.
+pub fn is_portable_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 255
+        && !name.ends_with(['.', ' '])
+        && !name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        && !name.chars().any(char::is_control)
+        && !is_windows_reserved(name)
+}
+
 fn is_windows_reserved(name: &str) -> bool {
-    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
-    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or(name)
+        .trim_end()
+        .to_ascii_uppercase();
+    if matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) {
         return true;
     }
     let Some(rest) = stem
@@ -147,7 +166,10 @@ fn is_windows_reserved(name: &str) -> bool {
     else {
         return false;
     };
-    matches!(rest, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
+    matches!(
+        rest,
+        "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+    )
 }
 
 #[cfg(test)]
@@ -191,6 +213,20 @@ mod tests {
             sanitize_component("正常.txt", TargetPlatform::Windows),
             "正常.txt"
         );
+    }
+
+    #[test]
+    fn single_files_and_directory_entries_agree_on_windows_devices() {
+        for name in ["Aux .txt", "lpt³.pdf", "COM¹", "conout$.log", "CONIN$"] {
+            assert!(!is_portable_file_name(name));
+            assert_eq!(
+                sanitize_component(name, TargetPlatform::Windows),
+                format!("_{name}")
+            );
+        }
+        assert!(is_portable_file_name("com10.txt"));
+        assert!(is_portable_file_name(&"文".repeat(85)));
+        assert!(!is_portable_file_name(&"文".repeat(86)));
     }
 
     #[test]

@@ -1,0 +1,13 @@
+[package]
+name = "cd-x11-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Session orchestration: layout state and input ownership state machine"
+
+[dependencies]
+cd-geometry.workspace = true
+cd-proto = { package = "cd-x11-proto", path = "../cd-x11-proto" }
+thiserror.workspace = true

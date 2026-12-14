@@ -1,9 +1,36 @@
-//! QUIC transport: self-signed identity, C0 control stream and C1 datagrams.
+//! QUIC Transport Layer for CrossDevice
+//!
+//! Provides low-level transport primitives for cross-device communication
+//! using QUIC protocol with built-in identity management.
 
-mod error;
 pub mod identity;
-pub mod link;
+pub mod quic;
+mod tls;
 
-pub use error::TransportError;
 pub use identity::Identity;
-pub use link::{DataReceiver, DataSender, DataTransfer, Link, QuicTransport};
+
+/// QUIC connection result type
+pub type ConnectionResult<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// Identity associated with a transport endpoint.
+#[derive(Debug)]
+pub struct Endpoint {
+    /// Our identity
+    pub identity: Identity,
+}
+
+impl Endpoint {
+    pub fn new(identity: Identity) -> Self {
+        Self { identity }
+    }
+
+    /// Get our device ID
+    pub fn device_id(&self) -> String {
+        self.identity.device_id.clone()
+    }
+
+    /// Get our certificate fingerprint
+    pub fn cert_fp(&self) -> String {
+        self.identity.fingerprint()
+    }
+}

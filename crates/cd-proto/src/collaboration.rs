@@ -1,0 +1,74 @@
+//! Application messages exchanged after mutual authorization.
+
+use serde::{Deserialize, Serialize};
+
+pub const COLLAB_VERSION: u16 = 1;
+
+#[derive(Debug, Serialize, Deserialize)]
+pub enum FileRequest {
+    Offer {
+        version: u16,
+        name: String,
+        bytes: u64,
+    },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub enum FileReply {
+    Ready,
+    Saved,
+    Rejected(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum InputEvent {
+    Text(String),
+    Move { x: u16, y: u16 },
+    Click(Button),
+    Scroll(i16),
+    Key(EditKey),
+}
+
+impl InputEvent {
+    pub fn is_valid(&self) -> bool {
+        match self {
+            Self::Text(text) => {
+                !text.is_empty() && text.len() <= 4096 && !text.chars().any(char::is_control)
+            }
+            Self::Scroll(lines) => (-120..=120).contains(lines),
+            _ => true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Button {
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EditKey {
+    Enter,
+    Tab,
+    Backspace,
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+/// The controller allocates a new serial number for each handoff on this stream.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub enum InputFrame {
+    Hello { version: u16 },
+    Ready { inbox: bool },
+    Offer(u64),
+    Granted(u64),
+    Rejected(u64),
+    Release(u64),
+    Released(u64),
+    Input { serial: u64, event: InputEvent },
+    Heartbeat,
+    End,
+}

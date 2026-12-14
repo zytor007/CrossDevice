@@ -1,22 +1,27 @@
-//! High-level sync protocols layered on cd-transport.
+//! CrossDevice QUIC Synchronization Library
+//!
+//! Implements secure cross-device synchronization using QUIC transport
+//! with SAS-based pairing verification and persistent device whitelisting.
 
-mod cancel;
-mod clipboard;
-mod error;
-mod files;
-mod pairing;
+pub mod input;
+pub mod network;
+pub mod pairing;
+pub mod store;
+pub mod transfer;
+pub mod transport;
 
-pub use cancel::CancelToken;
-pub use clipboard::{receive_clipboard, send_clipboard};
-pub use error::SyncError;
-pub use files::{
-    receive_skipped_from_manifest, receive_tree, receive_tree_from_manifest,
-    receive_tree_from_manifest_with_side, receive_tree_from_manifest_with_side_and_cancel,
-    receive_tree_with_cache, receive_tree_with_progress, send_file, send_file_with_side,
-    send_file_with_side_and_cancel, send_tree, send_tree_with_config, send_tree_with_side,
-    send_tree_with_side_and_cancel, ReceiveReport, SendReport, CHUNK_BYTES,
-};
+// Re-export key types
 pub use pairing::{
-    pair, pair_begin_initiator, pair_begin_responder, pair_finish_initiator, pair_finish_responder,
-    sha256_bytes, sha256_hex, PairOutcome, PairPreview,
+    PairBegin, PairConfirm, PairOutcome, PairPreview, PairingError, PairingMachine, Result,
 };
+
+pub use cd_transport::identity::Identity;
+pub use network::{NetworkError, NetworkNode, PairingPrompt, TrustedConnection};
+pub use store::{InMemoryStore, Store, StoreConfig};
+pub use transport::TransportLayer;
+
+/// Version information
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Default pairing timeout in seconds
+pub const DEFAULT_PAIRING_TIMEOUT_SECS: u64 = 60;

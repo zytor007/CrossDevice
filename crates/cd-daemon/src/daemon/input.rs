@@ -180,7 +180,7 @@ fn run(
             );
         }
 
-        if tick % 4 == 0 {
+        if tick.is_multiple_of(4) {
             let actions =
                 lock_ownership(&ownership).handle(OwnershipEvent::Tick { at_ms: now_ms() });
             perform_actions(actions, &local_id, &registry, &status, &ownership);

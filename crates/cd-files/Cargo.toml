@@ -3,6 +3,8 @@ name = "cd-files"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Directory manifests, cross-platform path safety, conflicts and transfer tasks"
 
 [dependencies]

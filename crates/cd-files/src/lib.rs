@@ -19,8 +19,8 @@ pub use conflict::{
 pub use copy::{copy_tree, join_rel, partial_path, CopyError, CopyReport};
 pub use manifest::{FileEntry, Manifest, ManifestIssue};
 pub use path::{
-    normalize_rel_path, normalize_root_name, path_key, sanitize_component, sanitize_rel_path,
-    PathError, TargetPlatform,
+    is_portable_file_name, normalize_rel_path, normalize_root_name, path_key, sanitize_component,
+    sanitize_rel_path, PathError, TargetPlatform,
 };
 pub use scan::{scan_dir, ScanError};
 pub use task::{TransferError, TransferState, TransferTask};

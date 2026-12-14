@@ -699,12 +699,12 @@ impl Shared {
     }
 
     pub fn stop_input_pump(&self) {
-        let handle = self
+        // Release the mutex before the Linux handle joins its worker thread.
+        let _handle = self
             .input
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
             .take();
-        drop(handle);
     }
 
     /// Snapshot of everything support needs to diagnose a daemon: runtime

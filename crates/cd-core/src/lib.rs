@@ -1,14 +1,13 @@
-//! Session orchestration: layout lifecycle and input ownership.
+//! CrossDevice Core Library
+//!
+//! Provides fundamental functionality for cross-device input ownership management.
 
-mod layout_state;
-mod ownership;
-mod pairing;
-mod session;
+pub mod ownership;
 
-pub use layout_state::LayoutState;
 pub use ownership::{
     OwnershipAction, OwnershipEvent, OwnershipMachine, OwnershipState, SuspendReason,
-    HANDOFF_BACK_TIMEOUT_MS, HANDOFF_SLOW_MS, HANDOFF_TIMEOUT_MS,
 };
-pub use pairing::{PairingError, PairingSession, PairingState, PAIRING_TTL_MS};
-pub use session::{Peer, Session};
+
+// Re-export key types for easier access
+pub use instant::Instant;
+pub use ownership::DeviceId;

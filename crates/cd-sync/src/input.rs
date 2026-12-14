@@ -1,0 +1,499 @@
+//! Input routing for a single mutually trusted connection. The receiver approves each handoff.
+
+use crate::{NetworkNode, TrustedConnection};
+use cd_core::ownership::constants::DISCONNECTED_THRESHOLD_MS;
+use cd_core::{Instant, OwnershipEvent as Event, OwnershipMachine, OwnershipState};
+pub use cd_proto::collaboration::{Button, EditKey, InputEvent};
+use cd_proto::collaboration::{InputFrame as Frame, COLLAB_VERSION};
+use cd_transport::quic::{read_frame, write_frame, TransportError};
+use quinn::{RecvStream, SendStream};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use tokio::sync::mpsc;
+use tokio::time::{interval, timeout, MissedTickBehavior};
+
+const LIVENESS: Duration = Duration::from_millis(DISCONNECTED_THRESHOLD_MS);
+const PULSE: Duration = Duration::from_millis(200);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Controller,
+    Receiver,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Local,
+    Pending,
+    Remote,
+    Returning,
+    Suspended,
+}
+
+#[derive(Debug)]
+pub enum Command {
+    Handoff,
+    Edge,
+    Accept(u64),
+    Reject(u64),
+    Return,
+    Take,
+    Suspend,
+    Resume,
+    Fullscreen(bool),
+    Drag(bool),
+    Input(InputEvent),
+    File(PathBuf),
+    Quit,
+}
+
+#[derive(Debug)]
+pub enum Notice {
+    State(Phase, u64),
+    Input(InputEvent),
+    Ignored(&'static str),
+    FileSupport(bool),
+    File {
+        sent: bool,
+        path: PathBuf,
+        bytes: u64,
+    },
+    FileError(String),
+    DropTargetReady,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum InputError {
+    #[error(transparent)]
+    Transport(#[from] TransportError),
+    #[error("input session timed out")]
+    Timeout,
+    #[error("unexpected input protocol message")]
+    Protocol,
+    #[error("peer trust was revoked")]
+    Revoked,
+    #[error("input destination: {0}")]
+    Destination(#[from] std::io::Error),
+}
+
+type Result<T> = std::result::Result<T, InputError>;
+
+struct Routing {
+    machine: OwnershipMachine,
+    role: Role,
+    local: String,
+    peer: String,
+    serial: u64,
+}
+
+impl Routing {
+    fn new(role: Role, local: String, peer: String) -> Self {
+        Self {
+            machine: OwnershipMachine::new(local.clone()),
+            local,
+            peer,
+            role,
+            serial: 0,
+        }
+    }
+
+    fn phase(&self) -> Phase {
+        match self.machine.current_state() {
+            OwnershipState::LocalOwned => Phase::Local,
+            OwnershipState::HandoffOut { .. } => Phase::Pending,
+            OwnershipState::RemoteOwned { .. } => Phase::Remote,
+            OwnershipState::HandoffBack { .. } => Phase::Returning,
+            OwnershipState::Suspended { .. } => Phase::Suspended,
+        }
+    }
+
+    fn take(&mut self) {
+        self.machine.on_event(Event::LocalInputAvailable {
+            device_id: self.local.clone(),
+        });
+    }
+
+    fn accepted(&mut self) {
+        self.machine.on_event(Event::TargetAccepted {
+            target_device: self.peer.clone(),
+        });
+    }
+
+    fn rejected(&mut self) {
+        self.machine.on_event(Event::TargetRejected {
+            target_device: self.peer.clone(),
+        });
+    }
+
+    fn release_frame(&self) -> Frame {
+        match self.role {
+            Role::Controller => Frame::Release(self.serial),
+            Role::Receiver => Frame::Released(self.serial),
+        }
+    }
+
+    fn expire(&mut self, now: Instant) -> Option<Frame> {
+        let phase = self.phase();
+        if self.machine.check_timeouts(now).is_empty() {
+            return None;
+        }
+        // A missing return acknowledgement must never restart forwarding.
+        self.take();
+        Some(match (self.role, phase) {
+            (Role::Receiver, Phase::Pending) => Frame::Rejected(self.serial),
+            _ => self.release_frame(),
+        })
+    }
+
+    fn command(&mut self, cmd: Command) -> std::result::Result<Option<Frame>, &'static str> {
+        use Command as C;
+        let phase = self.phase();
+        let frame = match cmd {
+            C::Handoff | C::Edge if self.role == Role::Controller && phase == Phase::Local => {
+                let target = self.peer.clone();
+                let event = if matches!(cmd, C::Edge) {
+                    Event::CrossEdgeTraversal {
+                        target_device: target,
+                    }
+                } else {
+                    Event::ReleaseOwnership {
+                        to_device: Some(target),
+                    }
+                };
+                self.machine.on_event(event);
+                if self.phase() != Phase::Pending {
+                    return Err("edge crossing blocked");
+                }
+                self.serial += 1;
+                Frame::Offer(self.serial)
+            }
+            C::Accept(id) | C::Reject(id)
+                if self.role == Role::Receiver && phase == Phase::Pending && id == self.serial =>
+            {
+                if matches!(cmd, C::Accept(_)) {
+                    self.accepted();
+                    Frame::Granted(id)
+                } else {
+                    self.rejected();
+                    Frame::Rejected(id)
+                }
+            }
+            C::Input(event) if self.role == Role::Controller && phase == Phase::Remote => {
+                if !event.is_valid() {
+                    return Err("invalid input");
+                }
+                Frame::Input {
+                    serial: self.serial,
+                    event,
+                }
+            }
+            C::Return if self.role == Role::Controller && phase == Phase::Remote => {
+                self.machine.on_event(Event::ReturnShortcutPressed {
+                    from_device: self.peer.clone(),
+                });
+                Frame::Release(self.serial)
+            }
+            C::Take if matches!(phase, Phase::Pending | Phase::Remote | Phase::Returning) => {
+                self.take();
+                self.release_frame()
+            }
+            C::Suspend => {
+                self.machine.on_event(Event::SystemInterrupt);
+                return Ok(
+                    matches!(phase, Phase::Pending | Phase::Remote | Phase::Returning)
+                        .then(|| self.release_frame()),
+                );
+            }
+            C::Resume => {
+                self.machine.on_event(Event::ScreenUnlocked);
+                return Ok(None);
+            }
+            C::Fullscreen(on) => {
+                self.machine.on_event(if on {
+                    Event::FullscreenActivated { is_local: true }
+                } else {
+                    Event::FullscreenDeactivated
+                });
+                return Ok(None);
+            }
+            C::Drag(on) => {
+                self.machine.on_event(if on {
+                    Event::FileDragStarted {
+                        cursor_device: self.local.clone(),
+                    }
+                } else {
+                    Event::FileDragCancelled
+                });
+                if on {
+                    self.machine.on_event(Event::HoverDetected {
+                        hovered_device: self.peer.clone(),
+                    });
+                }
+                return Ok(None);
+            }
+            _ => return Err("command unavailable in the current state"),
+        };
+        Ok(Some(frame))
+    }
+
+    fn incoming(
+        &mut self,
+        frame: Frame,
+        notify: &mut impl FnMut(Notice) -> std::io::Result<()>,
+    ) -> Result<Option<Frame>> {
+        let phase = self.phase();
+        let reply = match (self.role, frame) {
+            (Role::Receiver, Frame::Offer(id)) if id > self.serial => {
+                if !matches!(phase, Phase::Local | Phase::Suspended) {
+                    return Err(InputError::Protocol);
+                }
+                self.serial = id;
+                if phase == Phase::Suspended {
+                    return Ok(Some(Frame::Rejected(id)));
+                }
+                self.machine.on_event(Event::ReleaseOwnership {
+                    to_device: Some(self.peer.clone()),
+                });
+                None
+            }
+            (Role::Controller, Frame::Granted(id))
+                if id == self.serial && phase == Phase::Pending =>
+            {
+                self.accepted();
+                None
+            }
+            (Role::Controller, Frame::Rejected(id))
+                if id == self.serial && phase == Phase::Pending =>
+            {
+                self.rejected();
+                None
+            }
+            (Role::Receiver, Frame::Release(id)) if id == self.serial => {
+                self.take();
+                Some(Frame::Released(id))
+            }
+            (Role::Controller, Frame::Released(id)) if id == self.serial => {
+                if phase == Phase::Returning {
+                    self.machine.on_event(Event::OwnershipReturned {
+                        from_device: self.peer.clone(),
+                    });
+                } else {
+                    self.take();
+                }
+                None
+            }
+            (Role::Receiver, Frame::Input { serial, event })
+                if serial == self.serial && phase == Phase::Remote =>
+            {
+                if !event.is_valid() {
+                    return Err(InputError::Protocol);
+                }
+                notify(Notice::Input(event))?;
+                None
+            }
+            // The peer can already have written input or a reply when we take back or time out.
+            (Role::Receiver, Frame::Input { serial, .. } | Frame::Release(serial))
+            | (
+                Role::Controller,
+                Frame::Granted(serial) | Frame::Rejected(serial) | Frame::Released(serial),
+            ) if serial <= self.serial => None,
+            (_, Frame::Heartbeat) => None,
+            _ => return Err(InputError::Protocol),
+        };
+        Ok(reply)
+    }
+}
+
+async fn send_frame(send: &mut SendStream, frame: &Frame) -> Result<()> {
+    timeout(LIVENESS, write_frame(send, frame))
+        .await
+        .map_err(|_| InputError::Timeout)??;
+    Ok(())
+}
+
+async fn negotiate(
+    session: &TrustedConnection,
+    role: Role,
+    inbox: bool,
+) -> Result<(SendStream, RecvStream, bool)> {
+    let hello = Frame::Hello {
+        version: COLLAB_VERSION,
+    };
+    let streams = match role {
+        Role::Controller => {
+            let (mut send, mut recv) = session
+                .connection
+                .open_bi()
+                .await
+                .map_err(TransportError::from)?;
+            write_frame(&mut send, &hello).await?;
+            let Frame::Ready { inbox } = read_frame::<Frame>(&mut recv).await? else {
+                return Err(InputError::Protocol);
+            };
+            (send, recv, inbox)
+        }
+        Role::Receiver => {
+            let (mut send, mut recv) = session
+                .connection
+                .accept_bi()
+                .await
+                .map_err(TransportError::from)?;
+            if read_frame::<Frame>(&mut recv).await? != hello {
+                return Err(InputError::Protocol);
+            }
+            write_frame(&mut send, &Frame::Ready { inbox }).await?;
+            (send, recv, false)
+        }
+    };
+    Ok(streams)
+}
+
+async fn next_frame(
+    mut recv: RecvStream,
+) -> (RecvStream, std::result::Result<Frame, TransportError>) {
+    let frame = read_frame(&mut recv).await;
+    (recv, frame)
+}
+
+/// Run until either user quits, the peer disappears, or trust is revoked.
+/// Every exit publishes the final local routing state, including I/O errors.
+pub async fn run_session(
+    node: &NetworkNode,
+    session: &TrustedConnection,
+    role: Role,
+    inbox: Option<&Path>,
+    mut commands: mpsc::Receiver<Command>,
+    mut notify: impl FnMut(Notice) -> std::io::Result<()>,
+) -> Result<()> {
+    let (mut send, recv, peer_inbox) = timeout(
+        Duration::from_secs(10),
+        negotiate(session, role, inbox.is_some()),
+    )
+    .await
+    .map_err(|_| InputError::Timeout)??;
+    let mut routing = Routing::new(role, node.fingerprint(), session.peer_fingerprint.clone());
+    let mut pulse = interval(PULSE);
+    pulse.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut last_seen = Instant::now();
+    let mut ending = false;
+    let mut reported = (Phase::Local, 0);
+    notify(Notice::State(reported.0, 0))?;
+    notify(Notice::FileSupport(peer_inbox))?;
+    let mut sending = tokio::task::JoinSet::new();
+    let receive_file = || crate::transfer::receive_in_session(node, session, inbox);
+    let mut receiving = Box::pin(receive_file());
+    // Keep half-read frames alive across timer ticks and local commands.
+    let mut incoming = Box::pin(next_frame(recv));
+    let result = async {
+        loop {
+            let update = tokio::select! {
+                received = &mut receiving, if !ending && inbox.is_some() && session.connection.close_reason().is_none() => {
+                    match received {
+                        Ok((path, bytes)) => notify(Notice::File { sent: false, path, bytes })?,
+                        Err(error) => notify(Notice::FileError(error.to_string()))?,
+                    }
+                    receiving.as_mut().set(receive_file());
+                    None
+                }
+                Some(result) = sending.join_next(), if !sending.is_empty() => {
+                    let (path, transfer) = result.map_err(std::io::Error::other)?;
+                    match transfer {
+                        Ok(bytes) => notify(Notice::File { sent: true, path, bytes })?,
+                        Err(error) => notify(Notice::FileError(format!("{error}")))?,
+                    }
+                    None
+                }
+                _ = pulse.tick() => {
+                    if last_seen.elapsed() >= LIVENESS { return Err(InputError::Timeout); }
+                    if !node.is_peer_trusted(&session.peer_fingerprint) { return Err(InputError::Revoked); }
+                    if routing.machine.take_ready_drop_target(Instant::now()).is_some() { notify(Notice::DropTargetReady)?; }
+                    if ending { None } else { Some(routing.expire(Instant::now()).unwrap_or(Frame::Heartbeat)) }
+                }
+                (recv, message) = &mut incoming => {
+                    let frame = message?;
+                    if !ending { last_seen = Instant::now(); }
+                    incoming.as_mut().set(next_frame(recv));
+                    if frame == Frame::End {
+                        if !ending {
+                            send_frame(&mut send, &Frame::End).await?;
+                            send.finish().map_err(TransportError::from)?;
+                            let _ = timeout(LIVENESS, session.connection.closed()).await;
+                        }
+                        break;
+                    }
+                    if ending { None } else {
+                        if let Some(expired) = routing.expire(last_seen) { send_frame(&mut send, &expired).await?; }
+                        routing.incoming(frame, &mut notify)?
+                    }
+                }
+                command = commands.recv(), if !ending => {
+                    if let Some(expired) = routing.expire(Instant::now()) { send_frame(&mut send, &expired).await?; }
+                    match command {
+                        Some(Command::File(path)) => {
+                            if !peer_inbox {
+                                notify(Notice::Ignored("the peer has no file inbox"))?;
+                            } else if !sending.is_empty() {
+                                notify(Notice::Ignored("another file is being sent"))?;
+                            } else {
+                                let peer = session.clone();
+                                sending.spawn(async move {
+                                    let result = crate::transfer::send_file(&peer, &path).await;
+                                    (path, result)
+                                });
+                            }
+                            None
+                        }
+                        None | Some(Command::Quit) => {
+                            ending = true;
+                            routing.take();
+                            send_frame(&mut send, &Frame::End).await?;
+                            send.finish().map_err(TransportError::from)?;
+                            None
+                        }
+                        Some(cmd) => match routing.command(cmd) {
+                            Ok(update) => update,
+                            Err(reason) => { notify(Notice::Ignored(reason))?; None }
+                        },
+                    }
+                }
+            };
+            if let Some(frame) = update { send_frame(&mut send, &frame).await?; }
+            let phase = routing.phase();
+            if (phase, routing.serial) != reported {
+                reported = (phase, routing.serial);
+                notify(Notice::State(phase, routing.serial))?;
+            }
+        }
+        Ok(())
+    }.await;
+    session
+        .connection
+        .close(0u32.into(), b"input session ended");
+    if reported.0 != Phase::Local {
+        notify(Notice::State(Phase::Local, routing.serial))?;
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expired_grant_and_return_cannot_restart_input() {
+        let mut state = Routing::new(Role::Controller, "local".into(), "peer".into());
+        assert_eq!(state.command(Command::Handoff), Ok(Some(Frame::Offer(1))));
+        let later = || Instant::now() + Duration::from_secs(8);
+        assert_eq!(state.expire(later()), Some(Frame::Release(1)));
+        let mut no_input = |_| panic!("unexpected input");
+        state.incoming(Frame::Granted(1), &mut no_input).unwrap();
+        assert_eq!(state.phase(), Phase::Local);
+        assert_eq!(state.command(Command::Handoff), Ok(Some(Frame::Offer(2))));
+        state.incoming(Frame::Granted(1), &mut no_input).unwrap();
+        assert_eq!(state.phase(), Phase::Pending);
+        state.incoming(Frame::Granted(2), &mut no_input).unwrap();
+        assert_eq!(state.command(Command::Return), Ok(Some(Frame::Release(2))));
+        assert_eq!(state.expire(later()), Some(Frame::Release(2)));
+        assert_eq!(state.phase(), Phase::Local);
+    }
+}

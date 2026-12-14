@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundleName</key><string>CrossDevice</string>
+    <key>CFBundleDisplayName</key><string>CrossDevice</string>
+    <key>CFBundleExecutable</key><string>CrossDevice</string>
+    <key>CFBundleIdentifier</key><string>app.crossdevice.workspace</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>CrossDevice</string>
+    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>CFBundleLocalizations</key><array><string>zh-Hans</string></array>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSLocalNetworkUsageDescription</key><string>连接同一网络中与你配对的设备，以传送文件和协作编辑便笺。</string>
+    <key>NSBonjourServices</key><array><string>_cd-pair._udp</string></array>
+</dict></plist>

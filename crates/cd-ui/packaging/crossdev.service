@@ -1,6 +1,6 @@
 [Unit]
 Description=Crossdev headless daemon
-Documentation=https://localhost:7824/
+Documentation=http://127.0.0.1:7824/
 After=network.target
 
 [Service]

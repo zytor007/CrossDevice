@@ -29,6 +29,7 @@
       "deb": {
         "files": {
           "/usr/bin/crossdev": "dist/crossdev",
+          "/usr/bin/cd-peer": "dist/cd-peer",
           "/usr/lib/systemd/user/crossdev.service": "packaging/crossdev.service"
         }
       }

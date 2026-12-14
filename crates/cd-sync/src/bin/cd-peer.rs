@@ -1,0 +1,314 @@
+use cd_sync::input::Role;
+use cd_sync::transfer::{receive_file_with_progress, send_file_as};
+use cd_sync::{PairingPrompt, TransportLayer, TrustedConnection};
+use serde_json::json;
+use std::error::Error;
+use std::io::{self, BufRead, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::path::Path;
+use std::time::Duration;
+
+#[path = "peer/input.rs"]
+mod input;
+#[path = "peer/output.rs"]
+mod output;
+use output::Output;
+
+// A force-quit workspace cannot run its normal cleanup. End its listeners and
+// drop any uncommitted transfer when the helper has been reparented by macOS.
+async fn workspace_closed(out: Output) {
+    #[cfg(target_os = "macos")]
+    if let Some(parent) = std::env::var("CROSSDEVICE_WORKSPACE_PID")
+        .ok()
+        .filter(|_| out.events)
+        .and_then(|value| value.parse::<i32>().ok())
+    {
+        extern "C" {
+            fn getppid() -> i32;
+        }
+        while unsafe { getppid() } == parent {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        return;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = out;
+    std::future::pending().await
+}
+
+const USAGE: &str = "cd-peer <profile-dir> <device-name> id\n\
+cd-peer <profile-dir> <device-name> pair-listen <bind-ip:port>\n\
+cd-peer <profile-dir> <device-name> pair <peer-ip:port>\n\
+cd-peer <profile-dir> <device-name> listen <bind-ip:port>\n\
+cd-peer <profile-dir> <device-name> connect <peer-ip:port> <peer-fingerprint>\n\
+cd-peer <profile-dir> <device-name> peers\n\
+cd-peer <profile-dir> <device-name> forget <peer-fingerprint>\n\
+cd-peer <profile-dir> <device-name> receive|serve <bind-ip:port> <inbox-dir>\n\
+cd-peer <profile-dir> <device-name> send <peer-ip:port> <peer-fingerprint> <file> [--as <basename>]\n\
+cd-peer <profile-dir> <device-name> control-listen <bind-ip:port> <peer-fingerprint> [--editor <note.txt>] [--inbox <dir>]\n\
+cd-peer <profile-dir> <device-name> control <peer-ip:port> <peer-fingerprint> [--pad]";
+
+async fn approve(prompt: PairingPrompt, out: Output) -> bool {
+    out.line(
+        json!({"event":"compare", "code":prompt.code, "name":prompt.device_name,
+        "fingerprint":prompt.peer_fingerprint, "address":prompt.remote_address}),
+        format_args!("COMPARE {} {}", prompt.code, prompt.peer_fingerprint),
+    );
+    if !out.events {
+        eprintln!(
+            "Enter the six digits shown on the other device ({:?}), or press Enter to decline.",
+            prompt.device_name
+        );
+    }
+    if io::stdout().flush().is_err() {
+        return false;
+    }
+    // A terminal read can outlive the pairing window. It must not hold up runtime shutdown.
+    let (answer, wait) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let matched = io::stdin().lock().read_line(&mut line).is_ok() && line.trim() == prompt.code;
+        let _ = answer.send(matched);
+    });
+    wait.await.unwrap_or(false)
+}
+
+async fn check_stream(
+    session: TrustedConnection,
+    client: bool,
+    out: Output,
+) -> Result<(), Box<dyn Error>> {
+    let conn = &session.connection;
+    if client {
+        let (mut send, mut recv) = conn.open_bi().await?;
+        send.write_all(b"ping").await?;
+        send.finish()?;
+        if recv.read_to_end(4).await? != b"pong" {
+            return Err("unexpected reply".into());
+        }
+        conn.close(0u32.into(), b"probe complete");
+    } else {
+        let (mut send, mut recv) = conn.accept_bi().await?;
+        if recv.read_to_end(4).await? != b"ping" {
+            return Err("unexpected request".into());
+        }
+        send.write_all(b"pong").await?;
+        send.finish()?;
+        // Keep the server alive until the client has read the reply and closed its connection.
+        match conn.closed().await {
+            quinn::ConnectionError::ApplicationClosed(_) => {}
+            error => return Err(error.into()),
+        }
+    }
+    out.line(
+        json!({"event":"connected", "fingerprint":session.peer_fingerprint}),
+        format_args!("CONNECTED {}", session.peer_fingerprint),
+    );
+    Ok(())
+}
+
+#[tokio::main(flavor = "multi_thread", worker_threads = 2)]
+async fn main() -> std::process::ExitCode {
+    let mut args = std::env::args().skip(1).peekable();
+    let out = Output {
+        events: args.next_if(|arg| arg == "--events").is_some(),
+    };
+    match run(args.collect(), out).await {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            out.error(&e);
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
+    if matches!(args.as_slice(), [help] if help == "--help" || help == "-h") {
+        println!("{USAGE}\nUse --events before <profile-dir> for newline-delimited JSON.");
+        return Ok(());
+    }
+    let [directory, name, operation, rest @ ..] = args.as_slice() else {
+        return Err(USAGE.into());
+    };
+    let valid = match operation.as_str() {
+        "id" | "peers" => rest.is_empty(),
+        "forget" | "pair" | "listen" | "pair-listen" => rest.len() == 1,
+        "connect" | "receive" | "serve" => rest.len() == 2,
+        "send" => rest.len() == 3 || matches!(rest, [_, _, _, flag, _] if flag == "--as"),
+        "control" | "control-listen" => rest.len() >= 2,
+        _ => false,
+    };
+    if !valid {
+        return Err(USAGE.into());
+    }
+    let input_options = if operation.starts_with("control") {
+        input::Options::from_args(operation, &rest[2..]).ok_or(USAGE)?
+    } else {
+        input::Options::default()
+    };
+    input_options.check_platform()?;
+    let local = TransportLayer::open_profile(Path::new(directory), name)?;
+    let id = local.cert_fp();
+    out.line(json!({"event":"identity", "fingerprint":id, "name":local.identity.certificate.device_name}),
+        format_args!("IDENTITY {id}"));
+    if operation == "id" {
+        return Ok(());
+    }
+    if operation == "peers" {
+        for peer in local.trusted_peers()? {
+            out.line(
+                json!({"event":"peer", "fingerprint":peer}),
+                format_args!("PEER {peer}"),
+            );
+        }
+        return Ok(());
+    }
+    if operation == "forget" {
+        local.pairing_machine().forget_peer(&rest[0])?;
+        return Ok(());
+    }
+    let address = rest[0].parse::<SocketAddr>()?;
+    let listening = matches!(
+        operation.as_str(),
+        "listen" | "pair-listen" | "receive" | "serve" | "control-listen"
+    );
+    if operation.starts_with("control") || operation == "send" {
+        cd_proto::decode_fingerprint(&rest[1])?;
+        if !local.is_peer_trusted(&rest[1]) {
+            return Err("pair this peer first".into());
+        }
+    }
+    let inbox = input_options
+        .inbox
+        .or_else(|| matches!(operation.as_str(), "receive" | "serve").then(|| Path::new(&rest[1])));
+    if let Some(inbox) = inbox {
+        std::fs::create_dir_all(inbox)?;
+        if inbox.canonicalize()? == Path::new(directory).canonicalize()? {
+            return Err("choose an inbox separate from the identity directory".into());
+        }
+    }
+    let bind = if listening {
+        address
+    } else {
+        SocketAddr::new(
+            if address.is_ipv4() {
+                IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+            } else {
+                IpAddr::V6(Ipv6Addr::UNSPECIFIED)
+            },
+            0,
+        )
+    };
+    let node = std::sync::Arc::new(local.bind(bind)?);
+    if listening {
+        let address = node.local_addr()?;
+        out.line(
+            json!({"event":"listening", "address":address}),
+            format_args!("LISTENING {address}"),
+        );
+        io::stdout().flush()?;
+    }
+    let operation = async {
+        match operation.as_str() {
+            "pair-listen" | "pair" => {
+                let confirm = |prompt| approve(prompt, out);
+                let result = if listening {
+                    node.accept_pair(confirm).await?
+                } else {
+                    node.pair(address, confirm).await?
+                };
+                let fp = result.peer_cert_fp;
+                out.line(
+                    json!({"event":"paired", "fingerprint":fp}),
+                    format_args!("PAIRED {fp}"),
+                );
+            }
+            "listen" | "connect" => {
+                let session = if listening {
+                    node.accept_trusted().await?
+                } else {
+                    node.connect_trusted(address, &rest[1]).await?
+                };
+                tokio::time::timeout(
+                    Duration::from_secs(10),
+                    check_stream(session, !listening, out),
+                )
+                .await??;
+            }
+            "send" => {
+                let session = node.connect_trusted(address, &rest[1]).await?;
+                let path = Path::new(&rest[2]);
+                let name = rest
+                    .get(4)
+                    .map(String::as_str)
+                    .or_else(|| path.file_name()?.to_str())
+                    .ok_or("expected a UTF-8 file name")?;
+                let result = send_file_as(&session, path, name, |bytes, total| {
+                    out.event(json!({"event":"progress", "bytes":bytes, "total":total}));
+                })
+                .await;
+                session
+                    .connection
+                    .close(0u32.into(), b"file transfer finished");
+                out.file(true, result?, path, &session.peer_fingerprint, false);
+            }
+            "receive" | "serve" => loop {
+                let received: Result<(), Box<dyn Error>> = async {
+                    let session = node.accept_trusted().await?;
+                    let (path, bytes) = receive_file_with_progress(
+                        &node,
+                        &session,
+                        Path::new(&rest[1]),
+                        |path, bytes, total| {
+                            out.event(json!({"event":"receiving", "bytes":bytes, "total":total,
+                            "path":path, "fingerprint":session.peer_fingerprint}));
+                        },
+                    )
+                    .await?;
+                    out.file(false, bytes, &path, &session.peer_fingerprint, false);
+                    Ok(())
+                }
+                .await;
+                if operation == "receive" {
+                    received?;
+                    break;
+                }
+                if let Err(error) = received {
+                    out.error(&error);
+                }
+            },
+            "control" | "control-listen" => {
+                let (session, role) = if listening {
+                    let session = node.accept_trusted().await?;
+                    if session.peer_fingerprint != rest[1] {
+                        session
+                            .connection
+                            .close(1u32.into(), b"unexpected input peer");
+                        return Err("unexpected input peer".into());
+                    }
+                    (session, Role::Receiver)
+                } else {
+                    (
+                        node.connect_trusted(address, &rest[1]).await?,
+                        Role::Controller,
+                    )
+                };
+                input::run(&node, &session, role, &input_options, out).await?;
+            }
+            _ => unreachable!(),
+        }
+        Ok(())
+    };
+    let result = tokio::select! {
+        result = operation => result,
+        _ = workspace_closed(out) => Err("workspace closed".into()),
+        signal = tokio::signal::ctrl_c() => {
+            signal?;
+            Err("interrupted".into())
+        }
+    };
+    // Application receipts are already complete. Bound QUIC's final packet drain,
+    // whose duration also reflects time spent opening a native window.
+    let _ = tokio::time::timeout(Duration::from_secs(2), node.wait_idle()).await;
+    result
+}

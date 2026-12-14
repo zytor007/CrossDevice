@@ -1,0 +1,187 @@
+import AppKit
+import Combine
+import Darwin
+import Foundation
+
+private struct CheckFailure: Error, CustomStringConvertible {
+    let description: String
+    init(_ message: String) { description = message }
+}
+private func check(_ value: @autoclosure () -> Bool, _ message: String) throws {
+    if !value() { throw CheckFailure(message) }
+}
+private func until(_ message: String, _ ready: () -> Bool) throws {
+    let end = Date().addingTimeInterval(20)
+    while !ready() {
+        if Date() >= end { throw CheckFailure("等待超时 · " + message) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+    }
+}
+private func start(_ desk: Workspace, _ action: Action, _ address: String, peer: String = "", path: URL? = nil) throws {
+    if let error = desk.start(action, address: address, peer: peer, path: path) { throw CheckFailure(error) }
+}
+/// Keep tests off well-known user ports. The peer owns the test socket after startup.
+private func loopback() throws -> String {
+    let fd = socket(AF_INET, SOCK_DGRAM, 0)
+    guard fd >= 0 else { throw CheckFailure("无法分配测试 UDP 端口") }
+    defer { close(fd) }
+    var addr = sockaddr_in()
+    addr.sin_family = sa_family_t(AF_INET)
+    addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+    var size = socklen_t(MemoryLayout.size(ofValue: addr))
+    let result = withUnsafeMutablePointer(to: &addr) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { local in
+            guard bind(fd, local, size) == 0 else { return -1 as Int32 }
+            return getsockname(fd, local, &size)
+        }
+    }
+    try check(result == 0, "分配端口失败")
+    return "127.0.0.1:\(UInt16(bigEndian: addr.sin_port))"
+}
+
+@main
+struct WorkspaceCheck {
+    static func main() throws {
+        signal(SIGPIPE, SIG_IGN)
+        setenv("CROSSDEVICE_TEST_BACKGROUND", "1", 1)
+        let executable = URL(fileURLWithPath: CommandLine.arguments[1])
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("crossdevice-check-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let a = Workspace(profile: root.appendingPathComponent("a"), name: "书房 Mac", executable: executable)
+        let b = Workspace(profile: root.appendingPathComponent("b"), name: "工作室 Mac", executable: executable)
+        defer { a.shutdown(); b.shutdown() }
+        try until("读取身份") { !a.refreshing && !b.refreshing }
+        try check(!a.identity.isEmpty && !b.identity.isEmpty && a.identity != b.identity, "两份独立身份")
+        try check(a.peers.isEmpty && b.peers.isEmpty, "首次打开没有预置设备")
+        try check(a.start(.pairJoin, address: "example:123") != nil, "拒绝无效地址")
+
+        func request() throws {
+            let addr = try loopback()
+            try start(b, .pairHost, addr)
+            try until("监听配对") { b.runs[.pair]?.address == addr }
+            try start(a, .pairJoin, addr)
+            try until("两端配对提示") { a.runs[.pair]?.code != nil && b.runs[.pair]?.code != nil }
+        }
+        try request()
+        b.stop(.pair)
+        try until("一端取消，另一端自动退出核对") { a.runs[.pair]?.active == false && b.runs[.pair]?.active == false }
+        try check(a.peers.isEmpty && b.peers.isEmpty, "取消不会建立信任")
+        try request()
+        let correct = a.runs[.pair]!.code!
+        a.confirm(correct == "999999" ? "000000" : "999999")
+        b.confirm(correct)
+        try until("拒绝配对") { a.runs[.pair]?.active == false && b.runs[.pair]?.active == false }
+        try check(a.runs[.pair]?.status == .failed && b.runs[.pair]?.status == .failed && a.peers.isEmpty && b.peers.isEmpty, "错误码不能写入信任")
+        try request()
+        a.confirm(b.runs[.pair]!.code!)
+        b.confirm(a.runs[.pair]!.code!)
+        try until("双方配对与刷新") { !a.refreshing && !b.refreshing && a.runs[.pair]?.status == .success && b.runs[.pair]?.status == .success && a.selected == b.identity && b.selected == a.identity }
+        try check(a.label(b.identity) == b.name && b.suggested(.send, peer: a.identity) == "127.0.0.1:49181", "保存设备名称及实际连接地址")
+        a.rename(b.identity, to: "  设计组 Mac  ")
+        try check(a.label(b.identity) == "设计组 Mac" && a.store.devices[b.identity]?.name == b.name, "本地备注不改变对方真实名称")
+        let bad = root.appendingPathComponent("无效资料")
+        try FileManager.default.createDirectory(at: bad, withIntermediateDirectories: true)
+        try Data("broken".utf8).write(to: bad.appendingPathComponent("identity.json"))
+        let before = a.identity
+        var switched = false
+        a.switchProfile(bad) { switched = true }
+        try until("检查新资料") { !a.refreshing }
+        try check(a.identity == before && a.selected == b.identity && a.problem != nil && !switched,
+                  "损坏资料不能替换可用身份")
+        a.problem = nil
+        print("通过 · 双向核对、拒绝、重试与真实设备身份")
+
+        let inbox = root.appendingPathComponent("接收 目录")
+        let source = root.appendingPathComponent("会议素材 🗂.txt")
+        try Data("一起校对这份文件。\n".utf8).write(to: source)
+        let receive = try loopback()
+        try start(b, .inbox, receive, path: inbox)
+        try until("收件箱监听") { b.runs[.inbox]?.address == receive }
+        var reports: [Int64] = []
+        let observation = b.$runs.sink { runs in
+            if let count = runs[.inbox]?.bytes { reports.append(count) }
+        }
+        defer { observation.cancel() }
+        func send(_ expected: RunStatus) throws {
+            try start(a, .send, receive, peer: b.identity, path: source)
+            try until("发送回执") { a.runs[.send]?.active == false }
+            try check(a.runs[.send]?.status == expected, a.runs[.send]?.detail ?? "没有发送结果")
+        }
+        try send(.success)
+        try until("接收活动") { b.store.activities.contains { $0.path == inbox.appendingPathComponent(source.lastPathComponent).path } }
+        let saved = try Data(contentsOf: inbox.appendingPathComponent(source.lastPathComponent))
+        let original = try Data(contentsOf: source)
+        try check(saved == original && a.runs[.send]?.bytes == Int64(saved.count), "接收文件与进度正确")
+        try check(reports.contains(0) && reports.contains(Int64(saved.count)), "接收端有开始与校验进度")
+        try send(.failed)
+        try check(a.runs[.send]?.detail.contains("同名") == true && b.runs[.inbox]?.active == true, "冲突后仍可继续接收")
+        let empty = root.appendingPathComponent("空文件")
+        try Data().write(to: empty)
+        try start(a, .send, receive, peer: b.identity, path: empty)
+        try until("零字节文件回执") { a.runs[.send]?.status == .success }
+        try check(a.runs[.send]?.bytes == 0 && a.suggested(.send, peer: b.identity) == receive, "记录上次成功端口")
+        var batch: [SendItem] = []
+        let last = root.appendingPathComponent("日程.md")
+        try Data("周三 15:00".utf8).write(to: last)
+        batch.appendFiles([source, last, source])
+        try check(batch.count == 2, "重复拖入的文件只保留一次")
+        try check(SendItem(source, as: "../移出").validation != nil && SendItem(source, as: "CON.txt").validation != nil, "文件名校验")
+        try check(a.start(.send, address: receive, peer: b.identity, files: batch) == nil, "开始批量发送")
+        try until("队列重名后继续") { a.runs[.send]?.active == false }
+        guard let mixed = a.runs[.send] else { throw CheckFailure("缺少批量结果") }
+        try check(mixed.status == .failed && mixed.items.savedCount == 1 && mixed.items.last?.status == .success, "正确区分部分成功")
+        var retry = mixed.items.unsaved
+        try check(retry.count == 1 && retry.first?.url == source, "仅重试未保存的文件")
+        retry[0].name = "会议素材 修订.txt"
+        try check(a.start(.send, address: receive, peer: b.identity, files: retry) == nil, "改名重试")
+        try until("改名保存") { a.runs[.send]?.status == .success && b.runs[.inbox]?.receivedCount == 4 }
+        let second = try Data(contentsOf: inbox.appendingPathComponent(retry[0].name))
+        try check(second == original && a.store.activities.first?.sentName == retry[0].name, "保留源路径和目标名称")
+        let failed = a.store.activities.filter { $0.matches("素材", kind: .file, result: .failed) }
+        try check(failed.count == 2, "关键词、类别、结果组合筛选")
+        a.resend(failed[0])
+        try check(a.sheet == .send && a.draft.first?.url == source && !a.sending, "从记录恢复草稿需确认后发送")
+        a.draft = []
+        a.sheet = nil
+        a.removeActivities(Set(failed.map(\.id)))
+        try check(!a.store.activities.contains { $0.outcome == .failed && $0.kind == .file } &&
+                  FileManager.default.fileExists(atPath: source.path), "只删除记录，保留原文件")
+        print("通过 · 资料切换保护、批量发送、接收进度、改名重试、活动筛选与移除")
+        let cancelled = [SendItem(last, as: "取消 A.md"), SendItem(last, as: "取消 B.md")]
+        try check(a.start(.send, address: receive, peer: b.identity, files: cancelled) == nil, "启动待取消的队列")
+        a.stop(.send)
+        try until("取消队列") { a.runs[.send]?.active == false }
+        try check(!FileManager.default.fileExists(atPath: inbox.appendingPathComponent("取消 B.md").path), "取消后不启动排队文件")
+        b.stop(.inbox)
+        try until("收件箱关闭") { b.runs[.inbox]?.status == .success }
+        print("通过 · 文件回执、中文路径、空文件、重名拒收与停止监听")
+
+        if CommandLine.arguments.contains("--windows") {
+            let note = root.appendingPathComponent("讨论便笺.txt")
+            let addr = try loopback()
+            let binary = root.appendingPathComponent("二进制.txt")
+            try Data([0, 0xff, 0x20]).write(to: binary)
+            try check(b.start(.noteHost, address: addr, peer: a.identity, path: binary) != nil, "提前识别非文本便笺")
+            try start(b, .noteHost, addr, peer: a.identity, path: note)
+            try until("便笺监听") { b.runs[.note]?.address == addr }
+            try start(a, .noteJoin, addr, peer: b.identity)
+            try until("两个原生窗口进入会话") { a.runs[.note]?.phase == "local" && b.runs[.note]?.phase == "local" }
+            a.stop(.note)
+            try until("两端结束会话") { a.runs[.note]?.status == .success && b.runs[.note]?.status == .success }
+            try check(FileManager.default.fileExists(atPath: note.path), "已创建便笺")
+            print("通过 · 从工作台创建、加入、关闭原生便笺会话")
+        }
+
+        let restored = Workspace(profile: a.profile, name: "另一个名称", executable: executable)
+        defer { restored.shutdown() }
+        try until("重开工作台") { !restored.refreshing }
+        try check(restored.name == a.name && restored.selected == b.identity && restored.label(b.identity) == "设计组 Mac" &&
+                  restored.store.activities.count == a.store.activities.count && restored.suggested(.send, peer: b.identity) == receive, "重启后身份、配对、地址和活动保留")
+        restored.forget(b.identity)
+        try until("移除配对") { restored.forgetting == nil && !restored.refreshing && restored.peers.isEmpty }
+        a.refresh()
+        try until("外部撤销信任") { !a.refreshing && a.peers.isEmpty }
+        try check(a.start(.send, address: receive, peer: b.identity, path: source) != nil, "不再授权发送")
+        print("通过 · 重启复用、活动持久化与外部撤销")
+    }
+}

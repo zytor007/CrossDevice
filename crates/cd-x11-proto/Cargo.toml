@@ -1,0 +1,15 @@
+[package]
+name = "cd-x11-proto"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Wire protocol types, C1 input event codec, pairing SAS and error codes"
+
+[dependencies]
+cd-geometry.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+blake3.workspace = true
+thiserror.workspace = true
