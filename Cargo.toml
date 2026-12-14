@@ -72,7 +72,6 @@ cd-transport = { path = "crates/cd-transport" }
 cd-clipboard = { path = "crates/cd-clipboard" }
 cd-files = { path = "crates/cd-files" }
 cd-store = { path = "crates/cd-store" }
-cd-sync = { path = "crates/cd-sync" }
 
 [profile.release]
 lto = "thin"
