@@ -10,10 +10,11 @@
   <a href="README_EN.md">English</a> ·
   <a href="https://github.com/zytor007/CrossDevice/releases">Releases</a> ·
   <a href="docs/platforms.md">跨平台安装与互传</a> ·
-  <a href="#macos-workspace">macOS 工作台</a> ·
-  <a href="#cross-platform-peer">跨平台终端</a> ·
-  <a href="#linux-x11-workspace">Linux X11 工作台</a> ·
-  <a href="#development">开发与验证</a>
+  <a href="#macos-工作台">macOS 工作台</a> ·
+  <a href="#linux-gtk-工作台">Linux GTK 工作台</a> ·
+  <a href="#跨平台终端工具">跨平台终端</a> ·
+  <a href="#linux-x11-工作台">旧版 Linux X11</a> ·
+  <a href="#开发与验证">开发与验证</a>
 </p>
 
 <p align="center">
@@ -28,19 +29,19 @@
   <img alt="MIT license" src="https://img.shields.io/badge/License-MIT-BBE46A?labelColor=1D2928">
 </p>
 
-CrossDevice 面向同一网络中的两台设备。Mac 用户可在原生工作台里配对、批量发送文件，并与另一台设备协作编辑 UTF-8 便笺。共享终端工具 <code>cd-peer</code> 可在 macOS 和 Linux 之间建立可信连接并传送文件。Rust 工作区也保留早期的 Linux X11 工作台，方便在同一个仓库继续推进跨系统支持。
+CrossDevice 在同一网络的可信设备间传送文件。macOS 原生工作台和 Linux GTK 4 工作台共用 <code>cd-peer</code>，两端都能等待配对、连接设备和收发文件。Mac 还支持批量发送与协作便笺。
 
-> **先了解版本关系。** 仓库保留了两套独立协议。macOS 工作台和 <code>cd-peer</code> 使用当前配对协议。Linux X11 工作台和 Releases 中的 <code>v0.1.0</code> Debian 包属于早期 <code>crossdev</code> 版本，使用另一套协议，不能与 <code>cd-peer</code> 直接互连。当前 Windows 目标先覆盖 Rust 终端程序。Windows 原生桌面工作台和输入后端仍在适配。
+> **下载前请注意版本。** 当前协议的三平台安装包尚未发布。Releases 中的 <code>v0.1.0</code> Debian 包属于旧版 Linux X11 工作台，使用独立的 <code>crossdev</code> 协议，不能与当前客户端配对。请先从同一提交构建两端。
 
 ## 平台一览
 
-| 平台 | 当前入口 | 状态 |
+| 平台 | 当前协议入口 | 实测范围 |
 | --- | --- | --- |
-| macOS 13 及以上 | 原生工作台与 <code>cd-peer</code> | 工作台、配对、文件传输和便笺已验证 |
-| Linux | <code>cd-peer</code> 与 Linux X11 <code>crossdev</code> | Mac 与 Linux 的 <code>cd-peer</code> 已完成双向文件传输验证 |
-| Windows | Rust 终端工具目标 | 目标编译已验证，Windows 实机互传仍待验收 |
+| macOS 13 及以上 | SwiftUI 工作台与 <code>cd-peer</code> | 本机配对、文件、原生便笺和 Mac ↔ Linux 双向传输通过 |
+| Linux | GTK 4 工作台与 <code>cd-peer</code> | Debian arm64 容器内通过 Xvfb 和无显示器的 Wayland 测试。GTK 与 Mac 内置程序互传通过 |
+| Windows x86_64 | <code>cd-peer.exe</code> 命令行 | 已交叉链接 GNU 程序和测试程序。MSVC 执行、实机配对与双向传输待验收 |
 
-首次配对、各系统安装方式、PowerShell 示例和防火墙端口见[跨平台安装与互传](docs/platforms.md)。后续版本标签会触发三平台构建，并创建包含二进制包与校验值的草稿 Release。
+[跨平台安装与互传](docs/platforms.md) · [互测矩阵与待验收项](docs/interop.md) · [下个版本的发布说明](docs/RELEASE_NOTES.md)
 
 ## macOS 工作台
 
@@ -63,20 +64,31 @@ open target/macos/CrossDevice.app</code></pre>
 | --- | --- |
 | ![CrossDevice 的文件活动记录](docs/images/activity.png) | ![CrossDevice 工作台深色主题](docs/images/workspace-dark.png) |
 
+## Linux GTK 工作台
+
+在 Debian 或 Ubuntu 的仓库根目录运行以下命令，安装当前用户的应用菜单入口。
+
+<pre><code>sudo apt-get install python3-gi gir1.2-gtk-4.0 librsvg2-common
+cargo build --locked --release -p cd-sync --bin cd-peer
+/usr/bin/python3 linux/install.py target/release/cd-peer</code></pre>
+
+打开 **CrossDevice (cd-peer)**。在「配对设备」核对双方的六位数字，在「收件箱」选择接收目录并开启监听。发送端选择对方指纹，填写收件地址，发送单个文件后等待「对方已保存」。无需安装旧版 Debian 包。
+
 ## 跨平台终端工具
 
 <code>cd-peer</code> 使用当前的 QUIC 配对协议。它适合在 Linux 与 Mac 之间配对和传送文件，也可用于不需要图形界面的机器。Mac 应用已经内置同版本的工具。
 
 <pre><code>cargo build --locked --release -p cd-sync --bin cd-peer</code></pre>
 
-在接收端开启服务。把地址替换成接收设备的局域网 IP。
+在接收端等待配对。双方确认后，再在同一终端启动收件服务。
 
 <pre><code>peer=./target/release/cd-peer
 profile="$HOME/.crossdevice/linux"
 name="Linux 工作站"
+"$peer" "$profile" "$name" pair-listen 0.0.0.0:49180
 "$peer" "$profile" "$name" serve 0.0.0.0:49181 "$HOME/Downloads/CrossDevice"</code></pre>
 
-在 Mac 工作台选择「本机收件箱」并开启接收后，发送端可在对方同意配对后发送单个文件。
+在另一台设备的终端连接上面的监听地址。替换示例 IP 和对方指纹，等收件端显示 LISTENING 后执行最后一行。
 
 <pre><code>peer=./target/release/cd-peer
 profile="$HOME/.crossdevice/studio"
@@ -85,7 +97,7 @@ name="Studio Mac"
 "$peer" "$profile" "$name" peers
 "$peer" "$profile" "$name" send 192.168.1.20:49181 PEER_FINGERPRINT ./报告.pdf</code></pre>
 
-接收端在完整接收、校验文件长度与 BLAKE3 摘要，并复核设备信任之后才保存文件。同名文件会被拒收，单文件上限为 4 GiB。Windows 工具的构建状态会由工作流检查，终端和原生界面的能力请以[平台一览](#平台一览)为准。
+接收端在完整接收、校验文件长度与 BLAKE3 摘要，并复核设备信任之后才保存文件。同名文件会被拒收，单文件上限为 4 GiB。Windows PowerShell 命令见[平台指南](docs/platforms.md)。
 
 ## Linux X11 工作台
 
@@ -101,12 +113,13 @@ name="Studio Mac"
 
 | 目录 | 用途 |
 | --- | --- |
-| <code>crates/cd-core</code>、<code>cd-proto</code>、<code>cd-transport</code>、<code>cd-sync</code>、<code>cd-store</code> | macOS 工作台和跨平台 <code>cd-peer</code> 使用的主路径 |
+| <code>crates/cd-core</code>、<code>cd-proto</code>、<code>cd-transport</code>、<code>cd-sync</code>、<code>cd-store</code> | macOS、GTK 和终端共用的协议与传输逻辑 |
 | <code>crates/cd-x11-*</code>、<code>cd-daemon</code>、<code>cd-ui</code> | 保留原有 Rust crates 包名后的 Linux X11 工作台 |
+| <code>linux/</code> | 当前协议的 GTK 窗口、用户级安装器和双窗口集成测试 |
 | <code>macos/</code> | SwiftUI 工作台、原生便笺、构建脚本与桌面集成测试 |
 | <code>docs/</code> | 用户指南、平台说明、规格文档与界面截图 |
 
-当前设备配对使用双方核验的六位代码与固定设备证书。QUIC 连接使用双向 TLS。设备信息和活动记录保存在本机。文件在完成完整性校验和信任检查后才写入收件目录。两个工作区仍有不同的协议、设备记录和实现入口，后续跨版本互操作需要单独设计与验证。
+当前设备配对使用双方核验的六位代码与固定设备证书。QUIC 连接使用双向 TLS。设备信息和活动记录保存在本机。文件在完成完整性校验和信任检查后才写入收件目录。旧版 X11 工作台单独维护设备记录。
 
 ## 开发与验证
 
@@ -117,14 +130,11 @@ cargo test --locked --workspace --exclude cd-ui
 cargo clippy --locked --workspace --exclude cd-ui --all-targets -- -D warnings
 ./macos/test.sh --windows</code></pre>
 
-Linux X11 图形壳的构建还需要 WebKitGTK、X11 与指示器开发包。CI 会检查 Linux 工作区、macOS 应用，并在 Windows runner 上编译和测试 MSVC 终端目标。Linux 输入泵需要带 X11 的桌面会话。Mac 原生面板测试也需要 macOS。
+Linux X11 图形壳的构建还需要 WebKitGTK、X11 与指示器开发包。CI 已配置 Linux 工作区与 GTK 集成测试、macOS 应用测试和 Windows MSVC 终端测试。实际执行范围见[互测矩阵](docs/interop.md)。Linux 输入泵需要带 X11 的桌面会话。Mac 原生面板测试也需要 macOS。
 
 ## 路线图
 
-- 在保留 Linux X11 桌面能力的同时，继续完成主路径的 Linux 适配。
-- 通过独立的 Windows Rust 构建检查，逐步验证 Windows 上的配对与文件传输。
-- 规划两条现有 QUIC 实现之间的设备互操作与数据迁移。
-- 为 Windows 输入和桌面界面设计并验证原生后端。
+优先完成 Windows MSVC 运行与三组设备互测。Linux 后续补齐设备管理和多文件队列，Windows 原生界面将复用同一套事件接口。跨平台系统剪贴板与键鼠仍在规划，详见[桌面能力与验收条件](docs/interop.md#桌面能力的下一步)。
 
 ## 许可证
 

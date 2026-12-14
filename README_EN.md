@@ -11,8 +11,9 @@
   <a href="https://github.com/zytor007/CrossDevice/releases">Releases</a> ·
   <a href="docs/platforms.md">Cross-platform setup</a> ·
   <a href="#macos-workspace">macOS workspace</a> ·
+  <a href="#linux-gtk-workspace">Linux GTK workspace</a> ·
   <a href="#cross-platform-cli">Cross-platform CLI</a> ·
-  <a href="#linux-x11-workspace">Linux X11 workspace</a> ·
+  <a href="#linux-x11-workspace">Legacy Linux X11</a> ·
   <a href="#development-and-validation">Development</a>
 </p>
 
@@ -28,19 +29,19 @@
   <img alt="MIT license" src="https://img.shields.io/badge/License-MIT-BBE46A?labelColor=1D2928">
 </p>
 
-CrossDevice connects two devices on the same network. Mac users can pair devices, send files in batches, and co-edit a UTF-8 note in the native workspace. The shared `cd-peer` command-line tool establishes trusted connections and transfers files between macOS and Linux. The Rust workspace also retains the earlier Linux X11 workspace so cross-platform development can continue in one repository.
+CrossDevice transfers files between trusted devices on the same network. The native macOS app and Linux GTK 4 workspace share <code>cd-peer</code> for pairing, sending and receiving. Mac users can also send batches and collaborate on a UTF-8 note.
 
-> **Know which version you are using.** The repository currently contains two independent protocol families. The macOS workspace and `cd-peer` use the current pairing protocol. The Linux X11 workspace and the `v0.1.0` Debian package in Releases belong to the earlier `crossdev` version and use a different protocol. They cannot connect directly to `cd-peer`. The current Windows target covers the Rust CLI build. A native Windows desktop workspace and input backend are still in development.
+> **Before downloading** — Build both devices from the same revision for now. The current three-platform packages have not been published. The <code>v0.1.0</code> Debian package on Releases uses the legacy Linux X11 <code>crossdev</code> protocol and cannot pair with current clients.
 
 ## Platform status
 
-| Platform | Current entry point | Status |
+| Platform | Current protocol | Tested scope |
 | --- | --- | --- |
-| macOS 13 or later | Native workspace and `cd-peer` | Workspace, pairing, file transfer, and shared notes verified |
-| Linux | `cd-peer` and the Linux X11 `crossdev` workspace | Bidirectional file transfer between Mac and Linux `cd-peer` verified |
-| Windows | Rust CLI target | Target compilation is verified. Real Windows transfer testing is still pending |
+| macOS 13 or later | SwiftUI app and <code>cd-peer</code> | Local pairing, transfers, native notes and bidirectional Mac ↔ Linux transfers passed |
+| Linux | GTK 4 workspace and <code>cd-peer</code> | Tested with Xvfb and headless Wayland in a Debian arm64 container. GTK exchanged files with the Mac app’s bundled peer |
+| Windows x86_64 | <code>cd-peer.exe</code> CLI | GNU executable and tests cross-linked. MSVC execution and transfers on real Windows machines remain unverified |
 
-See the [cross-platform installation and transfer guide](docs/platforms.md) for first-time pairing, PowerShell examples, and firewall ports. Future version tags build all three platforms and create a draft Release with binaries and checksums.
+[Setup and firewall ports](docs/platforms.md) · [Test matrix](docs/interop.md) · [Upcoming release notes](docs/RELEASE_NOTES.md)
 
 ## macOS workspace
 
@@ -65,6 +66,16 @@ The workspace includes multi-file sending, save receipts, an inbox, shared notes
 | --- | --- |
 | ![CrossDevice file activity](docs/images/activity.png) | ![CrossDevice workspace in dark mode](docs/images/workspace-dark.png) |
 
+## Linux GTK workspace
+
+On Debian or Ubuntu, run these commands from the repository root to install the launcher for your user account.
+
+<pre><code>sudo apt-get install python3-gi gir1.2-gtk-4.0 librsvg2-common
+cargo build --locked --release -p cd-sync --bin cd-peer
+/usr/bin/python3 linux/install.py target/release/cd-peer</code></pre>
+
+Open **CrossDevice (cd-peer)**. Use **Pair** to compare the six digits on both screens. In **Inbox**, choose a folder and start receiving. On the sender, choose the trusted fingerprint, enter the inbox address and send one file. Wait for **Saved by receiver**. The legacy Debian package is independent of this workspace.
+
 ## Cross-platform CLI
 
 `cd-peer` uses the current QUIC pairing protocol. It is suited to pairing and file transfer between Linux and Mac, and to machines without a graphical interface. The Mac app bundles the same version of the tool.
@@ -73,16 +84,17 @@ The workspace includes multi-file sending, save receipts, an inbox, shared notes
 cargo build --locked --release -p cd-sync --bin cd-peer
 ```
 
-Start a receiver. Replace the address with the receiver's LAN IP address.
+Wait for pairing on the receiver. Once both sides confirm, start the inbox in the same terminal.
 
 ```sh
 peer=./target/release/cd-peer
 profile="$HOME/.crossdevice/linux"
 name="Linux workstation"
+"$peer" "$profile" "$name" pair-listen 0.0.0.0:49180
 "$peer" "$profile" "$name" serve 0.0.0.0:49181 "$HOME/Downloads/CrossDevice"
 ```
 
-After enabling the inbox in the Mac workspace and approving pairing, the sender can send a file.
+On the sender, replace the example IP and peer fingerprint. Run the last command after the receiver reports LISTENING.
 
 ```sh
 peer=./target/release/cd-peer
@@ -93,7 +105,7 @@ name="Studio Mac"
 "$peer" "$profile" "$name" send 192.168.1.20:49181 PEER_FINGERPRINT ./report.pdf
 ```
 
-The receiver saves a file only after receiving it completely, checking its length and BLAKE3 digest, and confirming the peer is still trusted. Existing filenames are rejected. The single-file limit is 4 GiB. The Windows build status is checked by CI. See [platform status](#platform-status) for current CLI and native workspace support.
+The receiver saves a file only after receiving it completely, checking its length and BLAKE3 digest, and confirming the peer is still trusted. Existing filenames are rejected. The single-file limit is 4 GiB. See the [setup guide](docs/platforms.md) for PowerShell commands.
 
 ## Linux X11 workspace
 
@@ -109,16 +121,17 @@ The workspace keeps two deliberate product paths.
 
 | Directory | Purpose |
 | --- | --- |
-| `crates/cd-core`, `cd-proto`, `cd-transport`, `cd-sync`, `cd-store` | Main path for the macOS workspace and cross-platform `cd-peer` |
+| `crates/cd-core`, `cd-proto`, `cd-transport`, `cd-sync`, `cd-store` | Shared protocol and transfer logic for macOS, GTK and CLI |
 | `crates/cd-x11-*`, `cd-daemon`, `cd-ui` | Linux X11 workspace, retaining its original Rust crate names |
+| `linux/` | Current GTK workspace, user installer and two-window integration test |
 | `macos/` | SwiftUI workspace, native notes, build scripts, and desktop integration tests |
 | `docs/` | User guide, platform notes, specifications, and screenshots |
 
-Current pairing uses a six-digit code verified by both users and a pinned device certificate. QUIC connections use mutual TLS. Device details and activity records are stored locally. Files are written to the inbox only after integrity and trust checks pass. The two workspaces still have separate protocols, device records, and implementation entry points. Interoperability across versions needs its own design and validation.
+Current pairing uses a six-digit code verified by both users and a pinned device certificate. QUIC connections use mutual TLS. Device details and activity records are stored locally. Files are written to the inbox only after integrity and trust checks pass. The legacy X11 application maintains separate device records.
 
 ## Development and validation
 
-Common checks:
+Run the Rust checks on a development machine and the app test on macOS.
 
 ```sh
 cargo fmt --all -- --check
@@ -127,14 +140,11 @@ cargo clippy --locked --workspace --exclude cd-ui --all-targets -- -D warnings
 ./macos/test.sh
 ```
 
-Building the Linux X11 graphical shell also requires WebKitGTK, X11, and indicator development packages. CI checks the Linux workspace, builds and tests the macOS app, and compiles and tests the Windows MSVC CLI target on a Windows runner. The Linux input event loop requires an X11 desktop session. Native Mac panel tests also require macOS.
+Building the Linux X11 graphical shell also requires WebKitGTK, X11, and indicator development packages. CI is configured to check Linux and GTK, build and test the macOS app, and run the MSVC CLI tests on Windows. See the [test matrix](docs/interop.md) for executed checks. The Linux input event loop requires an X11 desktop session. Native Mac panel tests also require macOS.
 
 ## Roadmap
 
-- Continue Linux support in the current main path while preserving the Linux X11 desktop workspace.
-- Expand Windows verification for pairing and file transfer through the Rust CLI build.
-- Design device interoperability and data migration between the two existing QUIC implementations.
-- Design and validate native Windows input and desktop backends.
+Verify the MSVC build and all three OS pairs on real machines. Next steps include device management and a file queue on Linux, a native Windows workspace using the same events, and opt-in clipboard and input support. See the [desktop acceptance criteria](docs/interop.md#桌面能力的下一步).
 
 ## License
 
