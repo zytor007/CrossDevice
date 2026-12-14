@@ -1,6 +1,6 @@
 # 跨平台安装与互传
 
-macOS 工作台、Linux GTK 4 工作台和终端工具 `cd-peer` 使用相同的 QUIC 双向 TLS、配对和文件协议。Mac 与 Linux 已双向传输。Windows GNU 的 x86_64 程序和测试程序已交叉链接，Windows MSVC 执行结果与两组 Windows 实机互传均待验证。详见[互测矩阵](interop.md)。
+macOS SwiftUI、Linux GTK 4、Windows WPF 和终端工具共用 `cd-peer` 的 QUIC 双向 TLS、配对和文件传输逻辑。Mac 与同机 Debian 容器已双向传输。Windows 窗口和 GNU 命令行已交叉构建，MSVC 执行和两组 Windows 实机互传待验证。详见[互测矩阵](interop.md)。
 
 [GitHub Releases](https://github.com/zytor007/CrossDevice/releases) 中的 `v0.1.0` Debian 包属于[旧版 Linux X11 工作台](linux.md)。它使用 `crossdev` 协议，不能和当前 `cd-peer` 直接配对。当前协议的三平台包尚未发布。现在请从同一提交构建两端。
 
@@ -19,7 +19,7 @@ open target/macos/CrossDevice.app
 
 ### Linux GTK 4
 
-Debian 或 Ubuntu 上用系统 Python 运行。以下最后两行分别用于直接启动和安装应用菜单入口，可任选一种。
+在 Debian 12 或更新版本、Ubuntu 24.04 等提供 GTK 4.8 以上版本的系统上使用系统 Python。以下最后两行分别用于直接启动和安装应用菜单入口，可任选一种。
 
 ```sh
 sudo apt-get install python3-gi gir1.2-gtk-4.0 librsvg2-common
@@ -32,8 +32,30 @@ cargo build --locked --release -p cd-sync --bin cd-peer
 
 - **配对设备**。一台选择「在本机等待」，另一台填入前者的局域网 IP 和配对端口，例如 `192.168.1.20:49180`，然后选择「连接对方」。两边核对六位数字并手动输入对方屏幕上的数字。不一致时立即取消。等待窗口为 60 秒。
 - **收件箱**。选定目录并开启收件。所有已配对设备都可以向该目录发送文件。停止收件或关闭窗口会停止监听。
-- **发送文件**。选中接收设备的完整指纹，填入其收件地址，例如 `192.168.1.20:49181`，选择一个文件并发送。进度到 100% 后仍需等待「对方已保存」。
+- **发送文件**。选中接收设备的完整指纹，填入其收件地址，例如 `192.168.1.20:49181`，多选或拖入文件，确认目标名称后发送队列。单项重名可改名后重试。进度到 100% 后仍需等待「对方已保存」。
 - 已经用当前 CLI 配对过的 Linux 设备可在启动时加 `--profile "$HOME/.crossdevice/studio"` 复用该设备的资料。`--name` 只在创建身份时生效。`--inbox`、`--pair-bind` 和 `--inbox-bind` 可调整目录和本机监听地址。关闭已有窗口再用新参数启动。
+
+备注、收件目录、地址、显示名、亮暗主题和最近 100 条活动保存在资料目录的 `gtk.json`。本机显示名只影响本机界面。运行 `./linux/package.sh target/release/cd-peer` 可生成当前架构的用户安装包，在临时目录验证安装与更新。打包需 GNU tar 和 `desktop-file-utils`。
+
+### Windows WPF 工作台
+
+Windows x64 使用 .NET 10 WPF。系统提供原生文件和文件夹选择器、剪贴板与拖放接口。Fluent 主题跟随系统，窗口声明了 PerMonitorV2。把事件适配和队列留在独立的 .NET 库里，可以在其他系统用真实进程验证，WPF 运行仍需要 Windows。
+
+安装 PowerShell 7.3 或更高版本、.NET 10 SDK、Visual Studio C++ Build Tools、Windows SDK，以及 Rust stable 的 `x86_64-pc-windows-msvc` 工具链。用 `pwsh` 在项目根目录运行。
+
+```powershell
+./windows/build.ps1
+./target/windows/CrossDevice.exe
+# 关闭工作台后测试并打包
+./windows/test.ps1
+./windows/package.ps1
+```
+
+构建输出在 `target/windows`。工作台自带 .NET 运行时，`CrossDevice.exe` 与匹配的 `cd-peer.exe` 要放在同一目录。首次启动在 `%LOCALAPPDATA%\CrossDevice\Desktop` 下初始化独立身份。设备列表从 helper 读取，`desktop.json` 只保存界面信息、设备备注、历史地址、收件目录和最近 100 条活动。默认接收位置是用户主目录下的 `Downloads\CrossDevice`。
+
+「配对设备」可发起、等待、确认、取消、保存备注与撤销信任。「发送文件」可选择或拖入多份文件，修改收件文件名、单项重试或取消队列。「本机收件箱」中停止收件后可更改目录。退出会关闭后台任务。切换协作页会取消当前单次授权或输入会话。
+
+`test.ps1` 构建 MSVC release 程序，执行 Rust 进程测试与 C# 双资料目录测试，再用独立临时资料打开 WPF 窗口，检查身份、页面、缩放与关闭。打包脚本输出到 `target/dist`，逐项解压比对后生成 SHA-256。仍需在 Windows 实际确认系统主题、高 DPI、中文输入、选择器、剪贴板、关闭后的端口和防火墙提示。
 
 ### Linux 与 macOS 终端
 
@@ -47,7 +69,7 @@ inbox="$HOME/Downloads/CrossDevice"
 
 ### Windows PowerShell
 
-以下命令用于 Windows 验收。使用 MSVC 工具链，在仓库根目录运行。
+以下命令独立构建 CLI，使用另一份本机测试资料。使用 MSVC 工具链，在仓库根目录运行。
 
 ```powershell
 cargo build --locked --release -p cd-sync --bin cd-peer --target x86_64-pc-windows-msvc
@@ -89,7 +111,8 @@ A 开启持续收件，B 发送一次。把示例 IP 和 `PEER_FINGERPRINT` 替�
 | --- | --- | --- |
 | 等待配对 | UDP 49180 | 开启配对的 60 秒内 |
 | 文件收件 | UDP 49181 | 收件服务运行期间 |
-| 控制或便笺会话 | UDP 49182 | 仅使用该功能时。普通传文件无需开启 |
+| 应用内输入或便笺 | UDP 49182 | 仅共享协作区期间 |
+| 单次文本剪贴板 | UDP 49183 | 明确授权接收后，最多 60 秒 |
 
 `0.0.0.0` 会监听本机所有 IPv4 接口。连接时填写对方真实局域网 IP，可用 `hostname -I`、macOS 网络设置或 `ipconfig` 确认。可将监听地址限定到可信网卡。变更端口时须同步调整连接地址与放行规则。
 
@@ -100,15 +123,15 @@ A 开启持续收件，B 发送一次。把示例 IP 和 `PEER_FINGERPRINT` 替�
 
 ## 后续版本的下载与校验
 
-发布前更新 Cargo 工作区版本和锁文件，并同步检查 macOS 应用版本。推送与工作区一致的新 `v<版本号>` 标签后，[发布工作流](../.github/workflows/release.yml) 才会生成草稿。公开前核对[发布说明](RELEASE_NOTES.md)、实测记录、签名状态和每个归档的 SHA-256。
+发布前更新 Cargo 工作区版本和锁文件，并同步检查 macOS 应用版本。推送与工作区一致的新 `v<版本号>` 标签后，[发布工作流](../.github/workflows/release.yml) 才会生成草稿。macOS 执行 `./macos/package.sh` 时会解压检查临时签名并比较内置和独立 helper。合并构建物后用 Python 3.11 以上执行 `python3 tools/check_release.py --dist dist`，验证版本、清单、压缩包结构及两套 helper 一致性。公开前核对[发布说明](RELEASE_NOTES.md)、实测记录、签名状态和每个归档的 SHA-256。
 
 | 系统 | 预期归档 | 校验后启动 |
 | --- | --- | --- |
 | macOS | `CrossDevice-macos-<架构>.zip`、`cd-peer-macos-<架构>.tar.gz` | 解压应用或终端工具。当前仅本地临时签名，未用 Developer ID 签名和公证 |
 | Linux x86_64 | `cd-peer-linux-x86_64.tar.gz` | 解压后运行 `./cd-peer`，或安装 GTK 依赖后执行 `/usr/bin/python3 install.py` |
-| Windows x86_64 | `cd-peer-windows-x86_64.zip` | 解压后用 `$peer = (Resolve-Path .\cd-peer-windows-x86_64.exe).Path`。MSVC 运行和实机互传待验收 |
+| Windows x86_64 | `CrossDevice-windows-x86_64.zip`、`cd-peer-windows-x86_64.zip` | 解压工作台启动 `CrossDevice.exe`，或单独解压 CLI 后运行 `.\cd-peer.exe`。MSVC 运行和实机互传待验收 |
 
-将校验文件和对应归档放到同一目录。macOS 的清单同时包含应用与终端包。
+将校验文件和对应归档放到同一目录。macOS 与 Windows 的清单均包含两个归档。以下命令检查平台的全部归档。
 
 ```sh
 # Linux
@@ -118,8 +141,16 @@ shasum -a 256 -c SHA256SUMS-macos.txt
 ```
 
 ```powershell
-$expected = ((Get-Content .\SHA256SUMS-windows.txt) -split '\s+')[0]
-if ((Get-FileHash -Algorithm SHA256 .\cd-peer-windows-x86_64.zip).Hash -ne $expected) {
-    throw 'SHA-256 mismatch'
+foreach ($line in Get-Content .\SHA256SUMS-windows.txt) {
+    if ($line -notmatch '^([a-f0-9]{64})  ((?:CrossDevice|cd-peer)-windows-x86_64\.zip)
+```
+) {
+        throw 'Invalid checksum entry'
+    }
+    $expected = $Matches[1]
+    $file = $Matches[2]
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash -ne $expected) {
+        throw "SHA-256 mismatch for $file"
+    }
 }
 ```

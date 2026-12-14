@@ -12,6 +12,7 @@
   <a href="docs/platforms.md">Cross-platform setup</a> ·
   <a href="#macos-workspace">macOS workspace</a> ·
   <a href="#linux-gtk-workspace">Linux GTK workspace</a> ·
+  <a href="#windows-wpf-workspace">Windows workspace</a> ·
   <a href="#cross-platform-cli">Cross-platform CLI</a> ·
   <a href="#linux-x11-workspace">Legacy Linux X11</a> ·
   <a href="#development-and-validation">Development</a>
@@ -29,7 +30,7 @@
   <img alt="MIT license" src="https://img.shields.io/badge/License-MIT-BBE46A?labelColor=1D2928">
 </p>
 
-CrossDevice transfers files between trusted devices on the same network. The native macOS app and Linux GTK 4 workspace share <code>cd-peer</code> for pairing, sending and receiving. Mac users can also send batches and collaborate on a UTF-8 note.
+CrossDevice transfers files between trusted devices on the same network. The macOS SwiftUI, Linux GTK 4 and Windows WPF workspaces share <code>cd-peer</code> for pairing, trust management, batch transfers, save receipts and retries. One-time plain text sharing and in-app collaboration each require separate consent.
 
 > **Before downloading** — Build both devices from the same revision for now. The current three-platform packages have not been published. The <code>v0.1.0</code> Debian package on Releases uses the legacy Linux X11 <code>crossdev</code> protocol and cannot pair with current clients.
 
@@ -37,9 +38,9 @@ CrossDevice transfers files between trusted devices on the same network. The nat
 
 | Platform | Current protocol | Tested scope |
 | --- | --- | --- |
-| macOS 13 or later | SwiftUI app and <code>cd-peer</code> | Local pairing, transfers, native notes and bidirectional Mac ↔ Linux transfers passed |
+| macOS 13 or later | SwiftUI app and <code>cd-peer</code> | Local pairing, transfers, native notes and bidirectional Mac ↔ Debian container transfers passed |
 | Linux | GTK 4 workspace and <code>cd-peer</code> | Tested with Xvfb and headless Wayland in a Debian arm64 container. GTK exchanged files with the Mac app’s bundled peer |
-| Windows x86_64 | <code>cd-peer.exe</code> CLI | GNU executable and tests cross-linked. MSVC execution and transfers on real Windows machines remain unverified |
+| Windows x86_64 | WPF and <code>cd-peer.exe</code> | Cross-published WPF and cross-linked the GNU peer and test executable. The C# core passed real process tests on macOS. MSVC and Windows execution remain unverified |
 
 [Setup and firewall ports](docs/platforms.md) · [Test matrix](docs/interop.md) · [Upcoming release notes](docs/RELEASE_NOTES.md)
 
@@ -74,7 +75,18 @@ On Debian or Ubuntu, run these commands from the repository root to install the 
 cargo build --locked --release -p cd-sync --bin cd-peer
 /usr/bin/python3 linux/install.py target/release/cd-peer</code></pre>
 
-Open **CrossDevice (cd-peer)**. Use **Pair** to compare the six digits on both screens. In **Inbox**, choose a folder and start receiving. On the sender, choose the trusted fingerprint, enter the inbox address and send one file. Wait for **Saved by receiver**. The legacy Debian package is independent of this workspace.
+Open **CrossDevice (cd-peer)** and compare the six digits on both screens in **Devices**. Choose a receiving folder in **Inbox**. On the sender, verify the fingerprint and address, then select or drop multiple files. Wait for **Saved by receiver** on each item. You can rename and retry a single file. The workspace remembers device aliases, addresses, the inbox, the theme and the last 100 activities.
+
+## Windows WPF workspace
+
+Install stable Rust MSVC, Visual Studio C++ Build Tools, Windows SDK, .NET 10 SDK and PowerShell 7.3 or later on Windows x64. Run these commands from the repository root in PowerShell.
+
+```powershell
+./windows/build.ps1
+./target/windows/CrossDevice.exe
+```
+
+The app follows the system theme and uses native pickers, drag and drop, a send queue and per-file receipts. Keep the self-contained app alongside `cd-peer.exe`. Run `./windows/test.ps1` to rebuild and exercise the MSVC helper and WPF window, then `./windows/package.ps1` for separate desktop and CLI archives.
 
 ## Cross-platform CLI
 
@@ -121,8 +133,9 @@ The workspace keeps two deliberate product paths.
 
 | Directory | Purpose |
 | --- | --- |
-| `crates/cd-core`, `cd-proto`, `cd-transport`, `cd-sync`, `cd-store` | Shared protocol and transfer logic for macOS, GTK and CLI |
+| `crates/cd-core`, `cd-proto`, `cd-transport`, `cd-sync`, `cd-store` | Shared protocol and transfer logic for SwiftUI, GTK, WPF and CLI |
 | `crates/cd-x11-*`, `cd-daemon`, `cd-ui` | Linux X11 workspace, retaining its original Rust crate names |
+| `windows/` | WPF app, C# event adapter, tests, MSVC build and packaging scripts |
 | `linux/` | Current GTK workspace, user installer and two-window integration test |
 | `macos/` | SwiftUI workspace, native notes, build scripts, and desktop integration tests |
 | `docs/` | User guide, platform notes, specifications, and screenshots |
@@ -140,11 +153,11 @@ cargo clippy --locked --workspace --exclude cd-ui --all-targets -- -D warnings
 ./macos/test.sh
 ```
 
-Building the Linux X11 graphical shell also requires WebKitGTK, X11, and indicator development packages. CI is configured to check Linux and GTK, build and test the macOS app, and run the MSVC CLI tests on Windows. See the [test matrix](docs/interop.md) for executed checks. The Linux input event loop requires an X11 desktop session. Native Mac panel tests also require macOS.
+Building the Linux X11 graphical shell also requires WebKitGTK, X11, and indicator development packages. CI is configured to check Linux and GTK, build and test the macOS app, and test the MSVC helper and WPF app on Windows. See the [test matrix](docs/interop.md) for executed checks. The Linux input event loop requires an X11 desktop session. Native Mac panel tests also require macOS.
 
 ## Roadmap
 
-Verify the MSVC build and all three OS pairs on real machines. Next steps include device management and a file queue on Linux, a native Windows workspace using the same events, and opt-in clipboard and input support. See the [desktop acceptance criteria](docs/interop.md#桌面能力的下一步).
+Next steps are Windows execution and testing all three OS pairs on real LAN devices. One-time clipboard sharing is off by default and limited to 4096 UTF-8 bytes. Both devices must approve each transfer within 60 seconds. Avoid sensitive data. [Input collaboration](docs/input.md) only affects the application window. Global keyboard and mouse control, automatic clipboard sync and resumable transfers remain unavailable in the current protocol.
 
 ## License
 

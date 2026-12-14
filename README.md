@@ -12,6 +12,7 @@
   <a href="docs/platforms.md">跨平台安装与互传</a> ·
   <a href="#macos-工作台">macOS 工作台</a> ·
   <a href="#linux-gtk-工作台">Linux GTK 工作台</a> ·
+  <a href="#windows-wpf-工作台">Windows 工作台</a> ·
   <a href="#跨平台终端工具">跨平台终端</a> ·
   <a href="#linux-x11-工作台">旧版 Linux X11</a> ·
   <a href="#开发与验证">开发与验证</a>
@@ -29,7 +30,7 @@
   <img alt="MIT license" src="https://img.shields.io/badge/License-MIT-BBE46A?labelColor=1D2928">
 </p>
 
-CrossDevice 在同一网络的可信设备间传送文件。macOS 原生工作台和 Linux GTK 4 工作台共用 <code>cd-peer</code>，两端都能等待配对、连接设备和收发文件。Mac 还支持批量发送与协作便笺。
+CrossDevice 在同一网络的可信设备之间传文件。macOS SwiftUI、Linux GTK 4 和 Windows WPF 工作台共用 <code>cd-peer</code>，支持双向配对、设备备注、批量文件队列、保存回执和失败重试。单次纯文本剪贴板与应用内协作均需单独授权。
 
 > **下载前请注意版本。** 当前协议的三平台安装包尚未发布。Releases 中的 <code>v0.1.0</code> Debian 包属于旧版 Linux X11 工作台，使用独立的 <code>crossdev</code> 协议，不能与当前客户端配对。请先从同一提交构建两端。
 
@@ -37,9 +38,9 @@ CrossDevice 在同一网络的可信设备间传送文件。macOS 原生工作�
 
 | 平台 | 当前协议入口 | 实测范围 |
 | --- | --- | --- |
-| macOS 13 及以上 | SwiftUI 工作台与 <code>cd-peer</code> | 本机配对、文件、原生便笺和 Mac ↔ Linux 双向传输通过 |
+| macOS 13 及以上 | SwiftUI 工作台与 <code>cd-peer</code> | 本机配对、文件、原生便笺和 Mac ↔ Debian 容器双向传输通过 |
 | Linux | GTK 4 工作台与 <code>cd-peer</code> | Debian arm64 容器内通过 Xvfb 和无显示器的 Wayland 测试。GTK 与 Mac 内置程序互传通过 |
-| Windows x86_64 | <code>cd-peer.exe</code> 命令行 | 已交叉链接 GNU 程序和测试程序。MSVC 执行、实机配对与双向传输待验收 |
+| Windows x86_64 | WPF 工作台与 <code>cd-peer.exe</code> | WPF 已交叉构建，C# 业务层在 Mac 上通过真实进程测试。GNU 程序和测试程序已交叉链接。Windows 运行待验收 |
 
 [跨平台安装与互传](docs/platforms.md) · [互测矩阵与待验收项](docs/interop.md) · [下个版本的发布说明](docs/RELEASE_NOTES.md)
 
@@ -52,7 +53,7 @@ open target/macos/CrossDevice.app</code></pre>
 
 首次配对时，一台设备选择「在本机等待」，另一台选择「连接对方」。在两边分别核对并输入同一个六位数字，信任只在双方确认后建立。没有附近设备发现的网络可以直接输入 IP 地址和端口。
 
-工作台提供多文件发送、保存回执、文件收件箱、协作便笺、设备备注、活动记录和失败后重试。收件地址由接收端界面显示。默认监听端口分别用于配对、文件传输和便笺协作。详细步骤、双 Mac 试用方法以及终端命令见[使用指南](docs/guide.md)。
+工作台提供多文件发送、保存回执、文件收件箱、协作便笺、设备备注、活动记录和失败后重试。收件地址由接收端界面显示。单次文本剪贴板使用独立端口。详细步骤、双 Mac 试用方法以及终端命令见[使用指南](docs/guide.md)。
 
 ### 工作台截图
 
@@ -72,7 +73,16 @@ open target/macos/CrossDevice.app</code></pre>
 cargo build --locked --release -p cd-sync --bin cd-peer
 /usr/bin/python3 linux/install.py target/release/cd-peer</code></pre>
 
-打开 **CrossDevice (cd-peer)**。在「配对设备」核对双方的六位数字，在「收件箱」选择接收目录并开启监听。发送端选择对方指纹，填写收件地址，发送单个文件后等待「对方已保存」。无需安装旧版 Debian 包。
+打开 **CrossDevice (cd-peer)**。在「配对设备」核对双方六位数字。接收端开启「本机收件箱」，发送端核对指纹和收件地址后多选或拖入文件。逐项等待「对方已保存」，同名文件可改名后单独重试。工作台记住设备备注、地址、主题、收件目录与最近 100 条活动。
+
+## Windows WPF 工作台
+
+在 Windows x64 上安装 Rust stable MSVC、Visual Studio C++ Build Tools、Windows SDK、.NET 10 SDK 和 PowerShell 7.3 或更新版本。用 PowerShell 从仓库根目录运行。
+
+<pre><code>./windows/build.ps1
+./target/windows/CrossDevice.exe</code></pre>
+
+工作台跟随系统亮暗主题，支持原生文件及目录选择器、拖放、批量收发、撤销信任和应用内协作。自包含程序与 `cd-peer.exe` 要放在同一目录。用 `./windows/test.ps1` 构建并测试，再用 `./windows/package.ps1` 生成可解压的工作台和独立 CLI 包。详见[平台指南](docs/platforms.md#windows-wpf-工作台)的构建与验证说明。
 
 ## 跨平台终端工具
 
@@ -113,8 +123,9 @@ name="Studio Mac"
 
 | 目录 | 用途 |
 | --- | --- |
-| <code>crates/cd-core</code>、<code>cd-proto</code>、<code>cd-transport</code>、<code>cd-sync</code>、<code>cd-store</code> | macOS、GTK 和终端共用的协议与传输逻辑 |
+| <code>crates/cd-core</code>、<code>cd-proto</code>、<code>cd-transport</code>、<code>cd-sync</code>、<code>cd-store</code> | SwiftUI、GTK、WPF 和终端共用的协议与传输逻辑 |
 | <code>crates/cd-x11-*</code>、<code>cd-daemon</code>、<code>cd-ui</code> | 保留原有 Rust crates 包名后的 Linux X11 工作台 |
+| <code>windows/</code> | WPF 原生窗口、C# 事件处理与集成测试、MSVC 构建与打包脚本 |
 | <code>linux/</code> | 当前协议的 GTK 窗口、用户级安装器和双窗口集成测试 |
 | <code>macos/</code> | SwiftUI 工作台、原生便笺、构建脚本与桌面集成测试 |
 | <code>docs/</code> | 用户指南、平台说明、规格文档与界面截图 |
@@ -130,11 +141,11 @@ cargo test --locked --workspace --exclude cd-ui
 cargo clippy --locked --workspace --exclude cd-ui --all-targets -- -D warnings
 ./macos/test.sh --windows</code></pre>
 
-Linux X11 图形壳的构建还需要 WebKitGTK、X11 与指示器开发包。CI 已配置 Linux 工作区与 GTK 集成测试、macOS 应用测试和 Windows MSVC 终端测试。实际执行范围见[互测矩阵](docs/interop.md)。Linux 输入泵需要带 X11 的桌面会话。Mac 原生面板测试也需要 macOS。
+Linux X11 图形壳的构建还需要 WebKitGTK、X11 与指示器开发包。CI 已配置 Linux 工作区与 GTK 集成测试、macOS 应用测试和 Windows MSVC 进程与 WPF 启动测试。实际执行范围见[互测矩阵](docs/interop.md)。Linux 输入泵需要带 X11 的桌面会话。Mac 原生面板测试也需要 macOS。
 
 ## 路线图
 
-优先完成 Windows MSVC 运行与三组设备互测。Linux 后续补齐设备管理和多文件队列，Windows 原生界面将复用同一套事件接口。跨平台系统剪贴板与键鼠仍在规划，详见[桌面能力与验收条件](docs/interop.md#桌面能力的下一步)。
+下一步在 Windows MSVC 上运行完整测试，并在实体局域网验收三组设备。[单次剪贴板](docs/guide.md#单次纯文本剪贴板)默认关闭，上限为 4096 个 UTF-8 字节。[输入协作](docs/input.md)仅作用于应用窗口。全局键鼠、自动剪贴板同步和当前协议的断点续传尚未启用。
 
 ## 许可证
 
