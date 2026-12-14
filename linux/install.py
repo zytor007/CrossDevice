@@ -52,6 +52,9 @@ def main():
         "Categories": "Network;FileTransfer;",
     }.items():
         desktop.set_string("Desktop Entry", key, value)
+    desktop.set_locale_string(
+        "Desktop Entry", "Comment", "zh_CN", "配对可信设备、收发文件和协作文字"
+    )
     install(desktop.to_data()[0], entry)
     print(entry)
 

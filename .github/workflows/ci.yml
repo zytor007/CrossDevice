@@ -38,16 +38,24 @@ jobs:
             librsvg2-dev \
             patchelf
 
+      - uses: astral-sh/ruff-action@v3
+        with:
+          version: "0.15.1"
+          args: check linux tools
+
       - name: Format
         run: |
           cargo fmt --all -- --check
+          ruff format --check linux tools
           python3 tools/check_docs.py
+          python3 tools/check_release.py
 
       - name: Test the GTK launcher and two workspaces with real peers
         run: |
           cargo build --locked -p cd-sync --bin cd-peer
           ./linux/test.sh target/debug/cd-peer
           ./linux/test-wayland.sh target/debug/cd-peer
+          ./linux/package.sh target/debug/cd-peer
           python3 tools/interop.py --peer target/debug/cd-peer
 
       - name: Clippy
@@ -74,6 +82,7 @@ jobs:
       - name: Build app and run workspace integration tests
         run: |
           ./macos/test.sh
+          ./macos/package.sh
           python3 tools/interop.py --peer target/macos/CrossDevice.app/Contents/Helpers/cd-peer
 
   windows:

@@ -1,3 +1,4 @@
+#Requires -Version 7.3
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Push-Location "$PSScriptRoot/.."

@@ -1,3 +1,4 @@
+#Requires -Version 7.3
 # PowerShell 7, .NET 10 SDK, stable Rust MSVC and Windows SDK.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true

@@ -22,12 +22,7 @@ jobs:
       - name: Check tag
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
-          test "$RELEASE_TAG" = "v$version" || {
-            echo "Tag $RELEASE_TAG does not match workspace version v$version" >&2
-            exit 1
-          }
+        run: python3 tools/check_release.py --tag "$RELEASE_TAG"
 
   linux:
     name: Linux x86_64 CLI and GTK workspace
@@ -48,15 +43,13 @@ jobs:
       - name: Verify the GTK workspace with the release binary
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-gi gir1.2-gtk-4.0 librsvg2-common xvfb xauth desktop-file-utils
+          sudo apt-get install -y python3-gi gir1.2-gtk-4.0 librsvg2-common xvfb xauth desktop-file-utils weston
           ./linux/test.sh target/release/cd-peer
+          ./linux/test-wayland.sh target/release/cd-peer
+          python3 tools/interop.py --peer target/release/cd-peer
 
-      - name: Package
-        run: |
-          mkdir dist
-          tar -czf dist/cd-peer-linux-x86_64.tar.gz -C target/release cd-peer \
-            -C ../../linux crossdevice.py crossdevice.svg install.py
-          (cd dist && sha256sum cd-peer-linux-x86_64.tar.gz > SHA256SUMS-linux.txt)
+      - name: Package and check a clean install and update
+        run: ./linux/package.sh target/release/cd-peer dist
 
       - uses: actions/upload-artifact@v4
         with:
@@ -77,17 +70,11 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Build app
-        run: ./macos/build.sh
+      - name: Build and test app
+        run: ./macos/test.sh
 
-      - name: Package app and CLI
-        shell: bash
-        run: |
-          arch="$(uname -m)"
-          mkdir dist
-          ditto -c -k --sequesterRsrc --keepParent target/macos/CrossDevice.app "dist/CrossDevice-macos-${arch}.zip"
-          tar -czf "dist/cd-peer-macos-${arch}.tar.gz" -C target/macos/CrossDevice.app/Contents/Helpers cd-peer
-          (cd dist && shasum -a 256 CrossDevice-macos-*.zip cd-peer-macos-*.tar.gz > SHA256SUMS-macos.txt)
+      - name: Package and compare the app and CLI
+        run: ./macos/package.sh dist
 
       - uses: actions/upload-artifact@v4
         with:
@@ -142,6 +129,9 @@ jobs:
           pattern: release-*
           path: dist
           merge-multiple: true
+
+      - name: Verify manifests, archive layout and matching helpers
+        run: python3 tools/check_release.py --dist dist
 
       - name: Create draft release
         uses: softprops/action-gh-release@v2
