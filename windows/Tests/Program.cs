@@ -96,6 +96,14 @@ try
     await a.Refresh();
     Check(a.Trusted.Single() is { Alias: "书房" } device && device.Address == addr &&
         Preferences.Load(metadata).History.Count == 4, "persistent settings");
+    var paused = new Draft(path, "pause.bin");
+    await a.Send("127.0.0.1:1", target, [paused], (_, ev) =>
+    {
+        if (ev?.Event == "identity") a.Cancel(true);
+    });
+    Check(a.Paused && !paused.Saved && paused.Status.Contains("暂停"), "pause");
+    await a.Send(addr, target, [paused], (_,_) => { });
+    Check(!a.Paused && paused.Saved, "continue");
     var cancelled = new Draft(path, "cancel.bin");
     await a.Send("127.0.0.1:1", target, [cancelled, new Draft(path, "skip")],
         (_, e) => { if (e?.Event == "identity") a.Cancel(); });

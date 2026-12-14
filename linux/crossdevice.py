@@ -270,6 +270,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.prompt = None
         self.queue = []
         self.pending = []
+        self.paused = False
         self.current = None
         self.batch_peer = ""
         self.incoming_item = None
@@ -486,28 +487,28 @@ class Workspace(Gtk.ApplicationWindow):
                 max_length=40,
                 hexpand=True,
             )
-            self.device_rows.append(
-                section(
-                    row(
-                        info,
-                        button(
-                            tr("Send", "发送文件"), lambda p=peer: self.pick_device(p)
-                        ),
+            card = section(
+                row(
+                    info,
+                    button(tr("Send", "发送文件"), lambda p=peer: self.pick_device(p)),
+                ),
+                self.presence[peer],
+                fp,
+                row(
+                    alias,
+                    button(
+                        tr("Save", "保存备注"),
+                        lambda p=peer, a=alias: self.rename(p, a.get_text()),
                     ),
-                    self.presence[peer],
-                    fp,
-                    row(
-                        alias,
-                        button(
-                            tr("Save", "保存备注"),
-                            lambda p=peer, a=alias: self.rename(p, a.get_text()),
-                        ),
-                        button(
-                            tr("Revoke", "撤销信任"), lambda p=peer: self.ask_forget(p)
-                        ),
-                    ),
-                )
+                    button(tr("Revoke", "撤销信任"), lambda p=peer: self.ask_forget(p)),
+                ),
             )
+            target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+            target.connect(
+                "drop", lambda obj, files, x, y, p=peer: self.drop_on_device(p, files)
+            )
+            card.add_controller(target)
+            self.device_rows.append(card)
         self.update_presence()
         self.devices.set_model(Gtk.StringList.new(self.trusted))
         if selected in self.trusted:
@@ -521,6 +522,18 @@ class Workspace(Gtk.ApplicationWindow):
         self.input_selection()
         self.clip_selection()
         self.select_device()
+
+    def drop_on_device(self, peer, files):
+        if self.current or peer not in self.trusted:
+            return False
+        if self.data.get("selected") != peer and any(
+            not item.saved for item in self.queue
+        ):
+            return False
+        if not self.drop_files(None, files):
+            return False
+        self.pick_device(peer)
+        return True
 
     def pick_device(self, peer):
         if peer in self.trusted and not self.pending and not self.current:
@@ -775,6 +788,10 @@ class Workspace(Gtk.ApplicationWindow):
             tr("Choose files…", "选择文件…"), lambda: self.choose(False)
         )
         self.send = button(tr("Send queue", "发送队列"), self.send_file, True)
+        self.pause_send = button(
+            tr("Pause queue", "暂停队列"), lambda: self.cancel_batch(True)
+        )
+        self.pause_send.set_visible(False)
         self.stop_send = button(tr("Cancel sending", "取消发送"), self.cancel_batch)
         self.stop_send.set_visible(False)
         self.file_rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
@@ -817,7 +834,7 @@ class Workspace(Gtk.ApplicationWindow):
             text(tr("Send files", "发送文件"), "headline"),
             self.send_form,
             self.progress,
-            row(self.send, self.stop_send),
+            row(self.send, self.pause_send, self.stop_send),
             self.status["send"],
             vertical=True,
         )
@@ -901,6 +918,8 @@ class Workspace(Gtk.ApplicationWindow):
                 )
             )
             return
+        self.paused = False
+        self.send.set_label(tr("Send queue", "发送队列"))
         self.pending = items
         self.batch_peer = selected.get_string()
         self.batch_address = addr
@@ -928,7 +947,8 @@ class Workspace(Gtk.ApplicationWindow):
         self.busy("send", False)
         self.render_queue()
 
-    def cancel_batch(self):
+    def cancel_batch(self, pause=False):
+        self.paused = pause
         self.pending.clear()
         if job := self.jobs.get("send"):
             job.stop()
@@ -1506,6 +1526,19 @@ class Workspace(Gtk.ApplicationWindow):
             )
 
     def history_page(self):
+        self.search = Gtk.SearchEntry(
+            placeholder_text=tr(
+                "Search file, device or status", "搜索文件、设备或状态"
+            ),
+            hexpand=True,
+        )
+        self.search.connect("search-changed", lambda *_: self.show_history())
+        self.filter = Gtk.DropDown(
+            model=Gtk.StringList.new(
+                [tr("All", "全部"), tr("Sent", "发送"), tr("Received", "接收")]
+            )
+        )
+        self.filter.connect("notify::selected", lambda *_: self.show_history())
         self.history_rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         self.no_history = text(tr("No transfers yet", "暂无收发记录"), "dim-label")
         return row(
@@ -1517,6 +1550,7 @@ class Workspace(Gtk.ApplicationWindow):
                 ),
                 "dim-label",
             ),
+            row(self.search, self.filter),
             self.no_history,
             self.history_rows,
             vertical=True,
@@ -1541,8 +1575,21 @@ class Workspace(Gtk.ApplicationWindow):
 
     def show_history(self):
         clear(self.history_rows)
-        self.no_history.set_visible(not self.history)
-        for item in self.history:
+        query = self.search.get_text().strip().casefold()
+        kind = self.filter.get_selected()
+        filtered = [
+            x
+            for x in self.history
+            if (not kind or (x["direction"] == "send") == (kind == 1))
+            and query
+            in (
+                " ".join(x[k] for k in ("file", "status", "peer"))
+                + " "
+                + self.label(x["peer"])
+            ).casefold()
+        ]
+        self.no_history.set_visible(not filtered)
+        for item in filtered:
             title = text(item["file"], "title-3")
             title.set_hexpand(True)
             title.set_tooltip_text(item["path"])
@@ -1615,6 +1662,7 @@ class Workspace(Gtk.ApplicationWindow):
         elif key == "send":
             self.send_form.set_sensitive(not active)
             self.stop_send.set_visible(active)
+            self.pause_send.set_visible(active)
 
         self.start_pair.set_sensitive(
             not any(k in self.jobs for k in ("forget", "send"))
@@ -1665,7 +1713,16 @@ class Workspace(Gtk.ApplicationWindow):
         if key in ("serve", "pair"):
             self.publish("files" if key == "serve" else "pair")
         if job.cancelled and not (key == "send" and self.current.saved):
-            status.set_text(tr("Stopped", "已停止"))
+            if key == "send" and self.paused:
+                self.send.set_label(tr("Resume queue", "继续队列"))
+                status.set_text(
+                    tr(
+                        "Paused · resume rechecks the file and device",
+                        "已暂停 · 继续时会重新核对源文件及设备",
+                    )
+                )
+            else:
+                status.set_text(tr("Stopped", "已停止"))
         elif code and not job.error:
             status.set_text(tr("cd-peer exited unexpectedly", "cd-peer 意外退出"))
         if key == "send":
@@ -1788,6 +1845,13 @@ class Workspace(Gtk.ApplicationWindow):
             if kind == "receiving":
                 self.incoming_item = event
             message = f"{event['bytes']:,} / {event['total']:,} B"
+            if event.get("rate") and event.get("eta"):
+                speed = event["rate"] / 1048576
+                eta = event["eta"]
+                message += tr(
+                    f" · {speed:.1f} MiB/s · ~{eta}s left",
+                    f" · {speed:.1f} MiB/s · 剩余约 {eta} 秒",
+                )
             if event["bytes"] == event["total"]:
                 message += tr(" · Waiting for receipt", " · 等待保存回执")
             status.set_text(message)

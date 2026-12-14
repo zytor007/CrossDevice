@@ -249,7 +249,8 @@ public partial class MainWindow : Window
     private static string Progress(PeerEvent ev, ProgressBar bar)
     {
         bar.Value = ev.Total > 0 ? (double)ev.Bytes / ev.Total : 0;
-        return $"{ev.Bytes:N0} / {ev.Total:N0} B" +
+        var rate = ev.Rate > 0 && ev.Eta > 0 ? $"   ·   {ev.Rate / 1048576.0:F1} MiB/s   ·   剩余约 {ev.Eta} 秒" : "";
+        return $"{ev.Bytes:N0} / {ev.Total:N0} B" + rate +
             (ev.Total == ev.Bytes ? "   ·   等待保存回执" : "");
     }
 
@@ -324,6 +325,20 @@ public partial class MainWindow : Window
         e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
+    private void DropOnDevice(object sender, DragEventArgs e)
+    {
+        if (desk.Sending || pairing || e.OriginalSource is not DependencyObject obj ||
+            ItemsControl.ContainerFromElement(Devices,obj) is not ListBoxItem { Content: Device target } ||
+            e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
+        if (files.Any(f => !f.Saved) && target != Recipient.SelectedItem as Device)
+        {
+            Notice.Text = "请先处理当前设备的发送队列。";
+            return;
+        }
+        Recipient.SelectedItem = target;
+        AddFiles(paths);
+        Nav.SelectedIndex = 1;
+    }
     private void DropFiles(object sender, DragEventArgs e)
     {
         if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) AddFiles(paths);
@@ -348,6 +363,15 @@ public partial class MainWindow : Window
         if (Queue.SelectedItem is Draft { Saved: false } item) item.Filename = OfferedName.Text;
     }
 
+    private void FilterHistory(object sender, RoutedEventArgs args)
+    {
+        if (History?.ItemsSource == null) return;
+        string query = HistorySearch.Text.Trim();
+        int direction = HistoryFilter.SelectedIndex;
+        History.Items.Filter = item => item is Transfer t &&
+            (direction <= 0 || (direction == 2) == t.Incoming) &&
+            $"{t.Filename} {t.Status} {t.Fingerprint}".Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
     private void SelectHistory(object sender, SelectionChangedEventArgs e)
     {
         var item = History.SelectedItem as Transfer;
@@ -391,7 +415,7 @@ public partial class MainWindow : Window
         }
         SendForm.IsEnabled = Devices.IsEnabled = PairForm.IsEnabled = DeviceInfo.IsEnabled = false;
         Send.Visibility = Visibility.Collapsed;
-        StopSend.Visibility = Visibility.Visible;
+        PauseSend.Visibility = StopSend.Visibility = Visibility.Visible;
         try
         {
             await desk.Send(Destination.Text.Trim(), d, batch, (file, ev) =>
@@ -417,10 +441,12 @@ public partial class MainWindow : Window
             SendForm.IsEnabled = Devices.IsEnabled = PairForm.IsEnabled = true;
             DeviceInfo.IsEnabled = !pairing;
             Send.Visibility = Visibility.Visible;
-            StopSend.Visibility = Visibility.Collapsed;
+            Send.Content = desk.Paused ? "继续队列" : "发送队列";
+            PauseSend.Visibility = StopSend.Visibility = Visibility.Collapsed;
         }
     }
 
+    private void PauseBatch(object sender, RoutedEventArgs e) => desk.Cancel(true);
     private void CancelBatch(object sender, RoutedEventArgs e) => desk.Cancel();
 
     internal async Task SmokeTest()

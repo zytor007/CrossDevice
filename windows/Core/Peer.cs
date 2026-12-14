@@ -10,7 +10,7 @@ public record NearbyDevice(string Id, string Name, string Platform, string Servi
 public record PeerEvent(string Event, string Fingerprint = "", string Name = "",
     string Address = "", string Code = "", string Path = "", long Bytes = 0,
     long Total = 0, string Message = "", string Text = "", string Digest = "",
-    string Phase = "", ulong Serial = 0, JsonElement Input = default, NearbyDevice[]? Devices = null)
+    string Phase = "", ulong Serial = 0, JsonElement Input = default, NearbyDevice[]? Devices = null, long Rate = 0, long? Eta = null)
 {
     public override string ToString() => Event;
 }

@@ -123,7 +123,7 @@
             <TextBlock x:Name="ScanHint" Style="{StaticResource Hint}"/>
             <StackPanel x:Name="NearbyRows" Margin="0,0,0,10"/>
             <TextBlock x:Name="Count" Style="{StaticResource Caption}"/>
-            <ListBox x:Name="Devices" SelectionChanged="SelectDevice" MaxHeight="180" MinHeight="48" AutomationProperties.Name="已配对设备"/>
+            <ListBox x:Name="Devices" AllowDrop="True" DragOver="DragFiles" Drop="DropOnDevice" SelectionChanged="SelectDevice" MaxHeight="180" MinHeight="48" AutomationProperties.Name="已配对设备"/>
             <StackPanel x:Name="DeviceInfo" Visibility="Collapsed">
               <TextBlock x:Name="Fingerprint" Style="{StaticResource Hint}" Margin="0,8"/>
               <DockPanel>
@@ -162,6 +162,7 @@
             <ProgressBar x:Name="Outgoing" Maximum="1" Margin="0,18,0,0"/>
             <TextBlock x:Name="SendState" Margin="0,10" Style="{StaticResource Hint}"/>
             <Button x:Name="Send" Content="发送队列" Click="SendBatch" Style="{StaticResource MainAction}"/>
+            <Button x:Name="PauseSend" Visibility="Collapsed" Content="暂停队列" Click="PauseBatch" Margin="0,0,0,8"/>
             <Button x:Name="StopSend" Visibility="Collapsed" Content="取消发送" Click="CancelBatch"/>
           </StackPanel>
 
@@ -187,6 +188,14 @@
           <StackPanel Visibility="Collapsed">
             <TextBlock Style="{StaticResource Title}" Text="活动记录"/>
             <TextBlock Style="{StaticResource Hint}" Text="只在本机保留最近 100 条收发记录。选中发送记录可重新添加到队列。"/>
+            <DockPanel Margin="0,14,0,0">
+              <ComboBox x:Name="HistoryFilter" DockPanel.Dock="Right" MinWidth="100" SelectionChanged="FilterHistory" Margin="10,0,0,0">
+                <ComboBoxItem Content="全部" IsSelected="True"/>
+                <ComboBoxItem Content="发送"/>
+                <ComboBoxItem Content="接收"/>
+              </ComboBox>
+              <TextBox x:Name="HistorySearch" ToolTip="搜索文件、指纹或状态" AutomationProperties.Name="搜索记录" TextChanged="FilterHistory"/>
+            </DockPanel>
             <ListBox x:Name="History" Margin="0,20,0,0" MinHeight="100" MaxHeight="360" SelectionChanged="SelectHistory" AutomationProperties.Name="收发记录"/>
             <TextBlock x:Name="Details" Style="{StaticResource Hint}" Margin="0,12"/>
             <Button x:Name="Resend" Click="Requeue" Content="重新添加到队列" IsEnabled="False"/>

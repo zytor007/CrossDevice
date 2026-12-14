@@ -108,6 +108,13 @@ struct DevicesPage: View {
             }
             ForEach(desk.peers, id: \.self) { peer in
                 DeviceRow(desk: desk, peer: peer) { removing = peer }
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard !desk.sending, !urls.isEmpty, desk.draft.isEmpty || desk.selected == peer,
+                              urls.allSatisfy({ $0.isFileURL }) else { return false }
+                        desk.select(peer)
+                        desk.openSend(urls)
+                        return true
+                    }
             }
         }.alert("移除这台设备的配对？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                 presenting: removing) { peer in

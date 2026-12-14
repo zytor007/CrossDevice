@@ -102,6 +102,8 @@ struct DeskRun: Identifiable {
     var candidateHost = ""
     var code: String?
     var answered = false
+    var paused = false
+    var speed = ""
     var stopping = false
     var receipt = false
     var phase: String?
@@ -183,6 +185,8 @@ func byteLabel(_ value: Int64) -> String {
 }
 func errorAdvice(_ raw: String, action: Action?) -> String {
     let message = raw.lowercased()
+    if message.contains("source changed") { return "源文件已改变，已阻止续传。请确认内容后改名发送。" }
+    if message.contains("checksum") { return "文件校验不一致，未保存。请清理损坏的续传任务再试。" }
     if message.contains("already exists") { return "收件箱已有同名文件。请改名后再发送。" }
     if message.contains("address already in use") { return "这个端口正在使用。请更换监听端口，再把新地址告诉对方。" }
     if message.contains("timed out") || message.contains("elapsed") {

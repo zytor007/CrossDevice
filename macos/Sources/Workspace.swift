@@ -304,6 +304,7 @@ final class Workspace: ObservableObject {
         run.path = file.url
         run.items[run.index].status = .working
         run.bytes = nil
+        run.speed = ""
         run.total = nil
         run.diagnostic = ""
         run.receipt = false
@@ -337,9 +338,10 @@ final class Workspace: ObservableObject {
             runs[.pair] = run
         } catch { problem = "配对窗口已关闭，请重新配对。" }
     }
-    func stop(_ flow: Flow) {
+    func stop(_ flow: Flow, pause: Bool = false) {
         guard var run = runs[flow], run.active, !run.stopping,
               !run.receipt || (flow == .send && run.index + 1 < run.items.count) else { return }
+        run.paused = pause && flow == .send
         run.stopping = true
         run.title = "正在结束"
         runs[flow] = run
@@ -362,6 +364,9 @@ final class Workspace: ObservableObject {
 
     private func handle(_ event: PeerEvent, flow: Flow, id: UUID) {
         guard var run = runs[flow], run.id == id else { return }
+        if let rate = event.rate, rate > 0, let eta = event.eta, eta > 0 {
+            run.speed = " · \(byteLabel(rate))/s · 剩余约 \(eta) 秒"
+        } else { run.speed = "" }
         switch event.event {
         case "listening":
             run.address = event.address
@@ -463,10 +468,10 @@ final class Workspace: ObservableObject {
         let item = run.items[i]
         if !run.receipt {
             let cancelled = run.stopping || shuttingDown
-            let advice = cancelled ? "已停止发送。若对方已收到文件，请勿重复发送。" : errorAdvice(run.diagnostic, action: .send)
+            let advice = run.paused ? "已暂停，继续时会核对源文件和已收内容。" : cancelled ? "已停止发送。若对方已收到文件，请勿重复发送。" : errorAdvice(run.diagnostic, action: .send)
             run.items[i].status = cancelled ? .cancelled : .failed
             run.items[i].message = advice
-            let title = cancelled ? "已取消发送" : "发送失败"
+            let title = run.paused ? "已暂停发送" : cancelled ? "已取消发送" : "发送失败"
             record(Activity(kind: .file, title: title + " · " + item.name,
                             detail: label(run.peer) + " · " + advice, outcome: cancelled ? .cancelled : .failed,
                             path: item.url.path, peerID: run.peer, sentName: item.name))
@@ -489,6 +494,11 @@ final class Workspace: ObservableObject {
             run.detail = "「\(label(run.peer))」已保存 \(saved) / \(count) 项"
         } else if !run.receipt {
             run.title = run.stopping ? "已取消发送" : "文件未能发送"
+        }
+        if run.paused && saved < count {
+            run.title = "已暂停 · 已保存 \(saved) / \(count)"
+            run.detail = "继续时重新验证设备和文件。小于 1 MiB 的文件从头发送。"
+            draft = run.items.unsaved
         }
         runs[.send] = run
     }

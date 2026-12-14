@@ -221,7 +221,7 @@ struct FlowSheet: View {
             if let bytes = task.bytes, let total = task.total {
                 VStack(alignment: .leading, spacing: 7) {
                     ProgressView(value: Double(bytes), total: Double(max(total, 1)))
-                    Text("\(byteLabel(bytes)) / \(byteLabel(total))").font(.caption.monospacedDigit()).foregroundStyle(Ink.muted)
+                    Text("\(byteLabel(bytes)) / \(byteLabel(total))\(task.speed)").font(.caption.monospacedDigit()).foregroundStyle(Ink.muted)
                     if flow == .send, !task.items.isEmpty {
                         Text("第 \(min(task.index + 1, task.items.count)) / \(task.items.count) 项 · \(task.current?.name ?? "")")
                             .font(.caption).foregroundStyle(Ink.muted).lineLimit(1)
@@ -264,6 +264,9 @@ struct FlowSheet: View {
             }
             Divider()
             HStack {
+                if flow == .send && !task.receipt {
+                    Button("暂停队列") { desk.stop(.send, pause: true) }.buttonStyle(ActionStyle()).disabled(task.stopping)
+                }
                 if !task.receipt {
                     Button(flow == .inbox ? "关闭收件箱" : (flow == .note ? "结束会话" : "取消操作")) { desk.stop(flow) }
                         .buttonStyle(ActionStyle()).disabled(task.stopping)
@@ -316,7 +319,12 @@ struct FlowSheet: View {
             }
             HStack {
                 if flow == .send, task.items.contains(where: { $0.status != .success }), !task.items.isEmpty {
-                    Button("重试未完成项") {
+                    Button(task.paused ? "继续发送" : "重试未完成项") {
+                        if task.paused {
+                            issue = desk.start(.send, address: task.endpoint, peer: task.peer, files: task.items.unsaved) ?? ""
+                            if !issue.isEmpty { desk.reset(flow) }
+                            return
+                        }
                         desk.draft = task.items.unsaved
                         answer = ""
                         issue = ""

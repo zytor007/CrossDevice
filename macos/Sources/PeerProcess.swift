@@ -11,6 +11,8 @@ struct PeerEvent: Decodable {
     var address: String?
     var phase: String?
     var path: String?
+    var rate: Int64?
+    var eta: Int64?
     var bytes: Int64?
     var total: Int64?
     var message: String?

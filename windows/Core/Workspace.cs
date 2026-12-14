@@ -66,6 +66,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
     public IReadOnlyList<Device> Trusted { get; private set; } = [];
     public bool Sending { get; private set; }
     private bool cancelled;
+    public bool Paused { get; private set; }
 
     public async Task Refresh()
     {
@@ -119,8 +120,9 @@ public sealed class Workspace(Peer peer, Preferences settings)
         update(e);
     }, "serve", address, settings.Inbox);
 
-    public void Cancel()
+    public void Cancel(bool pause = false)
     {
+        Paused = pause;
         cancelled = true;
         peer.Stop("send");
     }
@@ -134,7 +136,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
             endpoint.Address.Equals(IPAddress.Any) || endpoint.Address.Equals(IPAddress.IPv6Any))
             throw new ArgumentException("请填写对方的收件 IP 和端口。");
         Sending = true;
-        cancelled = false;
+        cancelled = Paused = false;
         try
         {
             foreach (var file in files.Where(x => !x.Saved).ToArray())
@@ -160,7 +162,9 @@ public sealed class Workspace(Peer peer, Preferences settings)
                 catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or JsonException)
                 {
                     if (!file.Saved)
-                        file.Status = cancelled ? "已取消，请核对收件箱" :
+                        file.Status = Paused ? "已暂停，继续时将重新核对源文件和设备" : cancelled ? "已取消，请核对收件箱" :
+                            ex.Message.Contains("source changed") ? "源文件已改变，已阻止续传。请确认后改名发送。" :
+                            ex.Message.Contains("checksum") ? "文件校验失败，未保存。请检查续传任务。" :
                             ex.Message.Contains("already exists") ? "对方已有同名文件，请改名重试" : ex.Message;
                 }
                 settings.Record(new(file.Source, file.Filename, target.Fingerprint, false,

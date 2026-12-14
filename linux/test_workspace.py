@@ -246,6 +246,10 @@ def check(peer, root):
         a.select_file(other)
         a.destination.set_text("127.0.0.1:1")
         a.send.emit("clicked")
+        a.pause_send.emit("clicked")
+        until(lambda: not a.jobs, a)
+        assert a.paused and not a.queue[0].saved
+        a.send.emit("clicked")
         a.stop_send.emit("clicked")
         until(lambda: not a.jobs, a)
         assert not a.queue[0].saved and a.queue[0].status == tr("Stopped", "已停止")

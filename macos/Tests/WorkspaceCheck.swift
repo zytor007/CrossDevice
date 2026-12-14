@@ -174,6 +174,13 @@ struct WorkspaceCheck {
         try check(!a.store.activities.contains { $0.outcome == .failed && $0.kind == .file } &&
                   FileManager.default.fileExists(atPath: source.path), "只删除记录，保留原文件")
         print("通过 · 资料切换保护、批量发送、接收进度、改名重试、活动筛选与移除")
+        let paused = [SendItem(last, as: "暂停 A.md"), SendItem(last, as: "暂停 B.md")]
+        try check(a.start(.send, address: "127.0.0.1:1", peer: b.identity, files: paused) == nil, "开始暂停测试")
+        a.stop(.send, pause: true)
+        try until("暂停队列") { a.runs[.send]?.active == false }
+        try check(a.runs[.send]?.paused == true && a.draft.count == 2, "保留未完成文件")
+        try check(a.start(.send, address: receive, peer: b.identity, files: a.draft) == nil, "继续队列")
+        try until("继续队列") { a.runs[.send]?.status == .success }
         let cancelled = [SendItem(last, as: "取消 A.md"), SendItem(last, as: "取消 B.md")]
         try check(a.start(.send, address: receive, peer: b.identity, files: cancelled) == nil, "启动待取消的队列")
         a.stop(.send)
