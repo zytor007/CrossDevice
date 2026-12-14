@@ -9,6 +9,7 @@
 <p align="center">
   <a href="README.md">简体中文</a> ·
   <a href="https://github.com/zytor007/CrossDevice/releases">Releases</a> ·
+  <a href="docs/platforms.md">Cross-platform setup</a> ·
   <a href="#macos-workspace">macOS workspace</a> ·
   <a href="#cross-platform-cli">Cross-platform CLI</a> ·
   <a href="#linux-x11-workspace">Linux X11 workspace</a> ·
@@ -37,7 +38,9 @@ CrossDevice connects two devices on the same network. Mac users can pair devices
 | --- | --- | --- |
 | macOS 13 or later | Native workspace and `cd-peer` | Workspace, pairing, file transfer, and shared notes verified |
 | Linux | `cd-peer` and the Linux X11 `crossdev` workspace | Bidirectional file transfer between Mac and Linux `cd-peer` verified |
-| Windows | Rust CLI target | See the CI build check. Native input and desktop features are still being developed |
+| Windows | Rust CLI target | Target compilation is verified. Real Windows transfer testing is still pending |
+
+See the [cross-platform installation and transfer guide](docs/platforms.md) for first-time pairing, PowerShell examples, and firewall ports. Future version tags build all three platforms and create a draft Release with binaries and checksums.
 
 ## macOS workspace
 

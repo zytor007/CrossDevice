@@ -9,6 +9,7 @@
 <p align="center">
   <a href="README_EN.md">English</a> ·
   <a href="https://github.com/zytor007/CrossDevice/releases">Releases</a> ·
+  <a href="docs/platforms.md">跨平台安装与互传</a> ·
   <a href="#macos-workspace">macOS 工作台</a> ·
   <a href="#cross-platform-peer">跨平台终端</a> ·
   <a href="#linux-x11-workspace">Linux X11 工作台</a> ·
@@ -37,7 +38,9 @@ CrossDevice 面向同一网络中的两台设备。Mac 用户可在原生工作�
 | --- | --- | --- |
 | macOS 13 及以上 | 原生工作台与 <code>cd-peer</code> | 工作台、配对、文件传输和便笺已验证 |
 | Linux | <code>cd-peer</code> 与 Linux X11 <code>crossdev</code> | Mac 与 Linux 的 <code>cd-peer</code> 已完成双向文件传输验证 |
-| Windows | Rust 终端工具目标 | 跨编译验证与原生功能状态见下文 |
+| Windows | Rust 终端工具目标 | 目标编译已验证，Windows 实机互传仍待验收 |
+
+首次配对、各系统安装方式、PowerShell 示例和防火墙端口见[跨平台安装与互传](docs/platforms.md)。后续版本标签会触发三平台构建，并创建包含二进制包与校验值的草稿 Release。
 
 ## macOS 工作台
 
