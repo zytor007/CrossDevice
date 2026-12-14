@@ -164,7 +164,9 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         "id" | "peers" | "partials" => rest.is_empty(),
         "discard" | "forget" | "pair" | "listen" | "pair-listen" => rest.len() == 1,
         "connect" | "receive" | "serve" => rest.len() == 2,
-        "clipboard-send" | "clipboard-listen" => rest.len() == 2 && clipboard::private_pipes(out),
+        "clipboard-send" | "clipboard-listen" | "clipboard-sync" | "clipboard-sync-listen" => {
+            rest.len() == 2 && clipboard::private_pipes(out)
+        }
         "send" => rest.len() == 3 || matches!(rest, [_, _, _, flag, _] if flag == "--as"),
         "control" | "control-listen" => rest.len() >= 2,
         _ => false,
@@ -217,7 +219,13 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
     let address = rest[0].parse::<SocketAddr>()?;
     let listening = matches!(
         operation.as_str(),
-        "listen" | "pair-listen" | "receive" | "serve" | "control-listen" | "clipboard-listen"
+        "listen"
+            | "pair-listen"
+            | "receive"
+            | "serve"
+            | "control-listen"
+            | "clipboard-listen"
+            | "clipboard-sync-listen"
     );
     let clipboard = operation.starts_with("clipboard-");
     if operation.starts_with("control") || operation == "send" || clipboard {
@@ -352,6 +360,14 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
                     out.error(&error);
                 }
             },
+            "clipboard-sync" | "clipboard-sync-listen" => {
+                tokio::time::timeout(
+                    clipboard::WINDOW,
+                    clipboard::sync(out, &node, address, &rest[1], listening),
+                )
+                .await
+                .map_err(|_| "clipboard authorization expired")??;
+            }
             "clipboard-send" | "clipboard-listen" => {
                 tokio::time::timeout(
                     clipboard::WINDOW,

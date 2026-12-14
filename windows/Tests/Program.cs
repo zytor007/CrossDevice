@@ -172,6 +172,28 @@ try
     }
     await Control().WaitAsync(TimeSpan.FromSeconds(20));
     Console.WriteLine("Desktop: explicit input consent, pointer, text, take back and port release passed");
+    var autoAddress = Signal();
+    var autoReady = Signal();
+    var autoApplied = Signal();
+    var autoReceipt = Signal();
+    var receiver = new TextSync(pb, a.Fingerprint, true, true);
+    var sender = new TextSync(pa, b.Fingerprint, false, true);
+    var incoming = receiver.Run("127.0.0.1:0", text => autoApplied.TrySetResult(text), ev => {
+        if (ev.Event == "listening") autoAddress.TrySetResult(ev.Address);
+    });
+    var outgoing = sender.Run(await autoAddress.Task.WaitAsync(TimeSpan.FromSeconds(8)), _ => false, ev => {
+        if (ev.Event == "sync_ready") autoReady.TrySetResult("");
+        if (ev.Event == "sync_receipt" && ev.Applied) autoReceipt.TrySetResult("");
+    });
+    await autoReady.Task.WaitAsync(TimeSpan.FromSeconds(8));
+    sender.Changed("synthetic text");
+    Check(await autoApplied.Task.WaitAsync(TimeSpan.FromSeconds(8)) == "synthetic text", "auto sync");
+    await autoReceipt.Task.WaitAsync(TimeSpan.FromSeconds(8));
+    receiver.Stop();
+    sender.Stop();
+    try { await Task.WhenAll(incoming, outgoing); } catch (IOException) { }
+    Check(!receiver.Ready && !sender.Ready, "sync cleanup");
+    Console.WriteLine("Desktop: temporary text sync and shutdown passed");
     await b.Forget(a.Fingerprint);
     var revoked = new Draft(path, "revoked.bin");
     await a.Send(addr, target, [revoked], (_, _) => { });

@@ -4,6 +4,7 @@ import SwiftUI
 extension Workspace {
     func stopClipboard() {
         guard clipboard != nil else { return }
+        clipboardWatch = nil
         clipboardCancelled = true
         clipboard?.stop()
         clipboardStatus = "本次授权已取消"
@@ -88,10 +89,12 @@ struct ClipboardPage: View {
     @State private var target = ""
     @State private var pending: String?
     @State private var receiving = false
+    @State private var both = false
+    @State private var syncPeer: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label("单次传送纯文本", systemImage: "doc.on.clipboard").font(.title2.bold())
+            Label("纯文本剪贴板", systemImage: "doc.on.clipboard").font(.title2.bold())
             Text("默认关闭。每次授权只对选定的设备生效，60 秒后过期。请勿传送密码、验证码或其他秘密。")
                 .foregroundStyle(Ink.muted)
             if let peer = desk.selected {
@@ -122,6 +125,14 @@ struct ClipboardPage: View {
                             .buttonStyle(ActionStyle(primary: true))
                         Button("接收一次…") { receiving = true; pending = peer }.buttonStyle(ActionStyle())
                     }
+                    Hairline().frame(height: 1)
+                    HStack {
+                        Toggle("双向同步", isOn: $both).toggleStyle(.switch)
+                        Spacer()
+                        Button(both ? "等待双向连接…" : "自动接收…") { receiving = true; syncPeer = peer }.buttonStyle(ActionStyle())
+                        Button(both ? "加入双向同步…" : "自动发送…") { receiving = false; syncPeer = peer }.buttonStyle(ActionStyle())
+                    }
+                    Text("只同步连接后新复制的文本，最长 60 秒。切换页面或锁屏后停止。").font(.caption).foregroundStyle(Ink.muted)
                 }
                     .id(peer)
                     .onAppear { target = desk.clipboardAddress(peer) }
@@ -144,6 +155,137 @@ struct ClipboardPage: View {
                 desk.shareOnce(peer: peer, address: receiving ? "0.0.0.0:49183" : target, receive: receiving)
             }
         } message: { peer in Text("\(desk.label(peer))\n\(peer)\n请确认内容不含敏感信息。") }
+        .alert("允许自动同步 60 秒？", isPresented: Binding(get: { syncPeer != nil }, set: { if !$0 { syncPeer = nil } }), presenting: syncPeer) { peer in
+            Button("取消", role: .cancel) {}
+            Button("开启本次同步") {
+                desk.syncText(peer: peer, address: receiving ? "0.0.0.0:49183" : target, host: receiving, both: both)
+            }
+        } message: { peer in
+            Text("\(desk.label(peer)) · \(both ? "双向" : (receiving ? "仅接收" : "仅发送"))\n\(peer)\n同步会读取或覆盖新复制的文字。敏感标记无法识别全部秘密。")
+        }
         .onDisappear { desk.stopClipboard() }
+    }
+}
+
+/// No initial snapshot and no reauthorization on reconnect. The page owns
+/// the timer, session observers and a single peer's private helper pipe.
+final class ClipboardWatch {
+    private var timer: Timer?
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private let board: NSPasteboard
+    private let deadline = Date().addingTimeInterval(60)
+    private var generation: Int
+    private let peer: String
+    private weak var desk: Workspace?
+    private let host: Bool
+    private let both: Bool
+    private var ready = false
+
+    init(_ desk: Workspace, _ peer: String, _ board: NSPasteboard, host: Bool, both: Bool) {
+        self.desk = desk
+        self.peer = peer
+        self.board = board
+        self.host = host
+        self.both = both
+        generation = board.changeCount
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
+                     NSWorkspace.sessionDidResignActiveNotification] {
+            observe(center, name)
+        }
+        observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked"))
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.poll() }
+    }
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name) {
+        let handle = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            self?.desk?.stopClipboard()
+        }
+        observers.append((center, handle))
+    }
+    deinit {
+        timer?.invalidate()
+        for (center, handle) in observers { center.removeObserver(handle) }
+    }
+    private func report(_ text: String) {
+        guard let desk else { return }
+        let direction = both ? "双向" : (host ? "仅接收" : "仅发送")
+        desk.clipboardStatus = "自动同步 · \(direction) · \(desk.label(peer)) · \(text)"
+    }
+    func send(_ value: [String: Any]) {
+        do {
+            let data = try JSONSerialization.data(withJSONObject: value)
+            try desk?.clipboard?.answer(String(decoding: data, as: UTF8.self))
+        } catch { desk?.stopClipboard() }
+    }
+    private func poll() {
+        guard let desk, desk.peers.contains(peer), !desk.clipboardCancelled, Date() < deadline else {
+            desk?.stopClipboard()
+            return
+        }
+        guard ready, board.changeCount != generation else { return }
+        generation = board.changeCount
+        guard !host || both else { return }
+        let protected = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType",
+                         "org.nspasteboard.AutoGeneratedType", "com.agilebits.onepassword"]
+        guard let types = board.types, !types.contains(where: { protected.contains($0.rawValue) }),
+              let text = board.string(forType: .string), (1...4096).contains(text.utf8.count),
+              board.changeCount == generation else { report("已跳过受保护或不支持的内容"); return }
+        send(["text": text])
+    }
+    func handle(_ event: PeerEvent) {
+        guard let desk, !desk.clipboardCancelled, Date() < deadline, desk.peers.contains(peer) else { return }
+        if event.event == "listening" { report("等待连接 " + (event.address ?? "")); return }
+        guard event.fingerprint == peer else { return }
+        switch event.event {
+        case "sync_ready":
+            generation = board.changeCount
+            ready = true
+            report("已连接，仅同步新复制的文本")
+        case "sync_apply":
+            guard ready, host || both, let serial = event.serial, let value = event.text else { return }
+            var applied = false
+            if board.changeCount == generation {
+                board.clearContents()
+                applied = board.setString(value, forType: .string)
+                generation = board.changeCount
+            }
+            send(["serial": serial, "applied": applied])
+            report(applied ? "已接收" : "已保留本机内容")
+        case "sync_receipt": report(event.applied == true ? "对方已写入" : "对方未应用")
+        case "sync_skipped": report("已跳过重复或不适合传送的内容")
+        default: break
+        }
+    }
+}
+
+extension Workspace {
+    func syncText(peer: String, address: String, host: Bool, both: Bool, board: NSPasteboard = .general) {
+        guard clipboard == nil, peers.contains(peer), forgetting == nil else { return }
+        guard let endpoint = Endpoint(address), host || endpoint.isDestination else {
+            clipboardStatus = "请填写对方剪贴板地址。"
+            return
+        }
+        let watch = ClipboardWatch(self, peer, board, host: host, both: both)
+        clipboardWatch = watch
+        clipboardCancelled = false
+        clipboardPeer = peer
+        clipboardStatus = "正在申请自动同步…"
+        do {
+            let operation = host ? "clipboard-sync-listen" : "clipboard-sync"
+            clipboard = try PeerProcess(executable: executable, arguments: [profile.path, name, operation, address, peer]) {
+                [weak self] event in self?.clipboardWatch?.handle(event)
+            } finished: { [weak self] _ in
+                guard let self else { return }
+                self.clipboardWatch = nil
+                self.clipboard = nil
+                self.clipboardPeer = ""
+                if !self.clipboardCancelled { self.clipboardStatus = "同步已结束。请核对双方模式并重新授权。" }
+            }
+            watch.send(["allow_sync": peer, "both": both])
+        } catch {
+            clipboardWatch = nil
+            clipboardPeer = ""
+            clipboardStatus = "无法启动同步。"
+        }
     }
 }

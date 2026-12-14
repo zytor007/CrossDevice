@@ -190,3 +190,7 @@ mod tests {
         assert!(check("hello!\n世界", &tag).is_ok());
     }
 }
+
+/// Short-lived, two-sided opt-in only. A host accepts incoming text. An
+/// initiator can send. The reverse path needs a second grant on both devices.
+pub mod sync;

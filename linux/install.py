@@ -35,6 +35,7 @@ def main():
     target = data / "crossdevice" / "bin"
     entry = data / "applications" / "app.crossdevice.Peer.desktop"
     install(args.peer, target / "cd-peer", 0o755)
+    install(source / "cd_desktop.py", target / "cd_desktop.py")
     install(source / "crossdevice.py", target / "crossdevice.py")
     install(source / "crossdevice.svg", target / "crossdevice.svg")
     # GLib handles desktop key escaping. Quote the Exec argument separately.

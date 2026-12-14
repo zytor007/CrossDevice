@@ -27,6 +27,7 @@ public partial class MainWindow
     private void CancelPermission()
     {
         if (ClipForm.IsEnabled) return;
+        autoText?.Stop();
         textCancelled = true;
         peer.CancelClipboard();
     }

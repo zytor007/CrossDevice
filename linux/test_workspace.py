@@ -107,6 +107,54 @@ def check(peer, root):
             until(lambda: "127.0.0.1:" in b.status["clipboard"].get_text(), b)
             b.stop_clip()
             until(lambda: not b.jobs, b)
+            from unittest.mock import patch
+
+            with patch("cd_desktop.SessionGuard") as guard:
+                guard.return_value.active.return_value = True
+                b.start_sync(a.identity.get_text(), True, False, "127.0.0.1:0")
+                until(lambda: "127.0.0.1:" in b.status["clipboard"].get_text(), b)
+                a.clip_address.set_text(b.status["clipboard"].get_text().split()[-1])
+                a.start_sync(b.identity.get_text(), False, False)
+                until(
+                    lambda: (
+                        a.sync
+                        and a.sync.changed is not None
+                        and b.sync
+                        and b.sync.changed is not None
+                    ),
+                    a,
+                    b,
+                )
+                # Both test windows share this isolated display. The resulting
+                # local echo can immediately replace the receipt status.
+                with patch.object(a.sync, "event", wraps=a.sync.event) as events:
+                    assert board.set_content(
+                        Gdk.ContentProvider.new_for_value("synthetic-autosync")
+                    )
+                    until(
+                        lambda: any(
+                            call.args[0].get("applied") is True
+                            for call in events.call_args_list
+                        ),
+                        a,
+                        b,
+                    )
+                    until(
+                        lambda: any(
+                            call.args[0]["event"] == "sync_skipped"
+                            for call in events.call_args_list
+                        ),
+                        a,
+                        b,
+                    )
+                guard.call_args.args[0]()
+                until(lambda: not a.jobs and not b.jobs, a, b)
+                assert all(
+                    "synthetic-autosync" not in w.metadata.read_text() for w in (a, b)
+                )
+                print(
+                    "GTK: temporary one-way sync, isolated clipboard and simulated lock passed"
+                )
             print(
                 "GTK: isolated clipboard text, OS write receipt and cancellation passed"
             )

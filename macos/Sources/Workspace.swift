@@ -26,6 +26,7 @@ final class Workspace: ObservableObject {
     @Published var clipboard: PeerProcess?
     @Published var clipboardStatus = ""
     var clipboardPeer = ""
+    var clipboardWatch: ClipboardWatch?
     var clipboardCancelled = false
     var clipboardDigest = ""
     var clipboardUntil = Date.distantPast

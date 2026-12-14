@@ -6,15 +6,12 @@ from dataclasses import dataclass
 from datetime import datetime
 import fcntl
 import json
-import locale
+import sys
 import os
 from pathlib import Path
-import signal
 import socket
 import struct
-import subprocess
 from tempfile import NamedTemporaryFile
-import threading
 import time
 
 import gi
@@ -24,8 +21,11 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 
-def tr(en, zh):
-    return zh if (locale.getlocale()[0] or "").startswith("zh") else en
+# The installed launcher uses -I. Import only from its own installation.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cd_desktop import Job, TextSync, tr  # noqa: E402
+
+sys.path.pop(0)
 
 
 def addresses():
@@ -95,56 +95,6 @@ class Draft:
     name: str
     status: str = ""
     saved: bool = False
-
-
-class Job:
-    """Keep pipe reads and process waits off the GTK main thread."""
-
-    def __init__(self, command, deliver):
-        self.deliver = deliver
-        self.cancelled = False
-        self.error = ""
-        self.process = subprocess.Popen(
-            command,
-            env={
-                **os.environ,
-                "CROSSDEVICE_WORKSPACE_PID": str(os.getpid()),
-                "CROSSDEVICE_WORKSPACE_STDIN": "1",
-            },
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            encoding="utf-8",
-        )
-        threading.Thread(target=self.read, daemon=True).start()
-
-    def read(self):
-        with self.process as proc:
-            try:
-                for line in proc.stdout:
-                    GLib.idle_add(self.deliver, json.loads(line))
-            except (OSError, ValueError) as error:
-                self.process.send_signal(signal.SIGINT)
-                GLib.idle_add(self.deliver, dict(event="error", message=str(error)))
-        GLib.idle_add(self.deliver, dict(event="exit", status=proc.returncode))
-
-    def answer(self, digits):
-        try:
-            self.process.stdin.write(digits + "\n")
-            self.process.stdin.flush()
-        except (OSError, ValueError):
-            # A timeout or disconnect may have closed the pipe first.
-            pass
-
-    def stop(self):
-        if self.cancelled:
-            return
-        self.cancelled = True
-        try:
-            self.process.stdin.close()
-        except (OSError, ValueError):
-            pass
-        # Older Unix helpers only handle SIGINT.
-        self.process.send_signal(signal.SIGINT)
 
 
 def row(*widgets, vertical=False):
@@ -1309,6 +1259,8 @@ class Workspace(Gtk.ApplicationWindow):
             job.stop()
 
     def clipboard_page(self):
+        self.sync = None
+        self.both = Gtk.CheckButton(label=tr("Two-way", "双向同步"))
         self.clip_reader = None
         self.clip_tag = ""
         self.clip_until = 0
@@ -1332,6 +1284,24 @@ class Workspace(Gtk.ApplicationWindow):
                 button(
                     tr("Receive once…", "接收一次…"), lambda: self.authorize_clip(True)
                 ),
+            ),
+            row(
+                self.both,
+                button(
+                    tr("Host sync…", "等待同步…"),
+                    lambda: self.authorize_clip(True, True),
+                ),
+                button(
+                    tr("Join sync…", "加入同步…"),
+                    lambda: self.authorize_clip(False, True),
+                ),
+            ),
+            text(
+                tr(
+                    "Host receives, joiner sends. Both can opt into two-way sync.",
+                    "默认等待端接收、加入端发送。双向同步需两端都勾选。",
+                ),
+                "dim-label",
             ),
         )
         self.clip_cancel = button(tr("Cancel permission", "取消授权"), self.stop_clip)
@@ -1374,7 +1344,7 @@ class Workspace(Gtk.ApplicationWindow):
     def clip_change(self, *_):
         self.clip_generation += 1
 
-    def authorize_clip(self, receive):
+    def authorize_clip(self, receive, auto=False):
         item = self.clip_devices.get_selected_item()
         if not item or self.clip_peer:
             return
@@ -1384,6 +1354,11 @@ class Workspace(Gtk.ApplicationWindow):
             modal=True,
             buttons=Gtk.ButtonsType.YES_NO,
             text=tr(
+                "Sync new copies for 60 seconds? Filters cannot detect every secret.",
+                "允许自动同步新复制的文本 60 秒？无法识别全部敏感内容。",
+            )
+            if auto
+            else tr(
                 "Allow this device to replace your clipboard once?",
                 "允许此设备覆盖本机剪贴板一次？",
             )
@@ -1392,19 +1367,56 @@ class Workspace(Gtk.ApplicationWindow):
                 "Send current clipboard text to this device once?",
                 "将当前剪贴板文本发送给此设备一次？",
             ),
-            secondary_text=f"{self.label(peer)}\n{peer}",
+            secondary_text=f"{self.label(peer)}\n{peer}"
+            + ("\n" + TextSync.mode(receive, self.both.get_active()) if auto else ""),
         )
         dialog.set_default_response(Gtk.ResponseType.NO)
 
         def response(dialog, choice):
             dialog.destroy()
             if choice == Gtk.ResponseType.YES:
-                self.start_clip(peer, receive)
+                if auto:
+                    self.start_sync(peer, receive, self.both.get_active())
+                else:
+                    self.start_clip(peer, receive)
 
         dialog.connect("response", response)
         dialog.present()
 
+    def start_sync(self, peer, host, both, bind="0.0.0.0:49183"):
+        if (
+            self.closed
+            or self.clip_peer
+            or peer not in self.trusted
+            or self.pages.get_visible_child_name() != "clipboard"
+        ):
+            return
+        try:
+            self.sync = TextSync(self, peer, host, both)
+        except (GLib.Error, ValueError):
+            self.status["clipboard"].set_text(
+                tr(
+                    "Session lock status unavailable. Use one-time mode.",
+                    "无法确认桌面锁定状态，请用单次授权。",
+                )
+            )
+            return
+        self.clip_peer = peer
+        self.clip_form.set_sensitive(False)
+        self.clip_cancel.set_visible(True)
+        if not self.run_peer(
+            "clipboard-sync-listen" if host else "clipboard-sync",
+            bind if host else self.clip_address.get_text().strip(),
+            peer,
+        ):
+            self.end_clip()
+            return
+        self.sync.answer(dict(allow_sync=peer, both=both))
+
     def stop_clip(self):
+        if self.sync:
+            self.sync.stop()
+            self.sync = None
         self.clip_deadline = 0
         if self.clip_reader:
             self.clip_reader.cancel()
@@ -1420,6 +1432,15 @@ class Workspace(Gtk.ApplicationWindow):
             self.clip_watch = None
 
     def end_clip(self):
+        if self.sync:
+            self.sync.stop()
+            self.sync = None
+            self.status["clipboard"].set_text(
+                tr(
+                    "Sync ended. Authorize again to reconnect.",
+                    "自动同步已结束，重新连接需要再次授权。",
+                )
+            )
         self.unwatch()
         self.clip_form.set_sensitive(True)
         self.clip_cancel.set_visible(False)
@@ -1813,6 +1834,8 @@ class Workspace(Gtk.ApplicationWindow):
             self.clear_code()
         elif kind in ("state", "input") and key == "control":
             self.input_event(event)
+        elif key == "clipboard" and self.sync and kind.startswith("sync_"):
+            self.sync.event(event)
         elif kind in ("clipboard_done", "clipboard_apply"):
             self.clip_event(event)
         elif kind == "compare":

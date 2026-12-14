@@ -10,7 +10,7 @@ public record NearbyDevice(string Id, string Name, string Platform, string Servi
 public record PeerEvent(string Event, string Fingerprint = "", string Name = "",
     string Address = "", string Code = "", string Path = "", long Bytes = 0,
     long Total = 0, string Message = "", string Text = "", string Digest = "",
-    string Phase = "", ulong Serial = 0, JsonElement Input = default, NearbyDevice[]? Devices = null, long Rate = 0, long? Eta = null)
+    string Phase = "", ulong Serial = 0, JsonElement Input = default, NearbyDevice[]? Devices = null, long Rate = 0, long? Eta = null, bool Applied = false)
 {
     public override string ToString() => Event;
 }
@@ -84,9 +84,11 @@ public sealed class Peer(string executable, string profile, string name) : IAsyn
         child.StandardInput.WriteLine(value);
     }
 
-    public void DiscoveryCommand(string line)
+    public void DiscoveryCommand(string line) => SendLine("discover", line);
+    internal void SyncCommand(string line) => SendLine("clipboard-sync", line);
+    private void SendLine(string slot,string line)
     {
-        if (line.Any(char.IsControl) || !running.TryGetValue("discover", out var child)) return;
+        if (line.Any(char.IsControl) || !running.TryGetValue(slot, out var child)) return;
         try { child.StandardInput.WriteLine(line); }
         catch (Exception e) when (e is IOException or InvalidOperationException) { }
     }
@@ -104,6 +106,7 @@ public sealed class Peer(string executable, string profile, string name) : IAsyn
         var slot = operation switch
         {
             "pair-listen" => "pair",
+            "clipboard-sync-listen" => "clipboard-sync",
             "control-listen" => "control",
             _ => operation
         };

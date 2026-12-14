@@ -98,7 +98,14 @@ def check_dist(folder, version, linux_arch):
     require(files == {p.name for p in folder.iterdir()}, "Unexpected release contents")
     tar(
         folder / linux,
-        ["cd-peer", "crossdevice.py", "crossdevice.svg", "install.py", "LICENSE"],
+        [
+            "cd-peer",
+            "crossdevice.py",
+            "cd_desktop.py",
+            "crossdevice.svg",
+            "install.py",
+            "LICENSE",
+        ],
     )
     require(
         macos(mac[0], version) == tar(folder / cli, ["cd-peer"]), "Mac helpers differ"

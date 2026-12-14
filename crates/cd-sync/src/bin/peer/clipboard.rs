@@ -90,3 +90,48 @@ pub(super) async fn run(
 }
 
 pub(super) const WINDOW: Duration = Duration::from_secs(60);
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SyncGrant {
+    allow_sync: String,
+    both: bool,
+}
+
+pub(super) async fn sync(
+    out: Output,
+    node: &NetworkNode,
+    address: SocketAddr,
+    fingerprint: &str,
+    host: bool,
+) -> Result<(), &'static str> {
+    use clipboard::sync::Notice;
+    let (mut input, eof) = commands();
+    let denied = "temporary clipboard authorization required";
+    let grant: SyncGrant =
+        serde_json::from_str(&input.recv().await.ok_or(denied)?).map_err(|_| denied)?;
+    if grant.allow_sync != fingerprint {
+        return Err(denied);
+    }
+    let work = async {
+        let session = if host {
+            node.accept_trusted().await
+        } else {
+            node.connect_trusted(address, fingerprint).await
+        }
+        .map_err(|_| "clipboard peer unavailable or untrusted")?;
+        if session.peer_fingerprint != fingerprint {
+            return Err(denied);
+        }
+        clipboard::sync::run(node,&session,host,grant.both,input,|notice|{
+            let event=match notice {
+                Notice::Ready=>json!({"event":"sync_ready","fingerprint":fingerprint}),
+                Notice::Apply{serial,text}=>json!({"event":"sync_apply","fingerprint":fingerprint,"serial":serial,"text":text}),
+                Notice::Receipt(applied)=>json!({"event":"sync_receipt","fingerprint":fingerprint,"applied":applied}),
+                Notice::Filtered=>json!({"event":"sync_skipped","fingerprint":fingerprint}),
+            };
+            out.event(event);
+        }).await
+    };
+    tokio::select! {_=eof=>Ok(()),result=work=>result}
+}

@@ -104,6 +104,25 @@ struct WorkspaceCheck {
             a.shareOnce(peer: b.identity, address: changedAddress, receive: false, board: source)
             try until("拒绝覆盖新内容") { a.clipboard == nil && b.clipboard == nil }
             try check(!a.clipboardStatus.contains("已写入") && dest.string(forType: .string) == "保留本机新复制的内容", "本机剪贴板优先")
+            let sync = try loopback()
+            b.syncText(peer: a.identity, address: sync, host: true, both: true, board: dest)
+            try until("自动同步等待") { b.clipboardStatus.contains(sync) }
+            a.syncText(peer: b.identity, address: sync, host: false, both: true, board: source)
+            try until("同步就绪") { a.clipboardStatus.contains("已连接") && b.clipboardStatus.contains("已连接") }
+            source.clearContents()
+            source.setString("双向测试", forType: .string)
+            try until("自动同步发送") { dest.string(forType: .string) == "双向测试" && a.clipboardStatus.contains("已写入") }
+            dest.clearContents()
+            dest.setString("反向测试", forType: .string)
+            try until("反向同步") { source.string(forType: .string) == "反向测试" }
+            source.clearContents()
+            source.setString("synthetic", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+            source.setString("protected-test", forType: .string)
+            try until("敏感标记") { a.clipboardStatus.contains("已跳过") }
+            try check(dest.string(forType: .string) == "反向测试", "敏感标记过滤")
+            a.stopClipboard()
+            try until("结束自动同步") { a.clipboard == nil && b.clipboard == nil }
+            print("通过 · 自动双向纯文本、敏感标记、关闭同步")
             print("通过 · 独立 NSPasteboard 单次授权、文本交换、回执与本机复制优先")
         }
         let bad = root.appendingPathComponent("无效资料")

@@ -833,3 +833,52 @@ async fn restart_checks_source_prefix_grants_and_corrupt_blocks() {
         assert!(resume::discard(profile, "../identity.json").is_err());
     }
 }
+
+#[tokio::test]
+async fn temporary_text_sync_requires_matching_grants_filters_echo_and_stops_on_revoke() {
+    let temp = tempfile::tempdir().unwrap();
+    let alice = temp.path().join("Alice");
+    let bob = temp.path().join("Bob");
+    let (a, b) = pair(&alice, &bob, true).await;
+    for (host, join) in [(true, false), (false, false), (true, true)] {
+        let mut server =
+            Peer::launch(&bob, &["clipboard-sync-listen", "127.0.0.1:0", &a], true).await;
+        let listening = server.json("listening").await;
+        let addr = listening["address"].as_str().unwrap();
+        let mut client = Peer::launch(&alice, &["clipboard-sync", addr, &b], true).await;
+        server
+            .answer(&serde_json::json!({"allow_sync":a,"both":host}).to_string())
+            .await;
+        client
+            .answer(&serde_json::json!({"allow_sync":b,"both":join}).to_string())
+            .await;
+        if host != join {
+            server.json("error").await;
+            client.json("error").await;
+            continue;
+        }
+        client.json("sync_ready").await;
+        server.json("sync_ready").await;
+        client.answer(r#"{"text":"password=synthetic"}"#).await;
+        client.json("sync_skipped").await;
+        client.answer(r#"{"text":"自动同步测试"}"#).await;
+        let event = server.json("sync_apply").await;
+        assert_eq!(event["text"], "自动同步测试");
+        assert_eq!(event["fingerprint"], a);
+        server.answer(r#"{"serial":1,"applied":true}"#).await;
+        assert_eq!(client.json("sync_receipt").await["applied"], true);
+        server.answer(r#"{"text":"自动同步测试"}"#).await;
+        if !host {
+            server.json("error").await;
+            continue;
+        }
+        server.json("sync_skipped").await;
+        server.answer(r#"{"text":"reverse"}"#).await;
+        assert_eq!(client.json("sync_apply").await["text"], "reverse");
+        client.answer(r#"{"serial":1,"applied":false}"#).await;
+        assert_eq!(server.json("sync_receipt").await["applied"], false);
+        Peer::start(&bob, &["forget", &a]).await.exit(true).await;
+        server.json("error").await;
+        client.json("error").await;
+    }
+}

@@ -93,3 +93,12 @@ pub enum ClipboardFrame {
     Applied,
     Declined,
 }
+
+/// Separate from one-shot offers. Never derive Debug for payloads.
+#[derive(Serialize, Deserialize)]
+pub enum TextSyncFrame {
+    Hello { version: u16, both: bool },
+    Change { serial: u64, text: String },
+    Receipt { serial: u64, applied: bool },
+    Ping,
+}
