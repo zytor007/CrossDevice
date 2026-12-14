@@ -491,3 +491,44 @@ async fn macos_editor_saves_remote_unicode_and_navigation() {
         "已有便笺\n一起编写\nA好B"
     );
 }
+
+#[tokio::test]
+async fn closing_the_workspace_pipe_releases_both_listeners() {
+    let dir = tempfile::tempdir().unwrap();
+    for operation in ["pair-listen", "serve"] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_cd-peer"));
+        command
+            .env("CROSSDEVICE_WORKSPACE_STDIN", "1")
+            .arg("--events")
+            .arg(dir.path().join("workspace"))
+            .args(["Desktop", operation, "127.0.0.1:0"]);
+        if operation == "serve" {
+            command.arg(dir.path().join("inbox"));
+        }
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let address = timeout(LIMIT, async {
+            while let Some(line) = lines.next_line().await.unwrap() {
+                let event: serde_json::Value = serde_json::from_str(&line).unwrap();
+                if event["event"] == "listening" {
+                    return event["address"].as_str().unwrap().to_owned();
+                }
+            }
+            panic!("no listener");
+        })
+        .await
+        .unwrap();
+        drop(child.stdin.take());
+        assert!(!timeout(LIMIT, child.wait())
+            .await
+            .unwrap()
+            .unwrap()
+            .success());
+        std::net::UdpSocket::bind(address).unwrap();
+    }
+}

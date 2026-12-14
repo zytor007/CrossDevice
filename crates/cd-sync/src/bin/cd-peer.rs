@@ -48,7 +48,29 @@ cd-peer <profile-dir> <device-name> send <peer-ip:port> <peer-fingerprint> <file
 cd-peer <profile-dir> <device-name> control-listen <bind-ip:port> <peer-fingerprint> [--editor <note.txt>] [--inbox <dir>]\n\
 cd-peer <profile-dir> <device-name> control <peer-ip:port> <peer-fingerprint> [--pad]";
 
-async fn approve(prompt: PairingPrompt, out: Output) -> bool {
+// A GUI can opt into a pipe lifetime instead of relying on Unix signals.
+// Keep a single reader for the pairing answer and EOF (including a GUI crash).
+type Answer = tokio::sync::oneshot::Receiver<String>;
+
+fn workspace_pipe(pairing: bool) -> (Answer, tokio::sync::oneshot::Receiver<()>) {
+    let (answer, wait) = tokio::sync::oneshot::channel();
+    let (closed, eof) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let mut input = io::stdin().lock();
+        if pairing {
+            let mut line = String::new();
+            if matches!(input.read_line(&mut line), Ok(n) if n > 0) {
+                let _ = answer.send(line);
+            }
+        }
+        // No further commands are accepted. An extra byte also cancels.
+        let _ = input.fill_buf();
+        let _ = closed.send(());
+    });
+    (wait, eof)
+}
+
+async fn approve(prompt: PairingPrompt, out: Output, pipe: Option<Answer>) -> bool {
     out.line(
         json!({"event":"compare", "code":prompt.code, "name":prompt.device_name,
         "fingerprint":prompt.peer_fingerprint, "address":prompt.remote_address}),
@@ -62,6 +84,9 @@ async fn approve(prompt: PairingPrompt, out: Output) -> bool {
     }
     if io::stdout().flush().is_err() {
         return false;
+    }
+    if let Some(answer) = pipe {
+        return answer.await.is_ok_and(|line| line.trim() == prompt.code);
     }
     // A terminal read can outlive the pairing window. It must not hold up runtime shutdown.
     let (answer, wait) = tokio::sync::oneshot::channel();
@@ -208,10 +233,19 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         );
         io::stdout().flush()?;
     }
+    let (answer, closed) = if out.events
+        && !operation.starts_with("control")
+        && std::env::var("CROSSDEVICE_WORKSPACE_STDIN").as_deref() == Ok("1")
+    {
+        let (answer, closed) = workspace_pipe(operation.starts_with("pair"));
+        (Some(answer), Some(closed))
+    } else {
+        (None, None)
+    };
     let operation = async {
         match operation.as_str() {
             "pair-listen" | "pair" => {
-                let confirm = |prompt| approve(prompt, out);
+                let confirm = |prompt| approve(prompt, out, answer);
                 let result = if listening {
                     node.accept_pair(confirm).await?
                 } else {
@@ -301,7 +335,13 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
     };
     let result = tokio::select! {
         result = operation => result,
-        _ = workspace_closed(out) => Err("workspace closed".into()),
+        _ = async {
+            if let Some(eof) = closed {
+                let _ = eof.await;
+            } else {
+                workspace_closed(out).await;
+            }
+        } => Err("workspace closed".into()),
         signal = tokio::signal::ctrl_c() => {
             signal?;
             Err("interrupted".into())
