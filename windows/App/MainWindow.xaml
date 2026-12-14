@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="CrossDevice" Icon="CrossDevice.ico" Width="998" Height="740"
     MinWidth="800" MinHeight="540" WindowStartupLocation="CenterScreen"
-    UseLayoutRounding="True" FontSize="14" Closing="OnClosing" Loaded="Start" Deactivated="TakeControl">
+    UseLayoutRounding="True" FontSize="14" Closing="OnClosing" Loaded="Start" Deactivated="TakeControl" PreviewKeyDown="EscapeControl">
   <Window.Resources>
     <Style x:Key="Title" TargetType="TextBlock">
       <Setter Property="FontSize" Value="28"/>
@@ -237,6 +237,7 @@
             <Border Style="{StaticResource Section}">
               <StackPanel x:Name="InputForm">
                 <ComboBox x:Name="InputDevices" SelectionChanged="SelectInputPeer" AutomationProperties.Name="协作设备"/>
+                <CheckBox x:Name="ExchangeScreens" Content="仅本次交换显示器位置、尺寸、缩放和旋转" Margin="0,6"/>
                 <TextBlock x:Name="InputFingerprint" Style="{StaticResource Hint}" Margin="0,6"/>
                 <TextBox x:Name="InputAddress" AutomationProperties.Name="对方协作地址" ToolTip="例如 192.168.1.20:49182"/>
                 <WrapPanel Margin="0,16,0,0">
@@ -255,6 +256,7 @@
             </WrapPanel>
             <TextBox x:Name="Editor" Height="126" Margin="0,12" AcceptsReturn="True" TextWrapping="Wrap"
                  PreviewKeyDown="TakeControl" PreviewMouseDown="TakeControl" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="协作文字"/>
+            <TextBlock x:Name="EdgeHint" Style="{StaticResource Hint}" Text="指针区 · Esc 立即收回"/>
             <Canvas x:Name="Pad" Height="62" Background="#28319684" MouseMove="MovePointer" ClipToBounds="True">
               <Ellipse x:Name="Marker" Width="14" Height="14" Fill="#319684" Visibility="Collapsed"/>
             </Canvas>
@@ -262,16 +264,11 @@
               <Button x:Name="SendLine" DockPanel.Dock="Right" Content="发送文字" Click="SendInput" Margin="10,0,0,0" IsEnabled="False"/>
               <TextBox x:Name="InputLine" AutomationProperties.Name="发给对方的一行文字" IsEnabled="False"/>
             </DockPanel>
-          </StackPanel>
-
-          <StackPanel Visibility="Collapsed">
-            <TextBlock Style="{StaticResource Title}" Text="本机资料"/>
-            <TextBlock Style="{StaticResource Caption}" Text="证书名称与指纹"/>
-            <TextBox x:Name="Identity" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0" Background="Transparent"/>
             <StackPanel x:Name="PreviewBox" Visibility="Collapsed">
-              <TextBlock Style="{StaticResource Caption}" Text="屏幕布局预览"/>
+              <TextBlock Style="{StaticResource Caption}" Text="屏幕布局"/>
               <ComboBox x:Name="MonitorList" SelectionChanged="InvalidateSample"/>
-              <TextBlock Style="{StaticResource Hint}" Text="拖动对方屏幕。按同尺寸估算，不控制系统指针。"/>
+              <ComboBox x:Name="RemoteList" Margin="0,6" SelectionChanged="InvalidateSample" Visibility="Collapsed"/>
+              <TextBlock Style="{StaticResource Hint}" x:Name="ScreenMode" Text="未交换布局或对方为旧版，按同尺寸估算。"/>
               <Grid x:Name="ScreenGrid" Width="420" Height="162" Margin="0,8">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
@@ -282,14 +279,23 @@
                 <ComboBox x:Name="ScreenSide" MinWidth="88" SelectionChanged="InvalidateSample">
                   <ComboBoxItem Content="左侧"/><ComboBoxItem Content="上方"/><ComboBoxItem Content="右侧"/><ComboBoxItem Content="下方"/>
                 </ComboBox>
+                <TextBlock Margin="12,5" Text="偏移 %"/>
+                <Slider x:Name="ScreenOffset" Width="100" Minimum="-100" Maximum="100" IsSnapToTickEnabled="True" AutoToolTipPlacement="TopLeft" ValueChanged="InvalidateSample"/>
                 <TextBlock Margin="12,5" Text="两端死区 %"/>
                 <Slider x:Name="DeadZone" Width="90" Maximum="40" AutoToolTipPlacement="TopLeft" IsSnapToTickEnabled="True" ValueChanged="InvalidateSample"/>
                 <TextBlock Margin="12,5" Text="边缘 %"/>
                 <Slider x:Name="AlongEdge" Width="110" Maximum="100" Value="50" AutoToolTipPlacement="TopLeft" IsSnapToTickEnabled="True" ValueChanged="InvalidateSample"/>
                 <Button Margin="10,0" Click="PreviewEdge" Content="保存并预览"/>
+                <Button Click="DisableEdge" Content="停用边缘"/>
               </WrapPanel>
               <TextBlock x:Name="LayoutHint" Style="{StaticResource Hint}"/>
             </StackPanel>
+          </StackPanel>
+
+          <StackPanel Visibility="Collapsed">
+            <TextBlock Style="{StaticResource Title}" Text="本机资料"/>
+            <TextBlock Style="{StaticResource Caption}" Text="证书名称与指纹"/>
+            <TextBox x:Name="Identity" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0" Background="Transparent"/>
             <TextBlock Style="{StaticResource Caption}" Text="本机显示名"/>
             <DockPanel>
               <Button DockPanel.Dock="Right" Content="保存" Click="SetLabel" Margin="12,0,0,0"/>

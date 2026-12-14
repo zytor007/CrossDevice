@@ -144,6 +144,9 @@ try
         var active = Signal();
         var receivedText = Signal();
         var moved = Signal();
+        var entry = Signal();
+        var mapped = Signal();
+        MonitorSample[] desktop = [new(-1080,0,1080,1920,1350,2400,1.25,rotation:90)];
         var returned = Signal();
         var server = host.Run("127.0.0.1:0", a.Fingerprint, e =>
         {
@@ -151,22 +154,29 @@ try
             if (e.Phase == "pending") host.Decide(e.Serial == 2);
             if (e.Event != "input") return;
             if (e.Input.TryGetProperty("Text", out var text)) receivedText.TrySetResult(text.GetString()!);
-            if (e.Input.TryGetProperty("Move", out var point)) moved.TrySetResult(point.GetProperty("x").ToString());
-        });
+            if (e.Input.TryGetProperty("Move", out var point))
+            {
+                if (!entry.TrySetResult(point.GetProperty("y").ToString()))
+                    moved.TrySetResult(point.GetProperty("x").ToString());
+            }
+        },desktop);
         var endpoint = await ready.Task;
         var client = guest.Run(endpoint, b.Fingerprint, e =>
         {
-            if (e.Phase == "local" && e.Serial == 0) connected.TrySetResult("");
+            if (e.Event == "screens" && e.Screens?.Single().rotation == 90) connected.TrySetResult(e.Revision);
+            if (e.Event == "mapped" && e.Side == "left" && e.Entry is [_,768]) mapped.TrySetResult("");
             if (e.Phase == "local" && e.Serial == 1) rejected.TrySetResult("");
             if (e.Phase == "remote") active.TrySetResult("");
             if (e.Phase == "local" && e.Serial == 2) returned.TrySetResult("");
-        });
-        await connected.Task;
+        },desktop);
+        guest.Map(new ScreenRoute(await connected.Task,0,0,"left",8,10,50));
+        await mapped.Task;
         guest.Send("premature");
         guest.Request();
         await rejected.Task;
-        guest.Request();
+        guest.Border("left",50);
         await active.Task;
+        Check(await entry.Task == "26214","authorized rotated landing");
         try { guest.Send("bad\ntake"); throw new Exception("accepted multiline input"); }
         catch (ArgumentException) { }
         guest.Send("协作 🦀");
@@ -181,7 +191,7 @@ try
         using var released = new UdpClient(IPEndPoint.Parse(endpoint));
     }
     await Control().WaitAsync(TimeSpan.FromSeconds(20));
-    Console.WriteLine("Desktop: explicit input consent, pointer, text, take back and port release passed");
+    Console.WriteLine("Desktop: screen exchange, rotated edge, explicit input consent, pointer, text, take back and port release passed");
     int[]? landing=null;
     await pa.Run(e=> { if(e.Event=="layout") landing=e.Entry; },"layout",b.Fingerprint,
         """{"source":{"width":1440,"height":900,"scale":2},"side":"right","dead":8,"position":50}""");

@@ -7,10 +7,20 @@ namespace CrossDevice;
 
 public record NearbyDevice(string Id, string Name, string Platform, string Service, string Fingerprint, string Address, string[] Addresses);
 
+public sealed record MonitorSample(int x, int y, int width, int height, int pixels_w, int pixels_h,
+    double scale, double? mm_w = null, double? mm_h = null, int? rotation = null)
+{
+    public override string ToString() => $"{width} × {height} DIP · {pixels_w} × {pixels_h} px · {scale:P0} · ({x}, {y})"
+        + (rotation.HasValue ? $" · {rotation}°" : "");
+}
+
+public sealed record ScreenRoute(string revision, int source, int target, string side, int dead, int offset, int position);
+
 public record PeerEvent(string Event, string Fingerprint = "", string Name = "",
     string Address = "", string Code = "", string Path = "", long Bytes = 0,
     long Total = 0, string Message = "", string Text = "", string Digest = "",
-    string Phase = "", ulong Serial = 0, JsonElement Input = default, NearbyDevice[]? Devices = null, long Rate = 0, long? Eta = null, bool Applied = false, int[]? Entry = null)
+    string Phase = "", ulong Serial = 0, JsonElement Input = default, NearbyDevice[]? Devices = null, long Rate = 0, long? Eta = null, bool Applied = false, int[]? Entry = null,
+    MonitorSample[]? Screens = null, string Revision = "", string? Side = null, bool Valid = false, bool Estimated = false)
 {
     public override string ToString() => Event;
 }

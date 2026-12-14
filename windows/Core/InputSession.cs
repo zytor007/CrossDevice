@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 
 namespace CrossDevice;
 
@@ -11,13 +12,15 @@ public sealed class InputSession(Peer peer, bool hosting)
     public string Phase { get; private set; } = "connecting";
     public bool Sending => !hosting && Phase == "remote" && !ended;
 
-    public async Task Run(string address, string fingerprint, Action<PeerEvent> publish)
+    public async Task Run(string address, string fingerprint, Action<PeerEvent> publish, MonitorSample[]? screens = null)
     {
         try
         {
+            string[] args = screens is {Length: > 0} ? [address, fingerprint,"--screens",JsonSerializer.Serialize(screens)] : [address,fingerprint];
             await peer.Run(e =>
             {
                 if (ended) return;
+                if (e.Event is "screens" or "mapped" && (screens == null || e.Fingerprint != fingerprint)) return;
                 if (e.Event == "state")
                 {
                     if (e.Serial < serial || (e.Phase is "pending" or "remote" && e.Serial <= blocked)) return;
@@ -26,9 +29,25 @@ public sealed class InputSession(Peer peer, bool hosting)
                 }
                 if (e.Event == "input" && (!hosting || Phase != "remote" || e.Serial != serial)) return;
                 publish(e);
-            }, hosting ? "control-listen" : "control", address, fingerprint);
+            }, hosting ? "control-listen" : "control", args);
         }
         finally { ended = true; Phase = "local"; }
+    }
+
+    public void Map(ScreenRoute route)
+    {
+        if (!ended && Phase == "local") peer.Command("map " + JsonSerializer.Serialize(route));
+    }
+
+    public void DisableEdge()
+    {
+        if (!ended) peer.Command("unmap");
+    }
+
+    public void Border(string side, int position)
+    {
+        if (!hosting && !ended && Phase == "local" && position is >= 0 and <= 100)
+            peer.Command($"border {side} {position}");
     }
 
     public void Request()

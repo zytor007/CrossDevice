@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -14,6 +15,8 @@ public partial class MainWindow
     private void SelectInputPeer(object sender, SelectionChangedEventArgs e)
     {
         var device = InputDevices.SelectedItem as Device;
+        ExchangeScreens.IsChecked = false;
+        ScreenSnapshot(null);
         InputFingerprint.Text = device?.Fingerprint ?? "请先配对设备。";
         InputAddress.Text = IPEndPoint.TryParse(device?.Address ?? "", out var endpoint)
             ? new IPEndPoint(endpoint.Address, 49182).ToString() : "";
@@ -23,6 +26,7 @@ public partial class MainWindow
     {
         var current = session;
         InputForm.IsEnabled = current == null;
+        PreviewBox.IsEnabled = current == null || current.Phase == "local";
         EndInput.Visibility = current == null ? Visibility.Collapsed : Visibility.Visible;
         Request.Visibility = current is { Hosting: false, Phase: "local" } ? Visibility.Visible : Visibility.Collapsed;
         Accept.Visibility = Reject.Visibility = current is { Hosting: true, Phase: "pending" } ?
@@ -52,7 +56,11 @@ public partial class MainWindow
         if (session != null) return;
         if (InputDevices.SelectedItem is not Device d) { InputState.Text = "请先配对设备。"; return; }
         ending = false;
+        var screens = ExchangeScreens.IsChecked == true ? displays : null;
+        ExchangeScreens.IsChecked = false;
         session = new InputSession(peer, host);
+        SystemEvents.SessionSwitch += SessionChanged;
+        SystemEvents.PowerModeChanged += PowerChanged;
         ShowInput();
         string? error = null;
         try
@@ -62,6 +70,8 @@ public partial class MainWindow
                 if (ending || closing) return;
                 if (ev.Event == "listening") InputState.Text = "等待加入   ·   " + LocalEndpoint(ev.Address);
                 if (ev.Event == "state") ShowInput();
+                if (ev.Event == "screens") ScreenSnapshot(ev);
+                if (ev.Event == "mapped") ShowMapping(ev);
                 if (ev.Event != "input") return;
                 if (ev.Input.TryGetProperty("Text", out var text))
                 {
@@ -77,16 +87,33 @@ public partial class MainWindow
                     Canvas.SetTop(Marker, move.GetProperty("y").GetDouble() / 65535 * Math.Max(0, Pad.ActualHeight - Marker.Height));
                     Marker.Visibility = Visibility.Visible;
                 }
-            });
+            },screens);
         }
         catch (Exception ex) { if (!ending) error = ex.Message; }
         finally
         {
+            SystemEvents.SessionSwitch -= SessionChanged;
+            SystemEvents.PowerModeChanged -= PowerChanged;
             session = null;
+            ScreenSnapshot(null);
             InputLine.Clear();
             ShowInput();
             if (error != null) InputState.Text = error;
         }
+    }
+
+    private void SessionChanged(object? sender,SessionSwitchEventArgs args) =>
+        Dispatcher.InvokeAsync(FinishInput,System.Windows.Threading.DispatcherPriority.Send);
+    private void PowerChanged(object? sender,PowerModeChangedEventArgs args)
+    {
+        if (args.Mode == PowerModes.Suspend)
+            Dispatcher.InvokeAsync(FinishInput,System.Windows.Threading.DispatcherPriority.Send);
+    }
+    private void EscapeControl(object sender, KeyEventArgs e)
+    {
+        if (session == null || e.Key != Key.Escape) return;
+        TakeControl(sender,e);
+        e.Handled = true;
     }
 
     private void FinishInput()
@@ -112,6 +139,20 @@ public partial class MainWindow
 
     private void MovePointer(object sender, MouseEventArgs e)
     {
+        if (session is { Hosting: false, Phase: "local" } && mappedSide is { } side && IsActive
+            && WindowStyle != WindowStyle.None && e.LeftButton == MouseButtonState.Released
+            && e.MiddleButton == MouseButtonState.Released && e.RightButton == MouseButtonState.Released)
+        {
+            var p = e.GetPosition(Pad);
+            var distance = side switch { "left" => p.X, "top" => p.Y, "right" => Pad.ActualWidth-p.X, _ => Pad.ActualHeight-p.Y };
+            if (distance > 12) armed = true;
+            if (armed && distance is >= 0 and <= 5)
+            {
+                armed = false;
+                var t = side is "left" or "right" ? p.Y / Pad.ActualHeight : p.X / Pad.ActualWidth;
+                InputAction(s => s.Border(side,(int)Math.Round(t*100)));
+            }
+        }
         if (session?.Sending != true || Environment.TickCount64 - lastMove < 16) return;
         lastMove = Environment.TickCount64;
         var point = e.GetPosition(Pad);

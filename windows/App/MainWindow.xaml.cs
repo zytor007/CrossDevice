@@ -126,7 +126,6 @@ public partial class MainWindow : Window
     private void SelectRecipient(object sender, SelectionChangedEventArgs e)
     {
         var d = Recipient.SelectedItem as Device;
-        LoadPlacement(d == null ? null : settings.Devices.GetValueOrDefault(d.Fingerprint) ?? d);
         Destination.Text = DestinationFor(d);
         RecipientId.Text = d?.Fingerprint ?? "请先配对设备";
         ShowRecovery();

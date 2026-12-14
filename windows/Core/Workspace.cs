@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace CrossDevice;
 
-public sealed record Device(string Fingerprint, string Name = "", string Alias = "", string Address = "", int Side = 2, int Dead = 8)
+public sealed record Device(string Fingerprint, string Name = "", string Alias = "", string Address = "", int Side = 2, int Dead = 8, ScreenRoute? Route = null)
 {
     public override string ToString() =>
         $"{(Alias != "" ? Alias : Name != "" ? Name : "设备")}   ·   {Fingerprint[..Math.Min(10, Fingerprint.Length)]}";
