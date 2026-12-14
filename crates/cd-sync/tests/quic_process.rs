@@ -451,7 +451,7 @@ async fn input_session_file_receipt_and_abrupt_disconnect_return_control() {
 
 #[cfg(target_os = "macos")]
 #[test]
-#[ignore = "opens an AppKit window in the current graphical login session"]
+#[ignore = "requires a graphical login session for offscreen AppKit views"]
 fn macos_pad_emits_unicode_pointer_and_handoff_commands() {
     let temp = tempfile::tempdir().unwrap();
     let executable = temp.path().join("pad-test");
@@ -472,7 +472,10 @@ fn macos_pad_emits_unicode_pointer_and_handoff_commands() {
         .status()
         .unwrap();
     assert!(compiled.success());
+    let note = temp.path().join("note.txt");
+    std::fs::write(&note, "").unwrap();
     assert!(std::process::Command::new(executable)
+        .arg(note)
         .status()
         .unwrap()
         .success());
@@ -480,7 +483,7 @@ fn macos_pad_emits_unicode_pointer_and_handoff_commands() {
 
 #[cfg(target_os = "macos")]
 #[tokio::test]
-#[ignore = "opens an AppKit window in the current graphical login session"]
+#[ignore = "requires a graphical login session for offscreen AppKit views"]
 async fn macos_editor_saves_remote_unicode_and_navigation() {
     let dir = tempfile::tempdir().unwrap();
     let alice = dir.path().join("Alice");

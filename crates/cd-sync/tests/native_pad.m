@@ -3,10 +3,12 @@
 #include <assert.h>
 #include <string.h>
 
-int main(void) {
+int main(int argc, const char *argv[]) {
     @autoreleasepool {
+        assert(argc == 2);
         setenv("CROSSDEVICE_TEST_BACKGROUND", "1", 1);
         assert(cd_ui_open(1, NULL));
+        assert(!ui.window.visible && !ui.window.keyWindow);
         cd_ui_state("local", 0);
         [ui.primary performClick:nil];
         assert(strcmp(cd_ui_command(), "handoff") == 0);
@@ -38,6 +40,10 @@ int main(void) {
         assert(strcmp(cd_ui_command(), "suspend") == 0);
         assert(strcmp(cd_ui_command(), "resume") == 0);
         assert(strcmp(cd_ui_command(), "unlock") == 0);
+        cd_ui_close();
+        assert(cd_ui_open(0, argv[1]));
+        cd_ui_pump();
+        assert(!ui.window.visible && !ui.window.keyWindow);
         cd_ui_close();
     }
 }

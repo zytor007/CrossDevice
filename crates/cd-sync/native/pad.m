@@ -270,7 +270,7 @@ int cd_ui_open(int controller, const char *path) {
         [NSApplication sharedApplication];
         if (NSScreen.screens.count == 0) return 0;
         BOOL backgroundTest = getenv("CROSSDEVICE_TEST_BACKGROUND") != NULL;
-        [NSApp setActivationPolicy:backgroundTest ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular];
+        [NSApp setActivationPolicy:backgroundTest ? NSApplicationActivationPolicyProhibited : NSApplicationActivationPolicyRegular];
         [NSApp finishLaunching];
         ui = [CDWindow new];
         ui.controller = controller;
@@ -374,10 +374,9 @@ int cd_ui_open(int controller, const char *path) {
         [nc addObserver:ui selector:@selector(lockSession:) name:NSWorkspaceSessionDidResignActiveNotification object:nil];
         [nc addObserver:ui selector:@selector(unlockSession:) name:NSWorkspaceSessionDidBecomeActiveNotification object:nil];
         [ui.window center];
-        // Scripted AppKit checks drive the views directly. Keep the user's
-        // keyboard focus outside the temporary note during those checks.
-        if (backgroundTest) [ui.window orderBack:nil];
-        else {
+        // Even an ordered-back window can become key and receive real typing.
+        // Scripted checks exercise the same views without ordering them onscreen.
+        if (!backgroundTest) {
             [ui.window makeKeyAndOrderFront:nil];
             [NSApp activateIgnoringOtherApps:YES];
         }
