@@ -35,7 +35,8 @@ CrossDevice connects trusted devices on the same network. The macOS SwiftUI, Lin
 - Opt in to nearby discovery on both devices or enter an IP and port. DNS-SD advertises active pairing and inbox services. Check the six digits on both screens before trusting a device.
 - Drop files on a device, pause a batch or restore unfinished items after a restart. Review the destination before sending again. Keep the same peer, source path, target name and inbox. Compatible clients verify the source and the received prefix before resuming in 1 MiB blocks. Wait for the save receipt.
 - Share text once or authorize automatic sharing of new text for up to 60 seconds with one peer. Both sides must agree on the direction. Sharing starts disabled, requires fresh consent after disconnect and is limited to 4096 UTF-8 bytes per item. Avoid sensitive data. Filtering cannot detect every secret.
-- Preview the edge and corner dead zones for a local monitor and a simulated remote screen. Input remains inside CrossDevice windows.
+- Both users can opt in to [display layout exchange](docs/input.md) for one session. Select a monitor on each device, drag to adjust placement and offset, set dead zones and save. Moving to the chosen edge inside the app requests a handoff. Each request requires approval. Press Esc to take back control.
+- Inspect and discard individual transfer checkpoints under **This device**. Receipt notifications and background transfers are optional for the current run. By default, closing the workspace exits the app.
 
 > **Before downloading** — Build both devices from the same revision for now. The current three-platform packages have not been published. The <code>v0.1.0</code> Debian package on Releases uses the legacy Linux X11 <code>crossdev</code> protocol and cannot pair with current clients.
 
@@ -43,8 +44,8 @@ CrossDevice connects trusted devices on the same network. The macOS SwiftUI, Lin
 
 | Platform | Current protocol | Tested scope |
 | --- | --- | --- |
-| macOS 13 or later | SwiftUI app and <code>cd-peer</code> | Local pairing, transfers, native notes and bidirectional Mac ↔ Debian container transfers passed |
-| Linux | GTK 4 workspace and <code>cd-peer</code> | Tested with Xvfb and headless Wayland in a Debian arm64 container. GTK exchanged files with the Mac app’s bundled peer |
+| macOS 13 or later | SwiftUI app and <code>cd-peer</code> | Apple Silicon and Rosetta tests covered transfers, native notes, display exchange and pointer placement after approval |
+| Linux | GTK 4 workspace and <code>cd-peer</code> | Xvfb and headless Weston tests passed in a Debian arm64 container. GTK exchanged files and display geometry with the Mac app’s bundled peer and verified handoff and local takeover |
 | Windows x86_64 | WPF and <code>cd-peer.exe</code> | Cross-published WPF and cross-linked the GNU peer and test executable. The C# core passed real process tests on macOS. MSVC and Windows execution remain unverified |
 
 [Setup and firewall ports](docs/platforms.md) · [Test matrix](docs/interop.md) · [Upcoming release notes](docs/RELEASE_NOTES.md)
@@ -155,14 +156,14 @@ Run the Rust checks on a development machine and the app test on macOS.
 cargo fmt --all -- --check
 cargo test --locked --workspace --exclude cd-ui
 cargo clippy --locked --workspace --exclude cd-ui --all-targets -- -D warnings
-./macos/test.sh
+./macos/test.sh --windows
 ```
 
 Building the Linux X11 graphical shell also requires WebKitGTK, X11, and indicator development packages. CI is configured to check Linux and GTK, build and test the macOS app, and test the MSVC helper and WPF app on Windows. See the [test matrix](docs/interop.md) for executed checks. The Linux input event loop requires an X11 desktop session. Native Mac panel tests also require macOS.
 
 ## Roadmap
 
-Windows MSVC execution, the WPF window, OS permissions and all three physical LAN combinations still need validation. Apple Silicon and Rosetta loopback tests, Debian container transfers and cross-compilation are documented separately in the [test report](docs/validation-2026-12-14.md). The test packages include a macOS disk image, a Debian package and a self-contained Windows ZIP. The local Windows ZIP uses a GNU helper. No production signing or notarization has been performed.
+Windows MSVC execution, the WPF window, physical display changes, OS permissions and all three physical LAN combinations still need validation. System-wide input remains disabled. The [test report](docs/validation-2026-12-15.md) separates local tests, Debian container transfers and cross-compilation. The test packages include a macOS disk image, a Debian package and a self-contained Windows ZIP. The local Windows ZIP uses a GNU helper. No production signing or notarization has been performed.
 
 ## License
 

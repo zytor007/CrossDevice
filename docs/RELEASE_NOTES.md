@@ -8,7 +8,9 @@
 - 支持拖到设备、批量暂停、速度和预计时间、历史搜索与按设备恢复未完成项。恢复后仍需确认发送。
 - 在兼容设备间，至少 1 MiB 的文件可从已核验的完整块继续。单文件上限 4 GiB。拒收同名文件，完整校验并保存后返回回执。请为暂存和最终保存预留磁盘空间。
 - 剪贴板默认关闭。可单次分享或按设备临时自动同步新复制的纯文本。最长 60 秒，每条最多 4096 个 UTF-8 字节。请勿复制私密内容，过滤不能识别所有秘密。
-- 可拖动预览屏幕方向，调整边缘死区。对端屏幕按同尺寸估算。输入交接仅在应用内有效，每次都需批准。
+- 双方授权后可在本次会话交换显示器布局。选择两块屏幕，拖动调整方位和偏移，设置死区并预览落点。加入方可在应用内移到指定边缘申请交接。每次都需批准，按 Esc 收回。未授权或旧版对端仍可手动申请。
+- 换网后刷新附近设备。在「本机资料」查看并清理单项续传检查点。清理前复核进度，保留源文件和已经保存的文件。
+- 可选隐藏文件名的收件通知和本次运行的后台收发。Mac 使用菜单栏，Windows 使用系统托盘，Linux 支持托盘和应用菜单。默认关窗退出，隐藏时停止配对、剪贴板与协作。
 
 ## 安装与验收
 
@@ -20,7 +22,7 @@
 | Linux | 便携 tar.gz 含 GTK 启动器和 CLI，另有 `crossdevice-peer` Debian 包。已测 Debian arm64 容器 |
 | Windows x86_64 | 自包含工作台 ZIP 需保留两个 EXE，另有独立 CLI ZIP。本地使用 GNU helper，等待 MSVC 和原生窗口验证 |
 
-[验证记录](validation-2026-12-14.md)区分 Mac 回环、Debian 容器互测、交叉编译和实体设备验证。尚未完成三组实体局域网互测。
+[验证记录](validation-2026-12-15.md)区分 Mac 回环、Debian 容器互测、交叉编译和实体设备验证。尚未完成三组实体局域网互测。系统级跨屏控制保持关闭。
 
 ## English
 
@@ -29,6 +31,8 @@ This is an unpublished 0.2.0 test build. All three desktops share the Rust `cd-p
 - Enable nearby discovery when needed. Manual IP entry remains available. Each connection still checks the paired certificate.
 - Restore unfinished items for one device and review the queue before sending. Files of 1 MiB or more can resume from verified blocks on compatible peers. Each file is limited to 4 GiB. Existing files are preserved. Wait for a save receipt.
 - Text sharing is disabled by default. Choose a one-time transfer or authorize new text for up to 60 seconds. Each item is limited to 4096 UTF-8 bytes. Avoid secrets.
-- Screen placement is a preview with an estimated remote display. Input stays inside the app and requires a separate grant.
+- With consent from both users, exchange display geometry for one session. Select a monitor on each device, adjust placement and dead zones, then save. Moving to the chosen edge inside the app requests a handoff. Each request needs approval. Press Esc to reclaim control. Manual requests remain available with earlier peers.
+- Discovery refreshes when local IP addresses change. Review and discard individual transfer checkpoints without deleting source or saved files.
+- Opt in to receipt notifications without filenames or keep file transfers running after closing the window. Use the Mac menu bar, Windows tray or Linux tray and launcher to return. Hiding the workspace stops pairing, clipboard sharing and input. System-wide input remains disabled.
 
 The macOS DMG and ZIP use ad hoc signatures. Debian arm64 packages were tested in a container. The local Windows x64 ZIP combines a self-contained WPF build with a GNU helper. Native Windows, MSVC and physical LAN tests are pending.

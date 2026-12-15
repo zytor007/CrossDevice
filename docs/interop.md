@@ -1,17 +1,18 @@
 # 当前协议互测矩阵
 
-2026-12-14 更新。参见[构建与测试记录](validation-2026-12-14.md)。以下均使用当前源码的 `cd-peer`。每格表示本次实际运行的组合。跨系统测试使用 Apple Silicon Mac 与同机 Docker 中的 Debian 13 arm64。实体局域网、防火墙弹窗和发行包的验收需要另行记录。
+2026-12-15 更新。参见[构建与测试记录](validation-2026-12-15.md)。表中跨系统测试使用 Apple Silicon Mac 与同机 Docker 中的 Debian 13 arm64。两端均使用本轮的 `cd-peer`。三组实体局域网、防火墙弹窗和原生 Windows 运行仍待验收。
 
 | 发送端 ↓ / 接收端 → | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| macOS | 本机进程、工作台与原生便笺通过 | CLI 矩阵与内置程序 → GTK 通过 | 待 Windows 实机 |
-| Linux | CLI 矩阵与 GTK → Mac 内置程序通过 | Debian 容器内 CLI 和 GTK 双窗口通过 | 待 Windows 实机 |
+| macOS | 回环、双资料工作台、便笺与屏幕交换通过 | CLI 文件与交接、内置程序 → GTK 文件与边缘申请通过 | 待 Windows 实机 |
+| Linux | CLI 文件与交接、GTK → Mac 内置程序回传文件通过 | Debian 容器 CLI 与 GTK 双窗口的布局、交接和文件通过 | 待 Windows 实机 |
 | Windows | 待 Windows 实机 | 待 Windows 实机 | 待 MSVC runner 执行 |
 
 ## 证据与范围
 
 - **双向进程矩阵**。macOS arm64 回环、Debian arm64 回环、Mac 和 Docker Desktop 内的 Debian 之间都跑过下方的 `interop.py`。每组交换发起方，使用全新临时身份，先拒绝、输错码，再成功配对。检查端口占用、重启后的双方信任、空文件、含空格及 Unicode 的小文件、重名改名、主动中断、进程重启、从已验证的非零偏移续传、撤销后拒绝。每次传输比较两端回执的指纹与字节数，重新计算收件目录全部文件的 SHA-256。大文件为 17,563,648 字节，摘要为 `6b0c272f80b532248f0d09ae1bae3a249fea3f96b4e48bc1530fd7ece3e97dfe`。
 - **剪贴板与应用内交接**。两端使用合成文本和模拟写入确认，不读取系统剪贴板。交接测试覆盖拒绝、重新申请、批准、Unicode 文本、本机收回和再次授权后的突然掉线。固定端口模式在配对进程退出后复用 UDP 49180，不要求为测试另开端口。日常桌面协作和剪贴板分别使用 UDP 49182、49183。
+- **显示器交换**。CLI 矩阵使用合成布局。双进程专项覆盖单端勾选、负坐标、不同尺寸、混合缩放、90° 旋转、偏移、死区、全屏、拖动、错误边缘、布局变化和旧版本拒绝。检查批准前不能发送输入、批准后的首个落点、杀掉对端进程与撤销信任。较早版本分别作为加入方和共享方时仍可手动申请。Mac 原生窗口与 GTK 双窗口另测实际枚举的参数。
 - **Mac ↔ Linux GTK**。通过 Docker 的 UDP 49180 端口配对，重开 Linux 窗口后用 UDP 49181 接收 `项目计划 12月.txt`。把发送端源文件改成其他内容后重发，同名文件被拒收，收件箱原文件保持不变。再由 GTK 向 Mac 临时收件端口回传。两端逐字节核对了 1,638,425 字节的内容、指纹和保存回执。
 - **本地进程**。[QUIC 集成测试](../crates/cd-sync/tests/quic_process.rs) 启动真实程序，覆盖拒绝配对、错误指纹、撤销信任、中文与表情文件名、空文件、重名、控制会话断线和重启。中断用例用库客户端在收到 `Ready` 后截断上传，检查接收进程失败且目录为空，再启动新进程重发并反向传输。另有续传用例检查源文件变动、损坏块、前缀不符、信任撤销和恢复。
 - **安全校验**。[接收端测试](../crates/cd-sync/src/transfer.rs) 覆盖短数据、错误摘要、传输中撤销信任、越界路径、Windows 保留名和文件大小限制。按当前协议，单文件上限 4 GiB。macOS arm64 已在真实进程回环传输 4 GiB，尚未做 4 GiB 实体跨机互传。
@@ -62,6 +63,16 @@ docker rm cd-interop
 
 [GTK 测试](../tools/gtk_interop.py)使用 Xvfb 中的真实窗口，检查 GTK 重启、收件、同名拒收和回传，逐字节核对双方内容。要截图，先在容器内安装 `python3-pil`，命令追加 `--screenshots /tmp/gtk`，删除容器前用 `docker cp cd-interop:/tmp/gtk .screenshots/gtk-run` 导出。Docker 虚拟网卡的地址不能直接当作另一台实体机器的连接地址。
 
+在停止上述容器前，可显式传入本机同意交换的显示器 JSON 数组，额外验证 GTK 枚举、双方参数、边缘请求、批准落点和本机收回。省略参数只跑文件互传。下方为合成样例，实际采集数据请保存在本机。
+
+```json
+[{"x":0,"y":0,"width":1440,"height":900,"pixels_w":2880,"pixels_h":1800,"scale":2,"rotation":0,"mm_w":320,"mm_h":200}]
+```
+
+```sh
+python3 tools/gtk_interop.py --peer "$peer" --docker cd-interop --screens /path/to/screens.json
+```
+
 ### 实机组合
 
 [互测驱动](../tools/interop.py)支持通过已有的可信标准输入输出通道启动另一端。两端用同一提交、Python 3 和独立构建的程序。示例使用已经配置好的非交互 SSH。先替换两端的局域网 IP、主机别名和路径。请确保工作进程的标准输出只包含测试协议。Windows 作接收工作进程时可用 `python C:/CrossDevice/tools/interop.py --worker --peer C:/CrossDevice/target/windows/cd-peer.exe`。两端只对对方 IP 开放 UDP 49180 和 49181。关闭占用这些端口的工作台。
@@ -78,6 +89,7 @@ Mac ↔ Linux、Mac ↔ Windows、Linux ↔ Windows 使用同一条流程，驱�
 
 ```sh
 cargo test --locked -p cd-sync --test quic_process
+cargo test --locked -p cd-sync --test quic_process screen_consent_revision_edge_landing_and_revocation
 cargo test --locked -p cd-sync --lib transfer::tests
 ```
 
@@ -115,8 +127,10 @@ python tools/interop.py --peer target/windows/cd-peer.exe
 2. 重启两端。A 开启收件，B 发送空文件、`报告 🦀 01.txt` 和大于 1 MiB 的二进制文件。核对回执和字节数，并用 `shasum -a 256`、`sha256sum` 或 `Get-FileHash -Algorithm SHA256` 比较源文件和收件文件。
 3. 改动源文件后同名重发，应拒收且旧文件摘要不变。用 `--as` 指定新名称后应成功。改为 `../outside.txt` 或 `CON.txt` 应失败且没有额外文件。
 4. 在较大文件传输途中停止发送。检查收件目录没有半成品。重开进程，选原设备并恢复未完成项，核对非零续传偏移、摘要与保存回执。改变源文件后应拒绝复用已保存的进度。
-5. 用非敏感测试文本验证单次剪贴板、取消授权和接收时本机复制优先。应用内交接先拒绝再允许，检查指针和文本、失焦与本机抢回。锁屏、切换账号或撤销权限后需要重新授权。记录具体桌面和会话类型。
-6. A 执行 `forget`，B 再次发送应被拒绝。重新配对、交换方向复测。停止监听并清理临时放行规则。
+5. 在隔离桌面或独立测试剪贴板用合成文本验证单次分享、临时同步、取消授权和接收时本机复制优先。确保正文不进日志。
+6. 先只在一端勾选交换，确认仅显示估算。重新连接并在两端勾选，核对各屏位置、缩放和旋转。调整四边、偏移与死区，验证未批准时无输入、批准落点、Esc、失焦、本机编辑与掉线。热插拔后旧布局应失效。锁屏或切换账号后需重新授权。
+7. 验证换网、多网卡、手填地址、检查点清理和回执丢失。检查默认关窗退出与显式保留文件收发两条路径。核对收件通知隐去文件名，恢复窗口后输入和剪贴板不会自动恢复，彻底退出后可重新绑定端口。
+8. A 执行 `forget`，B 再次发送应被拒绝。重新配对、交换方向复测。停止监听并清理临时放行规则。
 
 ## 桌面能力的下一步
 
