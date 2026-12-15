@@ -269,6 +269,10 @@ def check(peer, root):
         assert a.inbox_routes(peer_b) == candidate["addresses"]
         a.route_rows.get_last_child().emit("clicked")
         assert a.destination.get_text() == candidate["addresses"][1]
+        a.rename(peer_b, "其他地址")
+        assert a.destination.get_text() == candidate["addresses"][1], (
+            "rename lost manual route"
+        )
         a.route_rows.get_first_child().emit("clicked")
         a.display_nearby([])
         assert not a.routes.get_visible()
@@ -276,6 +280,8 @@ def check(peer, root):
         a.choose_route(peer_b, candidate["addresses"][1])
         assert a.destination.get_text() == candidate["address"]
         a.destination.set_text("127.0.0.1:5522")
+        a.refresh_devices()
+        a.display_nearby([candidate])
         a.display_nearby([])
         assert a.destination.get_text() == "127.0.0.1:5522"
         a.destination.set_text(original)

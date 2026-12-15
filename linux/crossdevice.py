@@ -791,9 +791,12 @@ class Workspace(Gtk.ApplicationWindow):
             card.add_controller(target)
             self.device_rows.append(card)
         self.update_presence()
-        self.devices.set_model(Gtk.StringList.new(self.trusted))
-        if selected in self.trusted:
-            self.devices.set_selected(self.trusted.index(selected))
+        # Rebuilding a drop-down can temporarily select its first item.
+        # Resolve the final recipient before refreshing any address field.
+        with self.devices.handler_block(self.device_selection):
+            self.devices.set_model(Gtk.StringList.new(self.trusted))
+            if selected in self.trusted:
+                self.devices.set_selected(self.trusted.index(selected))
         self.clip_devices.set_model(Gtk.StringList.new(self.trusted))
         if selected in self.trusted:
             self.clip_devices.set_selected(self.trusted.index(selected))
@@ -869,7 +872,8 @@ class Workspace(Gtk.ApplicationWindow):
         self.peer_label.set_text(
             self.label(peer) if peer else tr("Pair a device first", "请先配对设备")
         )
-        self.suggest_address(peer)
+        if not (peer and self.manual_route and peer == self.data.get("selected")):
+            self.suggest_address(peer)
         self.data["selected"] = peer
         self.refresh_routes(peer)
         self.show_recovery()
@@ -1117,7 +1121,9 @@ class Workspace(Gtk.ApplicationWindow):
         route_scroll.set_max_content_height(280)
         self.routes.set_popover(Gtk.Popover(child=route_scroll))
         self.peer_label = text("", "title-3")
-        self.devices.connect("notify::selected", self.select_device)
+        self.device_selection = self.devices.connect(
+            "notify::selected", self.select_device
+        )
         self.select = button(
             tr("Choose files…", "选择文件…"), lambda: self.choose(False)
         )

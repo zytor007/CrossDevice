@@ -111,8 +111,22 @@ public partial class MainWindow : Window
         }
         ClipDevices.ItemsSource = list;
         ClipDevices.SelectedItem = list.Find(d => d.Fingerprint == current) ?? list.FirstOrDefault();
+        UpdateRecipients(list, current);
+    }
+
+    private void UpdateRecipients(List<Device> list, string? current)
+    {
+        var selected = list.Find(d => d.Fingerprint == current) ?? list.FirstOrDefault();
+        var keepAddress = manualRoute && selected != null &&
+            selected.Fingerprint == (Recipient.SelectedItem as Device)?.Fingerprint;
+        var address = Destination.Text;
         Devices.ItemsSource = Recipient.ItemsSource = list;
-        Devices.SelectedItem = Recipient.SelectedItem = list.Find(d => d.Fingerprint == current) ?? list.FirstOrDefault();
+        Devices.SelectedItem = Recipient.SelectedItem = selected;
+        if (keepAddress)
+        {
+            Destination.Text = address;
+            manualRoute = true;
+        }
     }
 
     private void SelectDevice(object sender, SelectionChangedEventArgs e)

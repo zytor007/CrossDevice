@@ -29,6 +29,16 @@ public partial class MainWindow
             Math.Abs(s.pixels_w / s.scale - s.width) > 0.51 || Math.Abs(s.pixels_h / s.scale - s.height) > 0.51))
             throw new InvalidOperationException("DPI and logical monitor bounds disagree");
 
+        var first = new Device("fixture-a", "A", Address: "192.0.2.10:49181");
+        var second = new Device("fixture-b", "B", Address: "192.0.2.11:49181");
+        UpdateRecipients([first, second], second.Fingerprint);
+        Destination.Text = "[fe80::5%3]:49181";
+        UpdateRecipients([first, second with { Alias = "备注" }], second.Fingerprint);
+        if (!manualRoute || Destination.Text != "[fe80::5%3]:49181") throw new InvalidOperationException("Manual address lost");
+        UpdateRecipients([first], first.Fingerprint);
+        if (manualRoute || Destination.Text != first.Address) throw new InvalidOperationException("Address crossed recipients");
+        RefreshDevices();
+
         var root = Directory.CreateDirectory(Path.ChangeExtension(metadata, "test-data")).FullName;
         settings.Inbox = Directory.CreateDirectory(Path.Combine(root, "收件箱")).FullName;
         var picker = FilePicker();
