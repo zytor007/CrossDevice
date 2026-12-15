@@ -67,6 +67,64 @@ def low_space(stack, mount, sender, receiver, a, b, target):
     )
 
 
+def crash_receiver(sender, receiver, a, b, roots):
+    """Kill only our isolated inbox after the first durable block, then reuse its port."""
+    source = sender.files[LARGE]
+    block = 1024**2
+    with source.open("r+b") as fixture:
+        fixture.seek(64 * block - 4)
+        fixture.write(b"tail")
+    expected = digest(source)
+    endpoint = b.listen()
+    sender.start("send", endpoint, b.fp, str(source))
+    first = sender.event("progress")
+    check(first["bytes"] == 0 and first["task"], "Missing new transfer task")
+    check(sender.event("progress")["bytes"] == block, "First block not confirmed")
+    receiver.child.kill()
+    receiver.end(False)
+    started = monotonic()
+    error = sender.event("error")
+    sender.end(False)
+    print(
+        f"  sender stopped in {monotonic() - started:.2f}s: {error['message']}",
+        flush=True,
+    )
+    b.verify()
+    a.trust(b)
+    b.trust(a)
+    receiver.start("receive", endpoint, str(receiver.inbox))
+    check(receiver.event("listening")["address"] == endpoint, "Port changed")
+    sender.start("send", endpoint, b.fp, str(source))
+    offset = None
+    last = 0
+    while last < expected[0]:
+        progress = sender.event("progress")
+        done, total = progress["bytes"], progress["total"]
+        rate, eta = progress["rate"], progress["eta"]
+        check(
+            progress["task"] == first["task"] and total == expected[0], "Task changed"
+        )
+        check(last < done <= total, "Progress did not advance")
+        if offset is None:
+            offset = done
+            check(done % block == 0 and done < total, "Invalid resume offset")
+            check(rate == 0 and eta is None, "Stale speed estimate after restart")
+        check(
+            rate >= 0 and eta == ((total - done + rate - 1) // rate if rate else None),
+            "Invalid speed or ETA",
+        )
+        last = done
+    check(a.call("done", "sent", b.fp) == expected[0], "Sender receipt")
+    check(b.call("done", "received", a.fp) == expected[0], "Receiver receipt")
+    b.saved[LARGE] = expected
+    b.verify()
+    for root in roots:
+        check(not any((root / "profile" / "resume-v1").iterdir()), "Stale checkpoint")
+    print(
+        f"PASS · killed receiver, reused UDP port, resumed at {offset} B, final rate {rate} B/s, ETA {eta}, SHA-256 {expected[1]}"
+    )
+
+
 def resource_sample(pid, roots):
     """Only inspect our own inbox child and the two temporary profiles."""
     proc = Path("/proc") / str(pid)
@@ -176,6 +234,11 @@ def main():
         "--small-volume", type=Path, help="Dedicated 1–128 MiB test filesystem"
     )
     mode.add_argument(
+        "--crash-receiver",
+        action="store_true",
+        help="Kill the isolated test inbox after 1 MiB and resume on its port",
+    )
+    mode.add_argument(
         "--batch", type=int, help="Send N files through one persistent inbox"
     )
     parser.add_argument(
@@ -208,6 +271,9 @@ def main():
             return
         if args.small_volume:
             low_space(stack, args.small_volume, worker, receiver, a, b, target)
+            return
+        if args.crash_receiver:
+            crash_receiver(worker, receiver, a, b, (source, target))
             return
         if args.previous:
             transfer(a, b, LARGE)
