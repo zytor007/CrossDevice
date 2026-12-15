@@ -2,7 +2,7 @@
 
 上一轮开发交接标识为 `0f28da7`，压力测试驱动对应 `6842132`。
 
-本轮源代码从上一轮 `3abcf0c4caef22d53cce9743b483719b76ad4202` 开始，最终提交为 `006c653872ab87daf9bf495daad2ba54cb513c3f`。本轮新增等待批准期间的位置预览，并在本地完成 macOS 与 Debian arm64 的当前源码验证。Windows 原生验证仍受外部环境限制。
+本轮源代码从上一轮 `3abcf0c4caef22d53cce9743b483719b76ad4202` 开始，跨屏位置预览修复提交为 `006c653872ab87daf9bf495daad2ba54cb513c3f`。后续文档与测试包基线 `1e620045e624013e09b15fe5834e5e397b0a9f96` 未更改产品源码。本轮追加验证在 Apple Silicon Mac 上通过 .NET 10.0.405 和 PowerShell 7.6.11 交叉发布、封装 Windows WPF 测试包，并运行 C# 业务层真实进程测试。Windows 原生验证仍受外部环境限制。
 
 ## 本轮当前源码验证
 
@@ -10,7 +10,14 @@
 | --- | --- | --- |
 | macOS Apple Silicon | `./macos/test.sh`、arm64 打包通过。工作台和 `cd-peer` 使用当前源码 | 测试包在 `target/interoperability/1215-stability/macos-arm64/`。没有实体 Windows 或 Linux 机器 |
 | Debian 13 arm64 Docker | release `cd-peer`、GTK X11、Weston Wayland、打包和三轮双向互测通过 | `linux/test.sh` 与 `linux/test-wayland.sh` 各通过 6 组桌面用例。`interop.py --rounds 3` 通过 228 次 helper 启动和 72 次 UDP 重绑定。容器和虚拟显示器不等同于实体桌面 |
-| Windows x86_64 GNU | 当前源码 `x86_64-pc-windows-gnu` release 构建通过，PE 文件和 SHA-256 清单已生成 | 仅为交叉编译 helper。没有运行 Windows 二进制，没有验证 MSVC、WPF、托盘、选择器、DPI 或拖放 |
+| Windows x86_64 GNU 与 WPF | GNU release helper 已交叉编译。WPF 以 .NET 10.0.405 自包含单文件发布，PowerShell 7.6.11 将 WPF 与 helper 归档并解压逐文件校验 | 仅为交叉发布和归档验证。C# 业务层使用 macOS arm64 helper 通过双进程测试。没有在 Windows 执行任何二进制，没有验证 MSVC、WPF 窗口、托盘、原生选择器、DPI 或拖放 |
+
+### 本轮追加复核 · 2026-12-15
+
+- `target/desk-check/sdk/dotnet` 为 .NET SDK 10.0.405，`target/desk-check/powershell/pwsh` 为 PowerShell 7.6.11。`dotnet publish windows/App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true` 成功生成 Windows PE32+ x86_64 WPF 单文件。该应用未在 macOS 启动，也未在 Windows 实机验证。
+- 使用当前 macOS arm64 `cd-peer` 执行 `dotnet run --project windows/Tests -c Release -- target/aarch64-apple-darwin/release/cd-peer`，退出码为 0。覆盖独立身份、配对拒绝与确认、文件队列及冲突、暂停恢复、隔离剪贴板合成文本、屏幕参数与旋转边缘落点、逐次输入授权、收回、撤权、文本同步与 UDP 端口释放。这是 C# 业务层在 Mac 上的进程测试，不是 WPF 或 Windows 测试。
+- `windows/package.ps1` 通过 PowerShell 7.6.11 生成 `CrossDevice-windows-x86_64.zip` 和独立 helper ZIP。WPF ZIP 解压后含 `CrossDevice.exe` 与 `cd-peer.exe`，逐文件比较原件和归档 SHA-256 通过。最终合并包与总清单位于本轮最终提交短 SHA 命名的互测目录，精确路径记在开发交接文件。
+- 最新 GitHub Actions 运行 [49467491002](https://github.com/zytor007/CrossDevice/actions/runs/49467491002) 完成失败。macOS、Linux、Windows 三个 job 均无 runner，执行步骤为零。上一轮 GitHub 记录的账单锁定仍为外部阻塞，本轮没有修改付费设置。公共 Actions 运行数据也确认没有分配 runner。
 
 ### 本轮交接位置预览
 
@@ -20,16 +27,13 @@
 
 ### 当前包和截图
 
-- macOS arm64 包和清单位于 `target/interoperability/006c653/macos-arm64/`。
-- Debian arm64 包和清单位于 `target/interoperability/006c653/linux-arm64/`。
-- Windows GNU helper 及归档位于 `target/interoperability/006c653/windows-gnu/`。
-- 当前 GTK 窗口截图位于 `target/interoperability/006c653/screenshots/gtk-inbox.png` 和 `target/interoperability/006c653/screenshots/gtk-send.png`。
-- 总 SHA-256 清单位于 `target/interoperability/006c653/SHA256SUMS-all.txt`，包边界说明位于同目录 `README.txt`。
+- 本轮最终测试包目录以最终主分支提交短 SHA 命名，包含 macOS arm64、Debian arm64、Windows WPF 测试 ZIP 和独立 GNU helper ZIP。精确路径、SHA-256 总清单和边界说明见开发交接文件。
+- GTK 收件与发送窗口截图位于 `target/interoperability/1e62004/screenshots/gtk-inbox.png`、`gtk-send.png`。布局与交接实测窗口截图位于 `target/interoperability/0f28da7/screenshots/gtk-layout.png`、`gtk-handoff.png`。它们来自隔离桌面与合成测试数据。
 - `tools/gtk_interop.py --docker` 在 bridge 网络中会把容器地址和宿主回环地址混用，本轮保留了该工具的失败日志。改用容器内同网段的隔离流程后，配对、文件收发、重名保护和窗口截图通过。
 
 ### 外部阻塞
 
-GitHub Actions 最新运行 [49465325896](https://github.com/zytor007/CrossDevice/actions/runs/49465325896) 的 macOS、Linux 和 Windows 作业均未分配 runner，三个 job 均为零步骤失败，GitHub 报告账户因账单问题被锁定。本机没有 `dotnet`、`pwsh`、Windows 虚拟机或实体 Windows runner，因此 MSVC、WPF 原生窗口、文件和目录选择器、托盘、混合 DPI、负坐标、多显示器和不同磁盘卷的 Windows 验证未完成。
+GitHub Actions 最新运行 [49467491002](https://github.com/zytor007/CrossDevice/actions/runs/49467491002) 的 macOS、Linux 和 Windows 作业均无 runner，三个 job 均为零步骤失败。此前 GitHub 记录的账户账单锁定仍然阻塞 Actions。本机有隔离目录内的 .NET 10.0.405 和 PowerShell 7.6.11，可交叉发布并校验 Windows WPF 包，但没有 Windows 虚拟机或实体 Windows runner。因此 MSVC、原生 WPF 窗口、文件与目录选择器、托盘、混合 DPI、负坐标、多显示器和不同磁盘卷的 Windows 验证未完成。
 
 0.2.0 尚未发布，系统级输入保持关闭。三组实体局域网和原生 Windows 尚未验收。
 

@@ -10,7 +10,7 @@
 - 进入边缘死区或无重叠区域时保留最后一个有效落点，重新进入有效区域可以继续预览，避免角落移动让交接状态丢失。
 - macOS、Linux 和 Windows 输入入口统一发送位置预览，并限制频率和队列长度。
 - Debian arm64 当前 release 包、GTK X11、Weston Wayland 和三轮双向断点续传互测通过。
-- Windows GNU helper 仅完成当前源码交叉构建。Windows 原生 MSVC、WPF、托盘和混合 DPI 仍待可用 runner 或实体设备。
+- Windows WPF 已在 macOS 使用 .NET 10.0.405 交叉发布为自包含 x64 单文件，并生成和校验桌面 ZIP。C# 业务层在 macOS 上通过真实 helper 进程测试。Windows 原生 MSVC、WPF、托盘和混合 DPI 仍待可用 runner 或实体设备。
 
 
 - 可选的局域网发现显示附近的配对与收件服务。同一设备广播多个收件地址时，可在发送页切换，也可手填地址。连接时仍验证已配对设备的固定指纹。
@@ -44,4 +44,4 @@ This is an unpublished 0.2.0 test build. All three desktops share the Rust `cd-p
 - Discovery refreshes when local IP addresses change. Review and discard individual transfer checkpoints without deleting source or saved files.
 - Opt in to receipt notifications without filenames or keep file transfers running after closing the window. Use the Mac menu bar, Windows tray or Linux tray and launcher to return. Hiding the workspace stops pairing, clipboard sharing and input. System-wide input remains disabled.
 
-The macOS DMG and ZIP use ad hoc signatures. Debian arm64 packages were tested in a container. The local Windows x64 ZIP combines a self-contained WPF build with a GNU helper. Native Windows, MSVC and physical LAN tests are pending.
+The macOS DMG and ZIP use ad hoc signatures. Debian arm64 packages were tested in a container. The local Windows x64 ZIP combines a self-contained WPF build with a GNU helper, and its archive contents were verified on macOS. The C# core passed process tests on macOS. The WPF window, MSVC build and physical LAN tests remain pending on Windows devices.

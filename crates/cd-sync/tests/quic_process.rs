@@ -421,6 +421,62 @@ async fn input_requires_a_current_grant_and_returns_on_takeover_and_revocation()
 }
 
 #[tokio::test]
+async fn rapid_consent_cycles_reject_stale_decisions_and_simultaneous_take() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("Alice");
+    let bob = dir.path().join("Bob");
+    let (a, b) = pair(&alice, &bob, true).await;
+    let (mut ctl, mut dst) = input_pair(&alice, &bob, &a, &b, &[]).await;
+
+    for serial in 1..=3 {
+        ctl.answer("handoff").await;
+        both_state(&mut ctl, &mut dst, &format!("pending {serial}")).await;
+
+        match serial % 3 {
+            0 => {
+                // Withdraw immediately, then ensure an approval arriving
+                // after the withdrawal cannot restore remote ownership.
+                ctl.answer("take").await;
+                both_state(&mut ctl, &mut dst, &format!("local {serial}")).await;
+                dst.answer(&format!("accept {serial}")).await;
+                dst.field("IGNORED ").await;
+            }
+            1 => {
+                dst.answer(&format!("reject {serial}")).await;
+                both_state(&mut ctl, &mut dst, &format!("local {serial}")).await;
+            }
+            _ => {
+                dst.answer(&format!("accept {serial}")).await;
+                both_state(&mut ctl, &mut dst, &format!("remote {serial}")).await;
+
+                // Both devices may request control back from the same
+                // authorized session. Deliver both commands without waiting
+                // between them, then verify that local control is restored.
+                tokio::join!(ctl.answer("take"), dst.answer("take"));
+                both_state(&mut ctl, &mut dst, &format!("local {serial}")).await;
+            }
+        }
+
+        if serial > 1 {
+            dst.answer(&format!("accept {}", serial - 1)).await;
+            dst.field("IGNORED ").await;
+        }
+    }
+
+    // A stale decision from the prior session must not affect the next one.
+    ctl.answer("handoff").await;
+    both_state(&mut ctl, &mut dst, "pending 4").await;
+    dst.answer("accept 3").await;
+    dst.field("IGNORED ").await;
+    dst.answer("accept 4").await;
+    both_state(&mut ctl, &mut dst, "remote 4").await;
+    dst.answer("take").await;
+    both_state(&mut ctl, &mut dst, "local 4").await;
+
+    tokio::join!(ctl.exit(true), dst.exit(true));
+}
+
+#[tokio::test]
 async fn input_session_file_receipt_and_abrupt_disconnect_return_control() {
     let dir = tempfile::tempdir().unwrap();
     let alice = dir.path().join("A");

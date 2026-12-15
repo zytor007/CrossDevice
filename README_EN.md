@@ -47,7 +47,7 @@ CrossDevice connects trusted devices on the same network. The macOS SwiftUI, Lin
 | --- | --- | --- |
 | macOS 13 or later | SwiftUI app and <code>cd-peer</code> | Apple Silicon and Rosetta tests covered transfers, native notes, display exchange and pointer placement after approval |
 | Linux | GTK 4 workspace and <code>cd-peer</code> | Xvfb and headless Weston tests passed in a Debian 13 arm64 container. The current release helper completed three bidirectional rounds with resume, layout handoff, and inbox screenshots |
-| Windows x86_64 | WPF and <code>cd-peer.exe</code> | Cross-published WPF and cross-linked the GNU peer and test executable. The C# core passed real process tests on macOS. Native Windows execution remains unverified because the GitHub runner is blocked by an account billing lock |
+| Windows x86_64 | WPF and <code>cd-peer.exe</code> | Cross-published a self-contained WPF single-file ZIP with .NET 10.0.405 and passed C# core process tests on macOS. The GNU peer and test executable were cross-linked. Native Windows execution remains unverified because the GitHub runner is blocked by an account billing lock |
 
 [Setup and firewall ports](docs/platforms.md) · [Test matrix](docs/interop.md) · [Upcoming release notes](docs/RELEASE_NOTES.md)
 

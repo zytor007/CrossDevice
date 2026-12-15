@@ -47,7 +47,7 @@ CrossDevice 用于在同一网络的可信设备之间传文件、分享纯文�
 | --- | --- | --- |
 | macOS 13 及以上 | SwiftUI 工作台与 <code>cd-peer</code> | Apple Silicon 和 Rosetta 下通过原生便笺、显示器交换、边缘落点和文件收发测试 |
 | Linux | GTK 4 工作台与 <code>cd-peer</code> | Debian 13 arm64 容器内通过 Xvfb 和 Weston 测试。当前 release helper 完成 3 轮双向互测、断点续传、布局交接和收件截图 |
-| Windows x86_64 | WPF 工作台与 <code>cd-peer.exe</code> | WPF 已交叉构建，C# 业务层在 Mac 上通过真实进程测试。GNU 程序和测试程序已交叉链接。Windows 原生运行待验收，GitHub runner 目前受账单锁定阻塞 |
+| Windows x86_64 | WPF 工作台与 <code>cd-peer.exe</code> | 已用本机 .NET 10.0.405 交叉发布自包含 WPF 单文件 ZIP，并在 Mac 上通过 C# 业务层真实进程测试。GNU 程序与测试程序已交叉链接。Windows 原生运行仍待验收，GitHub runner 目前受账单锁定阻塞 |
 
 [跨平台安装与互传](docs/platforms.md) · [互测矩阵与待验收项](docs/interop.md) · [下个版本的发布说明](docs/RELEASE_NOTES.md)
 

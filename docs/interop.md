@@ -13,9 +13,9 @@
 - 当前源码的等待批准位置预览已接入 macOS、Linux 和 Windows 输入入口。预览绑定交接序号，失焦、撤回和旧回执不会恢复控制。
 - 位置预览在死区或无重叠区域会保留最后一个有效映射，重新进入有效边缘后继续更新。Rust 回归测试覆盖该路径和获批后迟到预览不改写已建立的落点。
 - Debian 13 arm64 容器用当前 release helper 运行 `linux/test.sh`、`linux/test-wayland.sh` 和 `python3 tools/interop.py --rounds 3`。三轮双向结果为 228 次 helper 启动、72 次 UDP 重绑定，17,563,648 字节文件均从 1,048,576 字节恢复，摘要和回执匹配。
-- 当前 GTK 截图另存于 `target/interoperability/006c653/screenshots/`。bridge 网络的跨容器 GTK 旧脚本地址假设不适用，本轮用容器内隔离流程完成窗口和协议验证。
+- 当前 GTK 收件、发送截图另存于 `target/interoperability/1e62004/screenshots/`，布局和交接截图在 `target/interoperability/0f28da7/screenshots/`。它们来自隔离桌面与合成测试数据。bridge 网络的跨容器 GTK 旧脚本地址假设不适用，本轮用容器内隔离流程完成窗口和协议验证。
 - Windows 当前源码已在 Debian arm64 容器交叉构建 `x86_64-pc-windows-gnu` release helper。该 PE 文件未执行，不能代表 Windows 原生通过。
-- 提交后重新构建的测试包在 `target/interoperability/006c653/`，包含 macOS arm64、Debian arm64 和 Windows GNU helper。总清单为 `SHA256SUMS-all.txt`，未包含未重建的 Windows WPF 应用或任何实体设备产物。
+- 本轮追加交叉发布了 Windows x64 自包含 WPF 单文件，并用 PowerShell 7.6.11 运行 `windows/package.ps1`。生成的 WPF ZIP 含 `CrossDevice.exe` 与 GNU helper，解压后逐文件 SHA-256 比对通过。最终合并测试包、SHA-256 总清单及包边界说明位于按最终主分支 SHA 命名的目录，具体路径写入开发交接文件。该包未在 Windows 执行，也不包含实体设备产物。
 
 ## 本轮复测
 
@@ -33,7 +33,7 @@
 - **本地进程**。[QUIC 集成测试](../crates/cd-sync/tests/quic_process.rs) 启动真实程序，覆盖拒绝配对、错误指纹、撤销信任、中文与表情文件名、空文件、重名、控制会话断线和重启。中断用例用库客户端在收到 `Ready` 后截断上传，检查接收进程失败且目录为空，再启动新进程重发并反向传输。另有续传用例检查源文件变动、损坏块、前缀不符、信任撤销和恢复。
 - **安全校验**。[接收端测试](../crates/cd-sync/src/transfer.rs) 覆盖短数据、错误摘要、传输中撤销信任、越界路径、Windows 保留名和文件大小限制。按当前协议，单文件上限 4 GiB。macOS arm64 已在真实进程回环传输 4 GiB，尚未做 4 GiB 实体跨机互传。
 - **Linux 桌面**。GTK 4 在 Xvfb 和无显示器的 Weston Wayland 下通过两个窗口的配对拒绝、显示名与备注、历史地址、重启、批量、模拟文件拖放、重名改名、逐项回执、取消、撤销、隔离剪贴板写入、应用内文本与指针、收回控制与关闭监听测试。已验证用户级安装及菜单文件格式。实体桌面选择器和实际发行版的应用菜单仍需验收。
-- **Windows**。在 macOS 用 .NET 10 SDK 交叉发布了 win-x64 自包含 WPF 程序。用 macOS 的真实 `cd-peer` 运行了 [C# 核心集成测试](../windows/Tests/Program.cs)，涵盖两个独立身份、错码、队列、取消、重名、保存回执、单次与临时自动文本管道、暂停和恢复待发送项、输入授权与收回、撤销与端口释放。在 Linux 用 MinGW 交叉链接了 `x86_64-pc-windows-gnu` 的 `cd-peer.exe` 与 `quic_process` 测试程序，未运行这些程序。PowerShell 7 在 Mac 上用 WPF 与 GNU 产物演练双归档、解压逐文件比对和校验。[CI](../.github/workflows/ci.yml) 面向 `windows-2022` 上的 `x86_64-pc-windows-msvc`。本机回环和跨机互传分开记录。交互桌面另跑 `./windows/test.ps1 -InteractivePickers`。
+- **Windows**。在 macOS 用 .NET SDK 10.0.405 交叉发布 win-x64 自包含 WPF 程序。用 macOS arm64 的真实 `cd-peer` 运行了 [C# 核心集成测试](../windows/Tests/Program.cs)，覆盖两个独立身份、拒绝与确认配对、队列、取消、重名、保存回执、单次与临时自动文本管道、暂停和恢复待发送项、输入授权与收回、撤销、旋转边缘落点与端口释放。使用 PowerShell 7.6.11 演练双归档、解压逐文件比对和校验。Debian 侧的 MinGW 交叉链接产物也通过构建，但未执行 Windows 二进制。[CI](../.github/workflows/ci.yml) 面向 `windows-2022` 上的 `x86_64-pc-windows-msvc`。本机 Mac 进程测试不等于 WPF 桌面或 Windows 实机验证，交互桌面仍需另跑 `./windows/test.ps1 -InteractivePickers`。
 
 ## 自动互测
 
