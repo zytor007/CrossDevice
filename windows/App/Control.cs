@@ -43,6 +43,7 @@ public partial class MainWindow
             "remote" => current.Hosting ? "对方正在控制本页协作区，本机编辑即可收回" : "正在控制对方协作区",
             "local" => "本机控制",
             "suspended" => "会话已暂停",
+            "withdrawing" => "正在撤回申请…",
             "deciding" => "正在确认…",
             null => "会话已结束",
             _ => "正在连接…"

@@ -949,6 +949,15 @@ async fn screen_consent_revision_edge_landing_and_revocation() {
         ctl.answer(&route).await;
         let preview = ctl.json("mapped").await;
         assert_eq!(preview["entry"][1], 720);
+        ctl.answer("suspend").await;
+        assert_eq!(ctl.json("mapped").await["valid"], false);
+        assert_eq!(ctl.json("state").await["phase"], "suspended");
+        ctl.answer("resume").await;
+        assert_eq!(ctl.json("state").await["phase"], "local");
+        ctl.answer("border left 50").await;
+        ctl.json("ignored").await;
+        ctl.answer(&route).await;
+        assert_eq!(ctl.json("mapped").await["valid"], true);
         for cmd in [
             "border right 50",
             "border left 0",
@@ -996,4 +1005,55 @@ async fn screen_consent_revision_edge_landing_and_revocation() {
             tokio::join!(ctl.exit(false), dst.exit(false));
         }
     }
+}
+
+#[tokio::test]
+async fn pending_withdraw_suspend_reconnect_and_require_fresh_consent() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("Alice");
+    let bob = dir.path().join("Bob");
+    let (a, b) = pair(&alice, &bob, true).await;
+    let (mut ctl, mut dst) = input_pair(&alice, &bob, &a, &b, &[]).await;
+    ctl.answer("handoff").await;
+    ctl.answer("take").await;
+    both_state(&mut ctl, &mut dst, "pending 1").await;
+    both_state(&mut ctl, &mut dst, "local 1").await;
+    dst.answer("accept 1").await;
+    dst.field("IGNORED ").await;
+    ctl.answer("handoff").await;
+    both_state(&mut ctl, &mut dst, "pending 2").await;
+    dst.answer("permission off").await;
+    assert_eq!(dst.field("STATE ").await, "suspended 2");
+    assert_eq!(ctl.field("STATE ").await, "local 2");
+    dst.answer("suspend").await;
+    dst.answer("lock").await;
+    dst.answer("permission on").await;
+    dst.answer("resume").await;
+    dst.answer("accept 2").await;
+    dst.field("IGNORED ").await;
+    dst.answer("unlock").await;
+    assert_eq!(dst.field("STATE ").await, "local 2");
+    ctl.answer("handoff").await;
+    both_state(&mut ctl, &mut dst, "pending 3").await;
+    dst.answer("accept 2").await;
+    dst.field("IGNORED ").await;
+    dst.answer("accept 3").await;
+    both_state(&mut ctl, &mut dst, "remote 3").await;
+    ctl.child.kill().await.unwrap();
+    assert_eq!(dst.field("STATE ").await, "local 3");
+    dst.exit(false).await;
+
+    let (mut ctl, mut dst) = input_pair(&alice, &bob, &a, &b, &[]).await;
+    dst.answer("accept 3").await;
+    dst.field("IGNORED ").await;
+    ctl.answer("move 12 34").await;
+    ctl.field("IGNORED ").await;
+    ctl.answer("handoff").await;
+    both_state(&mut ctl, &mut dst, "pending 1").await;
+    dst.answer("accept 1").await;
+    both_state(&mut ctl, &mut dst, "remote 1").await;
+    ctl.answer("move 12 34").await;
+    assert_eq!(dst.field("INPUT ").await, "Move { x: 12, y: 34 }");
+    ctl.answer("quit").await;
+    tokio::join!(ctl.exit(true), dst.exit(true));
 }

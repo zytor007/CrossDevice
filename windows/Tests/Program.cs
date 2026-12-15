@@ -140,6 +140,7 @@ try
         var guest = new InputSession(pa, false);
         var ready = Signal();
         var connected = Signal();
+        var withdrawn = Signal();
         var rejected = Signal();
         var active = Signal();
         var receivedText = Signal();
@@ -151,7 +152,7 @@ try
         var server = host.Run("127.0.0.1:0", a.Fingerprint, e =>
         {
             if (e.Event == "listening") ready.TrySetResult(e.Address);
-            if (e.Phase == "pending") host.Decide(e.Serial == 2);
+            if (e.Phase == "pending") host.Decide(e.Serial is 1 or 3);
             if (e.Event != "input") return;
             if (e.Input.TryGetProperty("Text", out var text)) receivedText.TrySetResult(text.GetString()!);
             if (e.Input.TryGetProperty("Move", out var point))
@@ -164,13 +165,23 @@ try
         var client = guest.Run(endpoint, b.Fingerprint, e =>
         {
             if (e.Event == "screens" && e.Screens?.Single().rotation == 90) connected.TrySetResult(e.Revision);
-            if (e.Event == "mapped" && e.Side == "left" && e.Entry is [_,768]) mapped.TrySetResult("");
-            if (e.Phase == "local" && e.Serial == 1) rejected.TrySetResult("");
+            if (e.Event == "mapped" && e.Side == "left" && e.Entry is [_,768])
+            {
+                // Same UI turn, before the helper can dispatch pending.
+                guest.Request();
+                guest.Take();
+                Check(!guest.Sending, "withdraw immediately");
+                mapped.TrySetResult("");
+            }
+            if (e.Phase == "local" && e.Serial == 1) withdrawn.TrySetResult("");
+            if (e.Phase == "local" && e.Serial == 2) rejected.TrySetResult("");
+            if (e.Phase == "remote" && e.Serial != 3) throw new InvalidDataException("Late grant");
             if (e.Phase == "remote") active.TrySetResult("");
-            if (e.Phase == "local" && e.Serial == 2) returned.TrySetResult("");
+            if (e.Phase == "local" && e.Serial == 3) returned.TrySetResult("");
         },desktop);
         guest.Map(new ScreenRoute(await connected.Task,0,0,"left",8,10,50));
         await mapped.Task;
+        await withdrawn.Task;
         guest.Send("premature");
         guest.Request();
         await rejected.Task;

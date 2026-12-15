@@ -539,6 +539,13 @@ pub async fn run_session(
                             notify(Notice::Mapped(routing.placement.as_ref().map(|p| p.side),preview))?;
                             None
                         }
+                        // A focus loss may race the very first state notification, or
+                        // follow a border outside the overlap. Acknowledge even a no-op
+                        // so the local UI can safely finish withdrawing the request.
+                        Some(Command::Take) if routing.phase() == Phase::Local => {
+                            notify(Notice::State(Phase::Local, routing.serial))?;
+                            None
+                        }
                         Some(Command::Unmap) => {
                             routing.placement = None;
                             routing.pointer = None;
@@ -575,6 +582,9 @@ pub async fn run_session(
             };
             if let Some(frame) = update { send_frame(&mut send, &frame).await?; }
             let phase = routing.phase();
+            if phase == Phase::Suspended && routing.placement.take().is_some() {
+                notify(Notice::Mapped(None, None))?;
+            }
             if (phase, routing.serial) != reported {
                 reported = (phase, routing.serial);
                 notify(Notice::State(phase, routing.serial))?;

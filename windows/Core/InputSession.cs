@@ -7,7 +7,7 @@ namespace CrossDevice;
 public sealed class InputSession(Peer peer, bool hosting)
 {
     private ulong serial, blocked;
-    private bool ended;
+    private bool ended, requested;
     public bool Hosting => hosting;
     public string Phase { get; private set; } = "connecting";
     public bool Sending => !hosting && Phase == "remote" && !ended;
@@ -23,7 +23,8 @@ public sealed class InputSession(Peer peer, bool hosting)
                 if (e.Event is "screens" or "mapped" && (screens == null || e.Fingerprint != fingerprint)) return;
                 if (e.Event == "state")
                 {
-                    if (e.Serial < serial || (e.Phase is "pending" or "remote" && e.Serial <= blocked)) return;
+                    if (e.Serial < serial || (e.Phase is "pending" or "remote" && (e.Serial <= blocked || Phase == "withdrawing"))) return;
+                    requested = false;
                     if (e.Phase is "local" or "returning" or "suspended") blocked = Math.Max(blocked,e.Serial);
                     serial = e.Serial;
                     Phase = e.Phase;
@@ -48,12 +49,19 @@ public sealed class InputSession(Peer peer, bool hosting)
     public void Border(string side, ushort x, ushort y)
     {
         if (!hosting && !ended && Phase == "local")
+        {
+            requested = true;
             peer.Command($"border {side} {x} {y}");
+        }
     }
 
     public void Request()
     {
-        if (!hosting && !ended && Phase == "local") peer.Command("handoff");
+        if (!hosting && !ended && Phase == "local")
+        {
+            requested = true;
+            peer.Command("handoff");
+        }
     }
 
     public void Decide(bool allow)
@@ -66,7 +74,15 @@ public sealed class InputSession(Peer peer, bool hosting)
 
     public void Take()
     {
-        if (ended || Phase is "local" or "suspended" or "connecting") return;
+        if (ended || Phase is "suspended" or "connecting" or "withdrawing") return;
+        if (Phase == "local")
+        {
+            if (!requested) return;
+            requested = false;
+            Phase = "withdrawing";
+            peer.Command("take");
+            return;
+        }
         blocked = serial;
         Phase = "local";
         peer.Command("take");

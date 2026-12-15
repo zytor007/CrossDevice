@@ -1612,6 +1612,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.control_join = not receive
         self.control_peer = peer
         self.control_allowed = False
+        self.request_issued = False
         self.control_phase = "connecting"
         self.control_serial = 0
         self.blocked_serial = 0
@@ -1629,6 +1630,10 @@ class Workspace(Gtk.ApplicationWindow):
 
     def control_command(self, command):
         if job := self.jobs.get("control"):
+            if command == "handoff" or command.startswith("border "):
+                if self.control_phase != "local":
+                    return
+                self.request_issued = True
             job.answer(command)
 
     def accept_input(self, allow):
@@ -1643,6 +1648,13 @@ class Workspace(Gtk.ApplicationWindow):
 
     def take_input(self):
         if not self.control_peer:
+            return
+        self.edge_armed = False
+        if self.request_issued and self.control_phase == "local":
+            self.request_issued = False
+            self.control_phase = "withdrawing"
+            self.control_widgets()
+            self.control_command("take")
             return
         if self.control_phase in ("pending", "deciding", "remote", "returning"):
             self.control_allowed = False
@@ -1720,11 +1732,15 @@ class Workspace(Gtk.ApplicationWindow):
         if kind == "state":
             if event["serial"] < self.control_serial or (
                 event["phase"] in ("remote", "pending")
-                and event["serial"] <= self.blocked_serial
+                and (
+                    event["serial"] <= self.blocked_serial
+                    or self.control_phase == "withdrawing"
+                )
             ):
                 return
             if event["phase"] in ("local", "returning", "suspended"):
                 self.blocked_serial = max(self.blocked_serial, event["serial"])
+            self.request_issued = False
             self.edge_armed = False
             self.control_phase = event["phase"]
             self.control_serial = event["serial"]
@@ -2372,7 +2388,10 @@ class Workspace(Gtk.ApplicationWindow):
         ):
             if kind == "screens":
                 self.remote_monitors(event["screens"], event["revision"])
-            elif event["valid"]:
+            elif not event["valid"]:
+                self.mapped_side = None
+                self.clear_mapping()
+            else:
                 self.mapped_side = event["side"]
                 self.edge_armed = False
                 if self.mapped_side:

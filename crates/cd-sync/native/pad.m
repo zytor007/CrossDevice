@@ -28,6 +28,8 @@
 @property BOOL active;
 @property BOOL applyingRemoteEdit;
 @property BOOL edgeArmed;
+@property BOOL requested;
+@property BOOL withdrawing;
 @property NSString *edge;
 @property NSString *phase;
 @property unsigned long long serial;
@@ -159,6 +161,10 @@ static CDWindow *ui;
 
 @implementation CDWindow
 - (void)enqueue:(NSString *)command {
+    if ([command isEqual:@"handoff"] || [command hasPrefix:@"border "]) {
+        if (self.withdrawing) return;
+        self.requested = YES;
+    }
     if ([command hasPrefix:@"move "] && [self.commands.lastObject hasPrefix:@"move "])
         [self.commands removeLastObject];
     if (self.commands.count >= 128) {
@@ -171,13 +177,19 @@ static CDWindow *ui;
     [self.commands addObject:command];
 }
 - (void)take {
-    if (!self.active && ![self.phase isEqual:@"pending"]) return;
+    self.edgeArmed = NO;
+    if (!self.active && !self.requested && ![self.phase isEqual:@"pending"]) return;
+    self.withdrawing = self.requested;
+    self.requested = NO;
     self.blocked = self.serial;
     self.active = NO;
     self.entry.enabled = NO;
     self.note.showPeer = NO;
     [self.note setNeedsDisplay:YES];
-    [self.commands removeAllObjects];
+    // Preserve queued lock/sleep notifications while discarding stale input.
+    [self.commands filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *cmd, NSDictionary *_) {
+        return [@[@"lock", @"unlock", @"suspend", @"resume", @"quit"] containsObject:cmd];
+    }]];
     [self enqueue:@"take"];
 }
 - (void)firstAction:(id)sender {
@@ -411,7 +423,11 @@ void cd_ui_edge(const char *edge) {
 void cd_ui_state(const char *state, unsigned long long serial) {
     @autoreleasepool {
         if (serial < ui.serial) return;
-        ui.phase = [NSString stringWithUTF8String:state];
+        NSString *next = [NSString stringWithUTF8String:state];
+        if (ui.withdrawing && ([next isEqual:@"pending"] || [next isEqual:@"remote"])) return;
+        ui.withdrawing = NO;
+        ui.requested = NO;
+        ui.phase = next;
         ui.edgeArmed = NO;
         ui.serial = serial;
         BOOL local = [ui.phase isEqual:@"local"];

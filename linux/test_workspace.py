@@ -175,6 +175,16 @@ def check(peer, root):
 
         phase("local")
         a.input_request.emit("clicked")
+        a.take_input()  # Simulated loss of focus before a pending event can be dispatched.
+        until(
+            lambda: (
+                a.control_serial == b.control_serial == 1
+                and a.control_phase == b.control_phase == "local"
+            ),
+            a,
+            b,
+        )
+        a.input_request.emit("clicked")
         phase("pending")
         b.input_reject.emit("clicked")
         phase("local")
@@ -202,8 +212,8 @@ def check(peer, root):
         assert not b.control_allowed and not b.marker.get_visible()
         assert b.input_buffer.get_text(*b.input_buffer.get_bounds(), False) == "编辑 🦀"
         phase("local")
-        b.input_event(dict(event="state", phase="local", serial=3))
-        b.input_event(dict(event="state", phase="remote", serial=3))
+        b.input_event(dict(event="state", phase="local", serial=4))
+        b.input_event(dict(event="state", phase="remote", serial=4))
         assert b.control_phase == "local" and not b.control_allowed
         a.refresh_monitors(a.monitors)
         until(lambda: not a.jobs and not b.jobs, a, b)
