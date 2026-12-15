@@ -174,14 +174,14 @@ try
         guest.Send("premature");
         guest.Request();
         await rejected.Task;
-        guest.Border("left",50);
+        guest.Border("left",3210,32768);
         await active.Task;
-        Check(await entry.Task == "26214","authorized rotated landing");
+        Check(await entry.Task == "26215","authorized rotated landing");
         try { guest.Send("bad\ntake"); throw new Exception("accepted multiline input"); }
         catch (ArgumentException) { }
         guest.Send("协作 🦀");
         guest.Move(3210, 17);
-        Check(await receivedText.Task == "协作 🦀" && await moved.Task == "3210", "input text and pointer");
+        Check(await receivedText.Task == "协作 🦀" && await moved.Task == "65474", "input text and pointer");
         host.Take();
         await returned.Task;
         Check(!guest.Sending && host.Phase == "local", "local control");

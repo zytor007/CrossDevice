@@ -40,7 +40,7 @@ pub enum Command {
     Edge,
     Map(Selection),
     Unmap,
-    Border(Side, u8),
+    Border(Side, [u16; 2]),
     Accept(u64),
     Reject(u64),
     Return,
@@ -99,7 +99,7 @@ struct Routing {
     interrupted: bool,
     denied: bool,
     placement: Option<Placement>,
-    landing: Option<InputEvent>,
+    pointer: Option<preview::PointerMap>,
 }
 
 impl Routing {
@@ -114,7 +114,7 @@ impl Routing {
             interrupted: false,
             denied: false,
             placement: None,
-            landing: None,
+            pointer: None,
         }
     }
 
@@ -129,6 +129,7 @@ impl Routing {
     }
 
     fn take(&mut self) {
+        self.pointer = None;
         self.machine.on_event(Event::LocalInputAvailable {
             device_id: self.local.clone(),
         });
@@ -141,6 +142,7 @@ impl Routing {
     }
 
     fn rejected(&mut self) {
+        self.pointer = None;
         self.machine.on_event(Event::TargetRejected {
             target_device: self.peer.clone(),
         });
@@ -171,13 +173,13 @@ impl Routing {
         let phase = self.phase();
         let frame = match cmd {
             C::Border(side, position) if self.role == Role::Controller && phase == Phase::Local => {
-                let landing = self
+                let pointer = self
                     .placement
                     .as_ref()
-                    .and_then(|p| p.landing(side, position))
+                    .and_then(|p| p.pointer_map(side, position))
                     .ok_or("edge outside active mapping")?;
                 let offer = self.command(C::Edge)?;
-                self.landing = Some(landing);
+                self.pointer = Some(pointer);
                 return Ok(offer);
             }
             C::Handoff | C::Edge if self.role == Role::Controller && phase == Phase::Local => {
@@ -195,7 +197,7 @@ impl Routing {
                 if self.phase() != Phase::Pending {
                     return Err("edge crossing blocked");
                 }
-                self.landing = None;
+                self.pointer = None;
                 self.serial += 1;
                 Frame::Offer(self.serial)
             }
@@ -214,6 +216,10 @@ impl Routing {
                 if !event.is_valid() {
                     return Err("invalid input");
                 }
+                let event = match (self.pointer, event) {
+                    (Some(map), InputEvent::Move { x, y }) => map.moved(x, y),
+                    (_, event) => event,
+                };
                 Frame::Input {
                     serial: self.serial,
                     event,
@@ -250,6 +256,7 @@ impl Routing {
                     self.machine.on_event(Event::ScreenUnlocked);
                     return Ok(None);
                 }
+                self.pointer = None;
                 self.machine.on_event(event);
                 return Ok(
                     matches!(phase, Phase::Pending | Phase::Remote | Phase::Returning)
@@ -308,9 +315,10 @@ impl Routing {
                 if id == self.serial && phase == Phase::Pending =>
             {
                 self.accepted();
-                self.landing
-                    .take()
-                    .map(|event| Frame::Input { serial: id, event })
+                self.pointer.map(|map| Frame::Input {
+                    serial: id,
+                    event: map.first(),
+                })
             }
             (Role::Controller, Frame::Rejected(id))
                 if id == self.serial && phase == Phase::Pending =>
@@ -533,7 +541,7 @@ pub async fn run_session(
                         }
                         Some(Command::Unmap) => {
                             routing.placement = None;
-                            routing.landing = None;
+                            routing.pointer = None;
                             notify(Notice::Mapped(None,None))?;
                             routing.command(Command::Take).unwrap_or(None)
                         }

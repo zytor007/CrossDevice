@@ -98,18 +98,17 @@ static CDWindow *ui;
     if (!NSPointInRect(p, self.bounds)) return;
     CGFloat x = p.x / MAX(1, NSWidth(self.bounds) - 1);
     CGFloat y = p.y / MAX(1, NSHeight(self.bounds) - 1);
-    BOOL vertical = [ui.edge isEqual:@"left"] || [ui.edge isEqual:@"right"];
+    long px = lround(MIN(1, x) * 65535), py = lround(MIN(1, y) * 65535);
     CGFloat distance = [ui.edge isEqual:@"left"] ? p.x : [ui.edge isEqual:@"right"] ?
         NSWidth(self.bounds) - p.x : [ui.edge isEqual:@"top"] ? p.y : NSHeight(self.bounds) - p.y;
-    if (distance > 14) ui.edgeArmed = YES;
+    if (distance > 14 && [ui.phase isEqual:@"local"] && ui.window.isKeyWindow && !NSEvent.pressedMouseButtons) ui.edgeArmed = YES;
     if (!ui.active && ui.edgeArmed && ui.window.isKeyWindow &&
         [ui.phase isEqual:@"local"] && ui.edge.length && distance <= 5 && !NSEvent.pressedMouseButtons) {
         ui.edgeArmed = NO;
-        [ui enqueue:[NSString stringWithFormat:@"border %@ %ld", ui.edge, lround(MIN(1, vertical ? y : x)*100)]];
+        [ui enqueue:[NSString stringWithFormat:@"border %@ %ld %ld", ui.edge, px, py]];
     }
     if (ui.active) {
-        [ui enqueue:[NSString stringWithFormat:@"move %ld %ld",
-            lround(MIN(1, x) * 65535), lround(MIN(1, y) * 65535)]];
+        [ui enqueue:[NSString stringWithFormat:@"move %ld %ld", px, py]];
     }
 }
 - (void)mouseMoved:(NSEvent *)event { [self moved:event]; }
@@ -413,6 +412,7 @@ void cd_ui_state(const char *state, unsigned long long serial) {
     @autoreleasepool {
         if (serial < ui.serial) return;
         ui.phase = [NSString stringWithUTF8String:state];
+        ui.edgeArmed = NO;
         ui.serial = serial;
         BOOL local = [ui.phase isEqual:@"local"];
         BOOL pending = [ui.phase isEqual:@"pending"] && serial > ui.blocked;

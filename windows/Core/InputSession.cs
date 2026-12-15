@@ -45,10 +45,10 @@ public sealed class InputSession(Peer peer, bool hosting)
         if (!ended) peer.Command("unmap");
     }
 
-    public void Border(string side, int position)
+    public void Border(string side, ushort x, ushort y)
     {
-        if (!hosting && !ended && Phase == "local" && position is >= 0 and <= 100)
-            peer.Command($"border {side} {position}");
+        if (!hosting && !ended && Phase == "local")
+            peer.Command($"border {side} {x} {y}");
     }
 
     public void Request()

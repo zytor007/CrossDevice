@@ -72,7 +72,15 @@ pub struct Preview {
 }
 impl Placement {
     pub fn preview(&self) -> Option<Preview> {
-        if self.dead > 40 || self.position > 100 || self.offset.unsigned_abs() > 100 {
+        let (point, estimated) = self.resolve(f64::from(self.position) / 100.)?;
+        Some(Preview {
+            entry: point.map(|xy| xy.map(|p| p.round() as u32)),
+            estimated,
+        })
+    }
+
+    fn resolve(&self, fraction: f64) -> Option<(Option<[f64; 2]>, bool)> {
+        if self.dead > 40 || !(0.0..=1.).contains(&fraction) || self.offset.unsigned_abs() > 100 {
             return None;
         }
         let a = self.source.monitor("a")?;
@@ -89,7 +97,7 @@ impl Placement {
             Side::Top => (dx, -bh),
             Side::Bottom => (dx, h),
         };
-        let along = if self.side.is_vertical() { h } else { w } * f64::from(self.position) / 100.;
+        let along = if self.side.is_vertical() { h } else { w } * fraction;
         let layout = Layout::new(vec![a, b.at(x, y)]);
         let screens = Screens::new(
             layout,
@@ -100,16 +108,11 @@ impl Placement {
             .filter(|(_, c)| {
                 (f64::from(self.dead)..=100. - f64::from(self.dead)).contains(&(100. * c.overlap_t))
             })
-            .map(|(_, c)| {
-                [
-                    c.target_logical.x.round() as u32,
-                    c.target_logical.y.round() as u32,
-                ]
-            });
-        Some(Preview {
+            .map(|(_, c)| [c.target_logical.x, c.target_logical.y]);
+        Some((
             entry,
-            estimated: self.target.is_none() || self.source.mm_w.is_none() || other.mm_w.is_none(),
-        })
+            self.target.is_none() || self.source.mm_w.is_none() || other.mm_w.is_none(),
+        ))
     }
 }
 
@@ -168,23 +171,64 @@ impl Exchange {
     }
 }
 
+/// An app pad cannot continue past its own bounds. Moving back into the pad
+/// continues inward from the opposite edge. Along the seam, preserve both
+/// endpoints and the exact anchor, including any offset between monitors.
+#[derive(Clone, Copy)]
+pub(super) struct PointerMap {
+    start: [u16; 2],
+    entry: [u16; 2],
+    side: Side,
+}
+
+impl PointerMap {
+    pub(super) fn moved(self, x: u16, y: u16) -> InputEvent {
+        let axis = |i: usize, value: u16, normal: bool| {
+            let max = u16::MAX;
+            let v = if normal { max - value } else { value };
+            let a = if normal {
+                max - self.start[i]
+            } else {
+                self.start[i]
+            };
+            let b = self.entry[i];
+            let scale =
+                |v, from, to| (f64::from(v) * f64::from(to) / f64::from(from)).round() as u16;
+            match v.cmp(&a) {
+                std::cmp::Ordering::Less => scale(v, a, b),
+                std::cmp::Ordering::Equal => b,
+                std::cmp::Ordering::Greater => max - scale(max - v, max - a, max - b),
+            }
+        };
+        InputEvent::Move {
+            x: axis(0, x, self.side.is_vertical()),
+            y: axis(1, y, !self.side.is_vertical()),
+        }
+    }
+
+    pub(super) fn first(self) -> InputEvent {
+        let [x, y] = self.entry;
+        InputEvent::Move { x, y }
+    }
+}
+
 impl Placement {
-    pub fn landing(&self, side: Side, position: u8) -> Option<InputEvent> {
+    pub(super) fn pointer_map(&self, side: Side, start: [u16; 2]) -> Option<PointerMap> {
         if side != self.side {
             return None;
         }
         let target = self.target.as_ref()?;
-        let [x, y] = Self {
-            position,
-            ..self.clone()
-        }
-        .preview()?
-        .entry?;
-        let normalize =
-            |p: u32, n: u32| (f64::from(p.min(n)) * 65535. / f64::from(n)).round() as u16;
-        Some(InputEvent::Move {
-            x: normalize(x, target.width),
-            y: normalize(y, target.height),
+        let along = if side.is_vertical() {
+            start[1]
+        } else {
+            start[0]
+        };
+        let [x, y] = self.resolve(f64::from(along) / 65535.)?.0?;
+        let normalize = |p: f64, n: u32| (p * 65535. / f64::from(n)).round() as u16;
+        Some(PointerMap {
+            start,
+            side,
+            entry: [normalize(x, target.width), normalize(y, target.height)],
         })
     }
 }
@@ -192,6 +236,72 @@ impl Placement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mixed_dpi_pointer_stays_at_entry_and_reaches_both_ends() {
+        let a = Display {
+            x: -1920,
+            y: -340,
+            width: 1920,
+            height: 1080,
+            pixels_w: Some(3840),
+            pixels_h: Some(2160),
+            scale: 2.,
+            mm_w: Some(480.),
+            mm_h: Some(270.),
+            rotation: Some(0),
+        };
+        let b = Display {
+            x: 350,
+            y: -1920,
+            width: 1080,
+            height: 1920,
+            pixels_w: Some(1350),
+            pixels_h: Some(2400),
+            scale: 1.25,
+            mm_w: Some(270.),
+            mm_h: Some(480.),
+            rotation: Some(270),
+        };
+        for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
+            let p = Placement {
+                source: a.clone(),
+                target: Some(b.clone()),
+                side,
+                dead: 8,
+                offset: 8,
+                position: 50,
+            };
+            let coord = |normal, along| {
+                if side.is_vertical() {
+                    [normal, along]
+                } else {
+                    [along, normal]
+                }
+            };
+            let low = matches!(side, Side::Left | Side::Top);
+            let normal = if low { 800 } else { 64735 };
+            let start = coord(normal, 32001);
+            let map = p.pointer_map(side, start).unwrap();
+            assert_eq!(map.moved(start[0], start[1]), map.first());
+            assert!(p.pointer_map(side, coord(normal, 0)).is_none());
+            assert!(p.pointer_map(side, coord(normal, 65535)).is_none());
+            let point = |n, t| {
+                let [x, y] = coord(n, t);
+                let InputEvent::Move { x, y } = map.moved(x, y) else {
+                    unreachable!()
+                };
+                coord(x, y)
+            };
+            assert_eq!(point(normal, 0)[1], 0);
+            assert_eq!(point(normal, 65535)[1], 65535);
+            let at = point(normal, 32001);
+            assert!(point(normal, 32101)[1] > at[1]);
+            assert_eq!(point(32768, 32001)[0] < at[0], low);
+            let other = p.pointer_map(side, coord(normal, 32101)).unwrap();
+            assert_ne!(map.first(), other.first(), "sub-percent motion was lost");
+        }
+    }
+
     #[test]
     fn four_sides_scale_rotation_dead_zones_and_invalid_samples() {
         let display = Display {

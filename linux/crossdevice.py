@@ -1698,9 +1698,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.last_motion = now
             width = max(1, self.input_pad.get_width())
             height = max(1, self.input_pad.get_height())
-            self.control_command(
-                f"move {max(0, min(65535, round(x / width * 65535)))} {max(0, min(65535, round(y / height * 65535)))}"
-            )
+            self.control_command(f"move {self.pad_position(x, y, width, height)}")
 
     def try_border(self, x, y, w, h):
         side = self.mapped_side
@@ -1711,8 +1709,11 @@ class Workspace(Gtk.ApplicationWindow):
             self.edge_armed = True
         elif 0 <= distance <= 5 and self.edge_armed:
             self.edge_armed = False
-            pos = round(100 * (y / h if side in ("left", "right") else x / w))
-            self.control_command(f"border {side} {pos}")
+            self.control_command(f"border {side} {self.pad_position(x, y, w, h)}")
+
+    @staticmethod
+    def pad_position(x, y, w, h):
+        return f"{max(0, min(65535, round(x / w * 65535)))} {max(0, min(65535, round(y / h * 65535)))}"
 
     def input_event(self, event):
         kind = event["event"]
@@ -1724,6 +1725,7 @@ class Workspace(Gtk.ApplicationWindow):
                 return
             if event["phase"] in ("local", "returning", "suspended"):
                 self.blocked_serial = max(self.blocked_serial, event["serial"])
+            self.edge_armed = False
             self.control_phase = event["phase"]
             self.control_serial = event["serial"]
             self.control_allowed = (

@@ -25,6 +25,7 @@ public partial class MainWindow
     private void ShowInput()
     {
         var current = session;
+        armed = false;
         InputForm.IsEnabled = current == null;
         PreviewBox.IsEnabled = current == null || current.Phase == "local";
         EndInput.Visibility = current == null ? Visibility.Collapsed : Visibility.Visible;
@@ -139,24 +140,24 @@ public partial class MainWindow
 
     private void MovePointer(object sender, MouseEventArgs e)
     {
+        var p = e.GetPosition(Pad);
+        static ushort Scale(double p, double size) => (ushort)Math.Round(Math.Clamp(p / Math.Max(1, size), 0, 1) * 65535);
+        var x = Scale(p.X, Pad.ActualWidth);
+        var y = Scale(p.Y, Pad.ActualHeight);
         if (session is { Hosting: false, Phase: "local" } && mappedSide is { } side && IsActive
             && WindowStyle != WindowStyle.None && e.LeftButton == MouseButtonState.Released
             && e.MiddleButton == MouseButtonState.Released && e.RightButton == MouseButtonState.Released)
         {
-            var p = e.GetPosition(Pad);
             var distance = side switch { "left" => p.X, "top" => p.Y, "right" => Pad.ActualWidth-p.X, _ => Pad.ActualHeight-p.Y };
             if (distance > 12) armed = true;
             if (armed && distance is >= 0 and <= 5)
             {
                 armed = false;
-                var t = side is "left" or "right" ? p.Y / Pad.ActualHeight : p.X / Pad.ActualWidth;
-                InputAction(s => s.Border(side,(int)Math.Round(t*100)));
+                InputAction(s => s.Border(side, x, y));
             }
         }
         if (session?.Sending != true || Environment.TickCount64 - lastMove < 16) return;
         lastMove = Environment.TickCount64;
-        var point = e.GetPosition(Pad);
-        static ushort Scale(double p, double size) => (ushort)(Math.Clamp(p / Math.Max(1, size), 0, 1) * 65535);
-        InputAction(s => s.Move(Scale(point.X, Pad.ActualWidth), Scale(point.Y, Pad.ActualHeight)));
+        InputAction(s => s.Move(x, y));
     }
 }

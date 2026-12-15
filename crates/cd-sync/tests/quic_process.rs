@@ -974,7 +974,16 @@ async fn screen_consent_revision_edge_landing_and_revocation() {
         for p in [&mut ctl, &mut dst] {
             assert_eq!(p.json("state").await["phase"], "remote");
         }
-        assert_eq!(dst.json("input").await["input"]["Move"]["y"], 24576);
+        let entry = dst.json("input").await["input"]["Move"].clone();
+        // The rightmost drawable point is 1079 on the 1080-wide panel.
+        assert_eq!(entry, json!({"x":65474,"y":24576}));
+        ctl.answer("move 0 32768").await;
+        assert_eq!(dst.json("input").await["input"]["Move"], entry);
+        ctl.answer("move 320 32768").await;
+        assert_eq!(
+            dst.json("input").await["input"]["Move"],
+            json!({"x":65154,"y":24576})
+        );
         if mode == 1 {
             ctl.child.kill().await.unwrap();
             assert_eq!(dst.json("state").await["phase"], "local");

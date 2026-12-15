@@ -73,8 +73,25 @@ fn parse(line: &str) -> Option<Command> {
         ["edge"] => Command::Edge,
         ["unmap"] => Command::Unmap,
         ["border", side, pos] => {
-            Command::Border(serde_json::from_value(json!(side)).ok()?, pos.parse().ok()?)
+            use cd_geometry::Side;
+            let side = serde_json::from_value(json!(side)).ok()?;
+            let percent: u8 = pos.parse().ok()?;
+            if percent > 100 {
+                return None;
+            }
+            let along = (f64::from(percent) * 65535. / 100.).round() as u16;
+            let start = match side {
+                Side::Left => [0, along],
+                Side::Right => [65535, along],
+                Side::Top => [along, 0],
+                Side::Bottom => [along, 65535],
+            };
+            Command::Border(side, start)
         }
+        ["border", side, x, y] => Command::Border(
+            serde_json::from_value(json!(side)).ok()?,
+            [x.parse().ok()?, y.parse().ok()?],
+        ),
         ["accept", id] => Command::Accept(id.parse().ok()?),
         ["reject", id] => Command::Reject(id.parse().ok()?),
         ["return"] => Command::Return,
