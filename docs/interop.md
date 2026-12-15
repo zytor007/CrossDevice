@@ -32,6 +32,17 @@ cargo build --locked -p cd-sync --bin cd-peer
 python3 tools/interop.py --peer target/debug/cd-peer
 ```
 
+### 重复运行与常驻收件
+
+`--rounds` 每轮新建身份与进程，依次运行两种方向。每次关闭监听进程后，测试工具尝试在同一地址和端口重新绑定 UDP。最后汇总实际耗时、辅助进程退出和端口复用次数。可与下文的 `--docker`、`--worker-command` 配合，所有选项放在 `--worker-command` 之前。物理两端请使用同一版测试脚本。
+
+`--batch` 让一个收件进程保持监听，每份文件重新启动发送进程。每十份后尝试一次重名，最后检查全部文件的 SHA-256、回执和监听退出。适合观察长时间运行的收件进程。
+
+```sh
+python3 tools/interop.py --peer target/release/cd-peer --rounds 60
+python3 tools/transfer_check.py --peer target/release/cd-peer --batch 300
+```
+
 ### 兼容、容量与发现专项
 
 使用同一套统一协议的旧程序验证降级兼容。`--previous` 指向独立构建的 `6048cd1` helper。`--limit` 使用合成文件，测试前要求临时目录至少有 14 GiB 可用空间。两条命令均使用独立测试身份和回环端口。
@@ -39,10 +50,12 @@ python3 tools/interop.py --peer target/debug/cd-peer
 ```sh
 python3 tools/transfer_check.py --peer target/release/cd-peer --previous /path/to/previous/cd-peer
 python3 tools/transfer_check.py --peer target/release/cd-peer --limit
-cargo test --locked -p cd-sync --test quic_process discover_pair_refresh_revoke_and_withdraw -- --ignored --test-threads=1
+cargo test --locked -p cd-sync --test quic_process discover -- --ignored --test-threads=1
 ```
 
-最后一项在允许组播的可信测试网络上短时发布测试服务。Mac 与 Debian 容器各自可在本系统内发现，跨 Docker 虚拟网卡双端监听 12 秒未发现彼此。下方的互测走显式映射的 UDP 端口。实机需另测两个方向的发现、手动覆盖、换网和离线过期。
+空间不足场景可在隔离的 Debian 测试容器运行 `python3 tools/transfer_check.py --peer /build/release/cd-peer --small-volume /dev/shm`。请使用空余 1 至 128 MiB 的专用小卷。用大于卷剩余空间的合成源文件验证首块之前拒收、没有空检查点，随后传小文件确认恢复。
+
+发现测试在允许组播的可信测试网络上短时发布测试服务。其中一项直接结束测试发布进程，检查没有主动撤回通知时，该设备是否在 36 秒内消失。Mac 与 Debian 容器各自可在本系统内发现，跨 Docker 虚拟网卡双端监听 12 秒未发现彼此。下方的互测走显式映射的 UDP 端口。实机需另测两个方向的发现、手动覆盖、换网和离线过期。
 
 ### Mac 与 Docker Desktop
 

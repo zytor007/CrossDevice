@@ -15,6 +15,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from time import monotonic
 
 TIMEOUT = 90
 EMPTY = "空 文件.txt"
@@ -81,6 +82,8 @@ class Worker:
         self.inbox.mkdir()
         self.files = {name: root / name for name in (SMALL, EMPTY, LARGE)}
         self.interrupted = None
+        self.listener = None
+        self.started = self.rebound = 0
         self.files[EMPTY].touch()
         self.files[SMALL].write_bytes(DATA)
         with self.files[LARGE].open("wb") as file:
@@ -98,6 +101,12 @@ class Worker:
                 self.child.wait()
             self.child.stdout.close()
             self.child = None
+            if self.listener is not None:
+                host, port = self.listener.rsplit(":", 1)
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                    probe.bind((host, int(port)))
+                self.listener = None
+                self.rebound += 1
 
     def start(self, *args):
         check(not self.child, "Previous helper still running")
@@ -107,12 +116,15 @@ class Worker:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
         )
+        self.started += 1
         self.events = lines(self.child.stdout)
         return self.event("identity")["fingerprint"]
 
     def event(self, *kinds):
         while True:
             event = read(self.events)
+            if event["event"] == "listening":
+                self.listener = event["address"]
             if event["event"] in kinds:
                 return event
             check(
@@ -126,6 +138,12 @@ class Worker:
         check((result == 0) == success, "Unexpected exit code " + str(result))
 
     def run(self, action, *args):
+        if action == "stats":
+            check(
+                self.child is None and self.listener is None and not self.interrupted,
+                "Unfinished helper, listener or transfer",
+            )
+            return [self.started, self.rebound]
         if action == "system":
             return [platform.system(), platform.machine()]
         if action == "init":
@@ -530,6 +548,12 @@ def main():
     parser.add_argument(
         "--worker", action="store_true", help="Use stdin/stdout as a test worker"
     )
+    parser.add_argument(
+        "--rounds",
+        type=int,
+        default=1,
+        help="Repeat the full two-way suite with fresh profiles and workers",
+    )
     parser.add_argument("--local-ip", type=IPv4Address)
     parser.add_argument("--remote-ip", type=IPv4Address)
     remote = parser.add_mutually_exclusive_group()
@@ -537,6 +561,8 @@ def main():
     remote.add_argument("--worker-command", nargs=argparse.REMAINDER)
     parser.add_argument("--container-peer", default="/build/release/cd-peer")
     args = parser.parse_args()
+    if args.rounds < 1:
+        parser.error("--rounds must be positive")
     if args.worker:
         worker(args.peer.resolve())
         return
@@ -568,23 +594,41 @@ def main():
             parser.error("Provide --local-ip and --remote-ip before --worker-command")
         addresses = [(str(ip), str(ip), True) for ip in (args.local_ip, args.remote_ip)]
         command = args.worker_command
-    with ExitStack() as stack:
-        a = stack.enter_context(spawn(local))
-        b = stack.enter_context(spawn(command))
-        if args.docker:
-            host = subprocess.check_output(
-                [
-                    "docker",
-                    "exec",
-                    args.docker,
-                    "python3",
-                    "-c",
-                    "import socket; print(socket.gethostbyname('host.docker.internal'))",
-                ],
-                text=True,
-            ).strip()
-            addresses[0] = (loopback, str(IPv4Address(host)))
-        suite(Device(a, *addresses[0]), Device(b, *addresses[1]))
+    total = monotonic()
+    helpers = rebinds = 0
+    for index in range(1, args.rounds + 1):
+        start = monotonic()
+        print(f"Round {index}/{args.rounds}", flush=True)
+        with ExitStack() as stack:
+            a = stack.enter_context(spawn(local))
+            b = stack.enter_context(spawn(command))
+            if args.docker:
+                host = subprocess.check_output(
+                    [
+                        "docker",
+                        "exec",
+                        args.docker,
+                        "python3",
+                        "-c",
+                        "import socket; print(socket.gethostbyname('host.docker.internal'))",
+                    ],
+                    text=True,
+                ).strip()
+                addresses[0] = (loopback, str(IPv4Address(host)))
+            suite(Device(a, *addresses[0]), Device(b, *addresses[1]))
+            for request in (a, b):
+                started, released = request("stats")
+                check(
+                    started > 0 and released > 0, "Missing process or listener checks"
+                )
+                helpers += started
+                rebinds += released
+        print(f"Round {index} passed in {monotonic() - start:.1f}s", flush=True)
+    print(
+        f"PASS · {args.rounds} rounds in {monotonic() - total:.1f}s · "
+        f"{helpers} helper exits · {rebinds} UDP rebinds",
+        flush=True,
+    )
     print("PASS · both directions, port conflicts, cleanup and revocation")
 
 

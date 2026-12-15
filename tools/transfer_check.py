@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in loopback checks for the current cd-peer transfer limit or an older peer."""
+"""Opt-in loopback checks for capacity, persistent inboxes and compatibility."""
 
 import argparse
 from contextlib import ExitStack
@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
 
-from interop import Device, LARGE, SMALL, Worker, check, pair, read, transfer
+from interop import Device, LARGE, SMALL, Worker, check, digest, pair, read, transfer
 
 
 def loopback(stack, program):
@@ -45,6 +45,42 @@ def low_space(stack, mount, sender, receiver, a, b, target):
     )
 
 
+def batch(count, sender, receiver, a, b):
+    """Keep one inbox running over many connections, conflicts and restarts of the sender."""
+    previous_rebinds = receiver.rebound
+    receiver.start("serve", "127.0.0.1:0", str(receiver.inbox))
+    endpoint = receiver.event("listening")["address"]
+    expected = digest(sender.files[SMALL])
+    for i in range(count):
+        name = f"批量 {i:05}.txt"
+        if i % 10 == 0 and i:
+            last = f"批量 {i - 1:05}.txt"
+            a.call("send", endpoint, b.fp, SMALL, last, False)
+            a.call("done", "error", "already exists")
+            check(
+                "already exists" in receiver.event("error")["message"],
+                "Missing conflict",
+            )
+        a.call("send", endpoint, b.fp, SMALL, name, False)
+        check(a.call("done", "sent", b.fp) == expected[0], "Sender receipt")
+        saved = receiver.event("received")
+        check(
+            saved["fingerprint"] == a.fp
+            and saved["bytes"] == expected[0]
+            and Path(saved["path"]).name == name,
+            "Inbox receipt",
+        )
+        b.saved[name] = expected
+    b.verify()
+    receiver.child.stdin.close()
+    check("workspace closed" in receiver.event("error")["message"], "Expected shutdown")
+    receiver.end(False)
+    check(receiver.rebound == previous_rebinds + 1, "Missing inbox rebind check")
+    print(
+        f"PASS · one listener, {count} files, {(count - 1) // 10} conflicts, all digests and UDP rebind"
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--peer", type=Path, required=True)
@@ -58,11 +94,19 @@ def main():
     mode.add_argument(
         "--small-volume", type=Path, help="Dedicated 1–128 MiB test filesystem"
     )
+    mode.add_argument(
+        "--batch", type=int, help="Send N files through one persistent inbox"
+    )
     args = parser.parse_args()
+    if args.batch is not None and args.batch < 1:
+        parser.error("--batch must be positive")
     with ExitStack() as stack:
         a, worker, source = loopback(stack, args.peer)
         b, receiver, target = loopback(stack, args.previous or args.peer)
         pair(a, b, "accept")
+        if args.batch:
+            batch(args.batch, worker, receiver, a, b)
+            return
         if args.small_volume:
             low_space(stack, args.small_volume, worker, receiver, a, b, target)
             return
