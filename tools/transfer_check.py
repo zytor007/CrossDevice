@@ -3,8 +3,12 @@
 
 import argparse
 from contextlib import ExitStack
+import json
+import os
 from pathlib import Path
 import shutil
+import sys
+from time import monotonic
 from tempfile import TemporaryDirectory
 
 from interop import Device, LARGE, SMALL, Worker, check, digest, pair, read, transfer
@@ -45,12 +49,70 @@ def low_space(stack, mount, sender, receiver, a, b, target):
     )
 
 
-def batch(count, sender, receiver, a, b):
+def resource_sample(pid, roots):
+    """Only inspect our own inbox child and the two temporary profiles."""
+    proc = Path("/proc") / str(pid)
+    # /proc/<pid>/stat starts with pid, (comm), state. comm may contain spaces.
+    fields = (proc / "stat").read_text().rsplit(")", 1)[1].split()
+    handles = set()
+    fds = list((proc / "fd").iterdir())
+    for fd in fds:
+        try:
+            handles.add(os.readlink(fd))
+        except FileNotFoundError:
+            continue  # A transfer socket may close between listing and readlink.
+    udp = 0
+    for proto in ("udp", "udp6"):
+        table = proc / "net" / proto
+        if table.exists():
+            udp += sum(
+                "socket:[" + row.split()[9] + "]" in handles
+                for row in table.read_text().splitlines()[1:]
+            )
+    children = set()
+    for entry in (proc / "task").glob("*/children"):
+        try:
+            children.update(entry.read_text().split())
+        except FileNotFoundError:
+            continue
+    disk_bytes = 0
+    for root in roots:
+        for file in root.rglob("*"):
+            try:
+                disk_bytes += file.stat().st_blocks * 512
+            except FileNotFoundError:
+                continue
+    return dict(
+        rss_kib=int(fields[21]) * os.sysconf("SC_PAGE_SIZE") // 1024,
+        cpu_s=round((int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK"), 3),
+        fds=len(fds),
+        udp=udp,
+        children=len(children),
+        disk_bytes=disk_bytes,
+    )
+
+
+def batch(count, sender, receiver, a, b, roots=None):
     """Keep one inbox running over many connections, conflicts and restarts of the sender."""
+    started = monotonic()
     previous_rebinds = receiver.rebound
     receiver.start("serve", "127.0.0.1:0", str(receiver.inbox))
     endpoint = receiver.event("listening")["address"]
     expected = digest(sender.files[SMALL])
+    next_sample = 0.0
+
+    def sample(completed):
+        nonlocal next_sample
+        now = monotonic() - started
+        if roots and (now >= next_sample or completed == count):
+            row = resource_sample(receiver.child.pid, roots)
+            print(
+                json.dumps(dict(elapsed_s=round(now, 3), completed=completed, **row)),
+                flush=True,
+            )
+            next_sample = now + 1.0
+
+    sample(0)
     for i in range(count):
         name = f"批量 {i:05}.txt"
         if i % 10 == 0 and i:
@@ -71,6 +133,7 @@ def batch(count, sender, receiver, a, b):
             "Inbox receipt",
         )
         b.saved[name] = expected
+        sample(i + 1)
     b.verify()
     receiver.child.stdin.close()
     check("workspace closed" in receiver.event("error")["message"], "Expected shutdown")
@@ -97,7 +160,18 @@ def main():
     mode.add_argument(
         "--batch", type=int, help="Send N files through one persistent inbox"
     )
+    parser.add_argument(
+        "--resources",
+        action="store_true",
+        help="Sample the Linux inbox and test directories during --batch",
+    )
     args = parser.parse_args()
+    if args.resources and (
+        not args.batch
+        or not sys.platform.startswith("linux")
+        or not Path("/proc/self/stat").exists()
+    ):
+        parser.error("--resources requires --batch and a Linux procfs")
     if args.batch is not None and args.batch < 1:
         parser.error("--batch must be positive")
     with ExitStack() as stack:
@@ -105,7 +179,14 @@ def main():
         b, receiver, target = loopback(stack, args.previous or args.peer)
         pair(a, b, "accept")
         if args.batch:
-            batch(args.batch, worker, receiver, a, b)
+            roots = (source, target) if args.resources else None
+            batch(args.batch, worker, receiver, a, b, roots)
+            if roots:
+                stack.close()
+                check(
+                    all(not root.exists() for root in roots), "Temporary data remains"
+                )
+                print("PASS · both temporary directories removed")
             return
         if args.small_volume:
             low_space(stack, args.small_volume, worker, receiver, a, b, target)
