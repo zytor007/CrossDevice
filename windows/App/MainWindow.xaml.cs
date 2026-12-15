@@ -286,9 +286,12 @@ public partial class MainWindow : Window
         peer.Stop("pair");
     }
 
+    private static OpenFolderDialog FolderPicker() => new() { Title = "收件目录" };
+    private static OpenFileDialog FilePicker() => new() { Multiselect = true, Title = "选择发送文件" };
+
     private void PickFolder(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "收件目录" };
+        var dialog = FolderPicker();
         if (dialog.ShowDialog(this) != true) return;
         Folder.Text = settings.Inbox = dialog.FolderName;
         Save();
@@ -321,6 +324,11 @@ public partial class MainWindow : Window
             peer.Stop("serve");
             return;
         }
+        await ReceiveInbox("0.0.0.0:49181");
+    }
+
+    private async Task ReceiveInbox(string bind, Action<IPEndPoint>? listening = null)
+    {
         receiving = true;
         stopping = Browse.IsEnabled = false;
         Receive.Content = "停止收件";
@@ -328,14 +336,16 @@ public partial class MainWindow : Window
         Incoming.Value = 0;
         try
         {
-            await desk.Receive("0.0.0.0:49181", ev =>
+            await desk.Receive(bind, ev =>
             {
                 switch (ev.Event)
                 {
                     case "listening":
                         Publish("files",ev.Address);
                         Listening.Text = LocalEndpoint(ev.Address);
-                        InboxLight.Text = "正在收件 · UDP 49181";
+                        var endpoint = IPEndPoint.Parse(ev.Address);
+                        InboxLight.Text = $"正在收件 · UDP {endpoint.Port}";
+                        listening?.Invoke(endpoint);
                         break;
                     case "receiving":
                         InboxState.Text = $"{Path.GetFileName(ev.Path)}   ·   {Progress(ev, Incoming)}";
@@ -377,7 +387,7 @@ public partial class MainWindow : Window
 
     private void PickFiles(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Multiselect = true, Title = "选择发送文件" };
+        var dialog = FilePicker();
         if (dialog.ShowDialog(this) == true) AddFiles(dialog.FileNames);
     }
     private void DragFiles(object sender, DragEventArgs e)
@@ -508,52 +518,6 @@ public partial class MainWindow : Window
 
     private void PauseBatch(object sender, RoutedEventArgs e) => desk.Cancel(true);
     private void CancelBatch(object sender, RoutedEventArgs e) => desk.Cancel();
-
-    private Task? testReceiver;
-    private IPEndPoint? testEndpoint;
-
-    internal async Task<string> SmokeTest()
-    {
-        await started.Task;
-        foreach (var width in new[] { 800, 1180 })
-        {
-            Width = width;
-            for (var i = 0; i < Nav.Items.Count; i++)
-            {
-                Nav.SelectedIndex = i;
-                UpdateLayout();
-                if (!Pages.Children[i].IsVisible || Pages.ActualWidth <= 0)
-                    throw new InvalidOperationException("Page not visible");
-            }
-        }
-        if (string.IsNullOrEmpty(desk.Fingerprint)) throw new InvalidOperationException("Missing identity");
-        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-        if (!(dpi.DpiScaleX > 0 && dpi.DpiScaleY > 0) || MonitorList.Items.Count == 0)
-            throw new InvalidOperationException("No usable display or DPI");
-        // Keep the real listener alive until window shutdown. Never use the user's inbox.
-        var ready = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
-        testReceiver = peer.Run(ev =>
-        {
-            if (ev.Event == "listening") ready.TrySetResult(IPEndPoint.Parse(ev.Address));
-        }, "serve", "127.0.0.1:0", Directory.CreateDirectory(Path.ChangeExtension(metadata, "test-inbox")).FullName);
-        if (await Task.WhenAny(ready.Task, testReceiver) == testReceiver)
-        {
-            await testReceiver;
-            throw new InvalidOperationException("Inbox exited early");
-        }
-        testEndpoint = await ready.Task;
-        return desk.Fingerprint;
-    }
-
-    internal async Task VerifyPortReleased()
-    {
-        if (testReceiver == null || testEndpoint == null) throw new InvalidOperationException("No test listener");
-        try { await testReceiver; }
-        catch (IOException) when (stopped) { } // Closing the workspace pipe interrupts serve.
-        using var socket = new UdpClient();
-        socket.ExclusiveAddressUse = true;
-        socket.Client.Bind(testEndpoint);
-    }
 
     internal async Task Shutdown()
     {

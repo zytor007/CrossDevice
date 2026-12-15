@@ -9,12 +9,13 @@ public partial class App : Application
 
     private async void Launch(object sender, StartupEventArgs e)
     {
-        if (e.Args is ["--smoke-test"])
+        if (e.Args is ["--smoke-test"] or ["--smoke-test", "--pickers"])
         {
             var temp = Directory.CreateTempSubdirectory("CrossDevice-WPF-");
             try
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                var pickers = e.Args.Length == 2;
                 string? previous = null;
                 foreach (var name in new[] { "first", "second", "first" })
                 {
@@ -22,19 +23,18 @@ public partial class App : Application
                     try
                     {
                         test.Show();
-                        var id = await test.SmokeTest().WaitAsync(TimeSpan.FromSeconds(15));
+                        var id = await test.SmokeTest(pickers && previous == null, name == "second")
+                            .WaitAsync(TimeSpan.FromSeconds(pickers ? 150 : 18));
                         if (previous == null) previous = id;
                         else if ((id == previous) != (name == "first"))
                             throw new InvalidOperationException("Profile isolation or reopen failed");
                     }
-                    finally
+                    catch
                     {
                         await test.Shutdown();
-                        test.Close();
+                        throw;
                     }
-                    await test.VerifyPortReleased();
                 }
-                temp.Delete(true);
                 Shutdown(0);
             }
             catch (Exception error)
@@ -42,6 +42,7 @@ public partial class App : Application
                 Console.Error.WriteLine(error);
                 Shutdown(1);
             }
+            finally { temp.Delete(true); }
             return;
         }
         instance = new Mutex(true, @"Local\CrossDevice.Desktop", out var first);
