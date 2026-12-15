@@ -47,6 +47,24 @@ def low_space(stack, mount, sender, receiver, a, b, target):
     print(
         "PASS · insufficient space rejected before first block, subsequent small file saved"
     )
+    if free < 16 * 1024**2 or receiver.inbox.stat().st_dev == target.stat().st_dev:
+        print("SKIP · resume needs a separate volume with at least 16 MiB free")
+        return
+
+    # The inbox only needs one copy. Keep the staging data on the profile volume.
+    size = min(free * 5 // 8, 64 * 1024**2)
+    with source.open("r+b") as fixture:
+        fixture.truncate(size)
+    alias = "跨卷续传.bin"
+    transfer(a, b, LARGE, alias, failure="interrupt")
+    transfer(a, b, LARGE, alias)
+    check(
+        not list((target / "profile" / "resume-v1").glob("inc-*")),
+        "Incoming checkpoint left behind after cross-volume resume",
+    )
+    print(
+        f"PASS · cross-volume resume and cleanup, {size} B on {free} B initially free"
+    )
 
 
 def resource_sample(pid, roots):
