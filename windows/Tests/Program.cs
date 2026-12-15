@@ -169,7 +169,17 @@ try
         var endpoint = await ready.Task;
         var client = guest.Run(endpoint, b.Fingerprint, e =>
         {
-            if (e.Event == "screens" && e.Screens?.Single().rotation == 90) connected.TrySetResult(e.Revision);
+            if (e.Event == "screens" && e.Screens?.Single().rotation == 90)
+            {
+                // Keep all three operations in one event callback so no
+                // replies can be processed between the writes.
+                var route = new ScreenRoute(e.Revision,0,0,"left",8,10,50);
+                guest.Map(route with { side = "right" });
+                guest.DisableEdge();
+                guest.Map(route);
+                connected.TrySetResult(e.Revision);
+            }
+            if (e.Event == "mapped") Check(e.Request == 3, "ignored obsolete layout replies");
             if (e.Event == "mapped" && e.Side == "left" && e.Entry is [_,768])
             {
                 // Same UI turn, before the helper can dispatch pending.
@@ -184,7 +194,7 @@ try
             if (e.Phase == "remote") active.TrySetResult("");
             if (e.Phase == "local" && e.Serial == 3) returned.TrySetResult("");
         },desktop);
-        guest.Map(new ScreenRoute(await connected.Task,0,0,"left",8,10,50));
+        await connected.Task;
         await mapped.Task;
         await withdrawn.Task;
         guest.Send("premature");

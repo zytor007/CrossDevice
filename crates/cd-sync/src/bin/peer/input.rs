@@ -71,7 +71,8 @@ fn parse(line: &str) -> Option<Command> {
     Some(match words.as_slice() {
         ["handoff"] => Command::Handoff,
         ["edge"] => Command::Edge,
-        ["unmap"] => Command::Unmap,
+        ["unmap"] => Command::Unmap(0),
+        ["unmap", request] => Command::Unmap(request.parse().ok()?),
         ["border", side, pos] => {
             use cd_geometry::Side;
             let side = serde_json::from_value(json!(side)).ok()?;
@@ -199,8 +200,8 @@ pub(super) async fn run(
                 Notice::Screens(displays, revision) => {
                     out.screens(&session.peer_fingerprint, displays, revision)
                 }
-                Notice::Mapped(side, preview) => {
-                    out.mapped(&session.peer_fingerprint, side, preview)
+                Notice::Mapped(request, side, preview) => {
+                    out.mapped(&session.peer_fingerprint, request, side, preview)
                 }
                 Notice::State(phase, id) => {
                     serial = id;

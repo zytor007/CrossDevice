@@ -39,7 +39,7 @@ pub enum Command {
     Handoff,
     Edge,
     Map(Selection),
-    Unmap,
+    Unmap(u64),
     Border(Side, [u16; 2]),
     PreviewPosition(u64, [u16; 2]),
     Accept(u64),
@@ -61,7 +61,7 @@ pub enum Command {
 pub enum Notice {
     State(Phase, u64),
     Screens(Vec<Display>, String),
-    Mapped(Option<Side>, Option<preview::Preview>),
+    Mapped(u64, Option<Side>, Option<preview::Preview>),
     Input(InputEvent),
     Ignored(&'static str),
     FileSupport(bool),
@@ -582,7 +582,7 @@ pub async fn run_session(
                             let placement = exchange.as_ref().and_then(|e| e.select(&selection));
                             let preview = placement.as_ref().and_then(Placement::preview);
                             routing.placement = placement.filter(|_| preview.is_some() && role==Role::Controller);
-                            notify(Notice::Mapped(routing.placement.as_ref().map(|p| p.side),preview))?;
+                            notify(Notice::Mapped(selection.request,routing.placement.as_ref().map(|p| p.side),preview))?;
                             None
                         }
                         // A focus loss may race the very first state notification, or
@@ -592,10 +592,10 @@ pub async fn run_session(
                             notify(Notice::State(Phase::Local, routing.serial))?;
                             None
                         }
-                        Some(Command::Unmap) => {
+                        Some(Command::Unmap(request)) => {
                             routing.placement = None;
                             routing.pointer = None;
-                            notify(Notice::Mapped(None,None))?;
+                            notify(Notice::Mapped(request,None,None))?;
                             routing.command(Command::Take).unwrap_or(None)
                         }
                         Some(Command::File(path)) => {
@@ -629,7 +629,7 @@ pub async fn run_session(
             if let Some(frame) = update { send_frame(&mut send, &frame).await?; }
             let phase = routing.phase();
             if phase == Phase::Suspended && routing.placement.take().is_some() {
-                notify(Notice::Mapped(None, None))?;
+                notify(Notice::Mapped(0, None, None))?;
             }
             if (phase, routing.serial) != reported {
                 reported = (phase, routing.serial);

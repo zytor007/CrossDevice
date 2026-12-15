@@ -127,6 +127,9 @@ pub fn valid_snapshot(displays: &[Display]) -> bool {
 /// lists, including topology, scale and orientation. A new session starts disarmed.
 #[derive(Debug, Deserialize)]
 pub struct Selection {
+    /// UI-local correlation only. Never sent over the network or saved.
+    #[serde(default)]
+    pub request: u64,
     pub revision: String,
     pub source: usize,
     pub target: usize,

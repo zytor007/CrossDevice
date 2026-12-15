@@ -22,10 +22,11 @@ impl Output {
     pub fn mapped(
         self,
         peer: &str,
+        request: u64,
         side: Option<cd_geometry::Side>,
         preview: Option<cd_sync::input::preview::Preview>,
     ) {
-        self.event(json!({"event":"mapped","fingerprint":peer,"side":side,
+        self.event(json!({"event":"mapped","request":request,"fingerprint":peer,"side":side,
             "entry":preview.as_ref().and_then(|p|p.entry),"estimated":preview.as_ref().is_some_and(|p|p.estimated),
             "valid":preview.is_some()}));
     }

@@ -18,6 +18,7 @@ struct PeerEvent: Decodable {
     var side: String?
     var valid, estimated: Bool?
     var serial: UInt64?
+    var request: UInt64?
     var applied: Bool?
     var rate: Int64?
     var eta: Int64?
@@ -140,4 +141,5 @@ struct ScreenSample: Codable, Equatable {
 struct ScreenRoute: Codable, Equatable {
     let revision, side: String
     let source, target, offset, dead, position: Int
+    var request: UInt64?
 }

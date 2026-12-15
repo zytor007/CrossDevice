@@ -380,6 +380,9 @@ class Workspace(Gtk.ApplicationWindow):
             "items-changed", self.refresh_monitors
         )
         self.mapped_side = None
+        self.map_request = 0
+        self.map_pending = False
+        self.edge_request = False
         self.edge_armed = False
         self.remote_samples = []
         self.revision = ""
@@ -451,9 +454,11 @@ class Workspace(Gtk.ApplicationWindow):
         return self.layout_box
 
     def clear_mapping(self, *_):
-        if self.mapped_side:
+        if self.mapped_side or self.map_pending:
+            self.map_request += 1
+            self.map_pending = False
             self.mapped_side = None
-            self.control_command("unmap")
+            self.control_command(f"unmap {self.map_request}")
         self.edge_armed = False
         self.status["layout"].set_text("")
         self.pad_hint.set_text(
@@ -636,6 +641,14 @@ class Workspace(Gtk.ApplicationWindow):
         )
         self.persist()
         if self.remote_samples:
+            if self.control_phase != "local":
+                return
+            self.map_request += 1
+            self.map_pending = True
+            self.mapped_side = None
+            self.edge_armed = False
+            self.status["layout"].set_text(tr("Checking layout…", "正在确认布局…"))
+            sample["request"] = self.map_request
             self.control_command("map " + json.dumps(sample))
         else:
             sample["source"] = self.samples[idx]
@@ -1695,6 +1708,7 @@ class Workspace(Gtk.ApplicationWindow):
                 if self.control_phase != "local":
                     return
                 self.request_issued = True
+                self.edge_request = command.startswith("border ")
             job.answer(command)
 
     def accept_input(self, allow):
@@ -1764,7 +1778,12 @@ class Workspace(Gtk.ApplicationWindow):
             self.try_border(
                 x, y, self.input_pad.get_width(), self.input_pad.get_height()
             )
-        if self.control_peer and self.control_join and self.control_phase == "pending":
+        if (
+            self.control_peer
+            and self.control_join
+            and self.edge_request
+            and self.control_phase == "pending"
+        ):
             now = time.monotonic()
             if now - self.last_motion >= 0.016:
                 self.last_motion = now
@@ -1860,6 +1879,7 @@ class Workspace(Gtk.ApplicationWindow):
 
     def stop_input(self):
         self.release_guard()
+        self.map_pending = False
         self.mapped_side = None
         self.control_allowed = False
         self.blocked_serial = self.control_serial
@@ -2458,10 +2478,18 @@ class Workspace(Gtk.ApplicationWindow):
         ):
             if kind == "screens":
                 self.remote_monitors(event["screens"], event["revision"])
+            elif event.get("request", 0) != self.map_request and (
+                event.get("request", 0) or event["valid"]
+            ):
+                return
             elif not event["valid"]:
+                self.map_pending = False
                 self.mapped_side = None
                 self.clear_mapping()
             else:
+                if not self.map_pending:
+                    return
+                self.map_pending = False
                 self.mapped_side = event["side"]
                 self.edge_armed = False
                 if self.mapped_side:

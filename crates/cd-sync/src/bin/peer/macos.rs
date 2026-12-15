@@ -104,11 +104,11 @@ impl Window {
     fn update(&self, notice: Notice, out: Output, peer: &str) -> io::Result<()> {
         match notice {
             Notice::Screens(displays, revision) => out.screens(peer, displays, revision),
-            Notice::Mapped(side, preview) => {
+            Notice::Mapped(request, side, preview) => {
                 let edge =
                     CString::new(side.map(|s| s.to_string()).unwrap_or_default()).expect("side");
                 unsafe { cd_ui_edge(edge.as_ptr()) };
-                out.mapped(peer, side, preview);
+                out.mapped(peer, request, side, preview);
             }
             Notice::State(phase, serial) => {
                 let name = CString::new(phase_name(phase)).expect("static phase name");

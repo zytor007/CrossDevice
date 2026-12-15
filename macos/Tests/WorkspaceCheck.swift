@@ -238,8 +238,17 @@ struct WorkspaceCheck {
             try until("两个原生窗口交换布局") { !a.runs[.note]!.revision.isEmpty && !b.runs[.note]!.revision.isEmpty }
             try check(a.runs[.note]!.remoteScreens == ScreenSample.current(), "本机真实屏幕快照")
             let route = ScreenRoute(revision: a.runs[.note]!.revision, side: "left", source: 0, target: 0, offset: 10, dead: 8, position: 50)
+            let old = ScreenRoute(revision: route.revision, side: "right", source: 0, target: 0, offset: -10, dead: 8, position: 50)
+            a.applyRoute(b.identity, old)
+            a.disableRoute(b.identity)
+            try until("尚未收到回执时停用") { a.runs[.note]?.mapping?.valid == false }
+            try check(a.runs[.note]?.mapping?.request == 2, "停用回执序号")
+            a.applyRoute(b.identity, old)
+            a.disableRoute(b.identity)
             a.applyRoute(b.identity, route)
+            try check(a.runs[.note]?.mapping == nil && a.runs[.note]?.mappingPending == true, "已失效的落点不显示")
             try until("输入面板左侧边缘和落点") { a.runs[.note]?.mapping?.side == "left" && a.runs[.note]?.mapping?.entry != nil }
+            try check(a.runs[.note]?.mapping?.request == 5 && a.store.devices[b.identity]?.route?.request == nil, "仅接受最新回执且不保存序号")
             a.disableRoute(b.identity)
             try until("停用边缘") { a.runs[.note]?.mapping?.valid == false }
             print("通过 · 双方授权的显示器信息、左边缘落点、偏移和停用")

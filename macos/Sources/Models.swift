@@ -118,6 +118,8 @@ struct DeskRun: Identifiable {
     var remoteScreens: [ScreenSample] = []
     var revision = ""
     var mapping: PeerEvent?
+    var mapRequest: UInt64 = 0
+    var mappingPending = false
     var active: Bool { status == .working }
     var current: SendItem? { items.indices.contains(index) ? items[index] : nil }
     var fraction: Double? {

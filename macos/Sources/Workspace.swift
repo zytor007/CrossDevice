@@ -204,8 +204,13 @@ final class Workspace: ObservableObject {
                 run.peer == peer, run.revision == route.revision, let process = processes[.note] else { return }
             guard run.localScreens == ScreenSample.current() else { screensChanged(); return }
             do {
-                let data = try JSONEncoder().encode(route)
+                var command = route
+                command.request = run.mapRequest + 1
+                let data = try JSONEncoder().encode(command)
                 try process.answer("map " + String(decoding: data, as: UTF8.self))
+                runs[.note]?.mapRequest = run.mapRequest + 1
+                runs[.note]?.mappingPending = true
+                runs[.note]?.mapping = nil
             } catch { problem = "会话已结束，请重新连接。"; return }
         }
         editStore { $0.devices[peer, default: DeviceInfo()].route = route }
@@ -219,8 +224,14 @@ final class Workspace: ObservableObject {
     }
 
     func disableRoute(_ peer: String) {
-        guard let run = runs[.note], run.active, run.peer == peer, run.mapping?.valid == true else { return }
-        try? processes[.note]?.answer("unmap")
+        guard let run = runs[.note], run.active, !run.stopping, run.peer == peer,
+              run.mappingPending || run.mapping?.valid == true else { return }
+        let request = run.mapRequest + 1
+        runs[.note]?.mapRequest = request
+        runs[.note]?.mappingPending = false
+        runs[.note]?.mapping = nil
+        do { try processes[.note]?.answer("unmap \(request)") }
+        catch { stop(.note) }
     }
     func enableNearby(_ enabled: Bool) {
         editStore { $0.discovery = enabled }
@@ -541,7 +552,11 @@ final class Workspace: ObservableObject {
         case "screens" where flow == .note && event.fingerprint == run.peer && !run.stopping:
             run.revision = event.revision ?? ""
             run.remoteScreens = event.screens ?? []
-        case "mapped" where flow == .note && event.fingerprint == run.peer:
+        case "mapped" where flow == .note && event.fingerprint == run.peer && !run.stopping:
+            // Request zero is an unsolicited safety reset, e.g. suspension.
+            guard (event.request == 0 && event.valid == false) ||
+                    (event.request == run.mapRequest && (run.mappingPending || event.valid == false)) else { return }
+            run.mappingPending = false
             run.mapping = event
         case "state":
             run.phase = event.phase
@@ -617,6 +632,7 @@ final class Workspace: ObservableObject {
         run.localScreens = []
         run.revision = ""
         run.mapping = nil
+        run.mappingPending = false
         processes.removeValue(forKey: flow)
         if flow == .send { finishSend(run); return }
         if flow == .pair { nearby.set("pair", nil) }

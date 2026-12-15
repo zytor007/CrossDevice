@@ -192,6 +192,26 @@ def check(peer, root):
         assert a.remote_samples[0]["width"] == b.samples[0]["width"]
         a.direction.set_selected(0)
         a.offset.set_value(10)
+        # Edit before the first helper reply can be dispatched. Use an
+        # ignored input as a FIFO barrier, then check the obsolete reply.
+        barrier = []
+        handle = a.handle
+
+        def observe(key, event):
+            handle(key, event)
+            if key == "control" and event["event"] == "ignored":
+                barrier.append(True)
+
+        a.handle = observe
+        a.preview_screen()
+        a.direction.set_selected(2)
+        a.control_command("text stale")
+        until(lambda: barrier, a)
+        assert a.mapped_side is None, "a late mapping re-enabled the old edge"
+        a.handle = handle
+        a.preview_screen()
+        a.clear_mapping()
+        a.direction.set_selected(0)
         a.preview_screen()
         until(lambda: a.mapped_side == "left", a)
         a.try_border(60, 50, 120, 100)

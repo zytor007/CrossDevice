@@ -1056,8 +1056,21 @@ async fn screen_consent_revision_edge_landing_and_revocation() {
         ctl.answer(&route).await;
         let preview = ctl.json("mapped").await;
         assert_eq!(preview["entry"][1], 720);
+        assert_eq!(preview["request"], 0); // Unnumbered legacy client.
+        let mut numbered: serde_json::Value = serde_json::from_str(&route[4..]).unwrap();
+        numbered["request"] = json!(3);
+        ctl.answer("unmap 2").await;
+        ctl.answer(&format!("map {numbered}")).await;
+        let cleared = ctl.json("mapped").await;
+        assert_eq!(cleared["request"], 2);
+        assert_eq!(cleared["valid"], false);
+        let saved = ctl.json("mapped").await;
+        assert_eq!(saved["request"], 3);
+        assert_eq!(saved["side"], "left");
         ctl.answer("suspend").await;
-        assert_eq!(ctl.json("mapped").await["valid"], false);
+        let revoked = ctl.json("mapped").await;
+        assert_eq!(revoked["request"], 0);
+        assert_eq!(revoked["valid"], false);
         assert_eq!(ctl.json("state").await["phase"], "suspended");
         ctl.answer("resume").await;
         assert_eq!(ctl.json("state").await["phase"], "local");

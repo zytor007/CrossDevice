@@ -132,7 +132,7 @@ public partial class MainWindow
 
     private void ClearEdge()
     {
-        if (mappedSide != null) InputAction(s => s.DisableEdge());
+        InputAction(s => s.DisableEdge());
         mappedSide = null;
         armed = false;
         EdgeHint.Text = "指针区 · Esc 立即收回";
@@ -162,7 +162,15 @@ public partial class MainWindow
         var saved = (settings.Devices.GetValueOrDefault(d.Fingerprint) ?? d) with { Side=side, Dead=route.dead, Route=route };
         settings.Devices[d.Fingerprint] = saved;
         Save();
-        if (revision.Length != 0) { InputAction(s => s.Map(route)); return; }
+        if (revision.Length != 0)
+        {
+            mappedSide = null;
+            armed = false;
+            EdgeHint.Text = "指针区 · Esc 立即收回";
+            LayoutHint.Text = "正在确认布局…";
+            InputAction(s => s.Map(route));
+            return;
+        }
         var sample = JsonSerializer.Serialize(new { source, route.side, route.dead, route.position, route.offset });
         PreviewBox.IsEnabled = false;
         try

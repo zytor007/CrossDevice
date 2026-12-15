@@ -6,8 +6,8 @@ namespace CrossDevice;
 /// One app-local session. Only a fresh, explicit grant can open the editor.
 public sealed class InputSession(Peer peer, bool hosting)
 {
-    private ulong serial, blocked;
-    private bool ended, requested;
+    private ulong serial, blocked, mapRequest;
+    private bool ended, requested, edgeRequest, mappingPending, mapped;
     public bool Hosting => hosting;
     public string Phase { get; private set; } = "connecting";
     public bool Sending => !hosting && Phase == "remote" && !ended;
@@ -21,6 +21,13 @@ public sealed class InputSession(Peer peer, bool hosting)
             {
                 if (ended) return;
                 if (e.Event is "screens" or "mapped" && (screens == null || e.Fingerprint != fingerprint)) return;
+                if (e.Event == "mapped")
+                {
+                    // Zero is reserved for a helper-initiated safety reset.
+                    if (e.Request == 0 ? e.Valid : e.Request != mapRequest || (e.Valid && !mappingPending)) return;
+                    mappingPending = false;
+                    mapped = e.Valid;
+                }
                 if (e.Event == "state")
                 {
                     if (e.Serial < serial || (e.Phase is "pending" or "remote" && (e.Serial <= blocked || Phase == "withdrawing"))) return;
@@ -38,12 +45,19 @@ public sealed class InputSession(Peer peer, bool hosting)
 
     public void Map(ScreenRoute route)
     {
-        if (!ended && Phase == "local") peer.Command("map " + JsonSerializer.Serialize(route));
+        if (ended || Phase != "local") return;
+        mappingPending = true;
+        mapped = false;
+        var command = new { route.revision, route.source, route.target, route.side, route.dead,
+            route.offset, route.position, request = ++mapRequest };
+        peer.Command("map " + JsonSerializer.Serialize(command));
     }
 
     public void DisableEdge()
     {
-        if (!ended) peer.Command("unmap");
+        if (ended || !(mappingPending || mapped)) return;
+        mappingPending = mapped = false;
+        peer.Command($"unmap {++mapRequest}");
     }
 
     public void Border(string side, ushort x, ushort y)
@@ -51,6 +65,7 @@ public sealed class InputSession(Peer peer, bool hosting)
         if (!hosting && !ended && Phase == "local")
         {
             requested = true;
+            edgeRequest = true;
             peer.Command($"border {side} {x} {y}");
         }
     }
@@ -60,6 +75,7 @@ public sealed class InputSession(Peer peer, bool hosting)
         if (!hosting && !ended && Phase == "local")
         {
             requested = true;
+            edgeRequest = false;
             peer.Command("handoff");
         }
     }
@@ -95,7 +111,7 @@ public sealed class InputSession(Peer peer, bool hosting)
 
     public void PreviewPosition(ushort x, ushort y)
     {
-        if (!hosting && Phase == "pending" && !ended)
+        if (!hosting && edgeRequest && Phase == "pending" && !ended)
             peer.Command($"preview {serial} {x} {y}");
     }
 

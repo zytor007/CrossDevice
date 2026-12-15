@@ -154,7 +154,10 @@ struct ScreenLayout: View {
                 HStack {
                     Button(remote.isEmpty || run?.action == .noteHost ? "保存并预览" : "保存并启用边缘") { preview() }
                         .buttonStyle(ActionStyle(primary: true))
-                    if let mapped = run?.mapping, mapped.valid == true {
+                    if run?.mappingPending == true {
+                        Text("正在确认布局…").font(.caption).foregroundStyle(Ink.muted)
+                        Button("停用边缘") { desk.disableRoute(peer) }
+                    } else if let mapped = run?.mapping, mapped.valid == true {
                         Text(caption(mapped)).font(.caption)
                         if mapped.side != nil { Button("停用边缘") { desk.disableRoute(peer) } }
                     } else { Text(result).font(.caption).foregroundStyle(Ink.muted) }
