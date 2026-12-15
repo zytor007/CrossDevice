@@ -32,10 +32,10 @@
 
 CrossDevice connects trusted devices on the same network. The macOS SwiftUI, Linux GTK 4 and Windows WPF workspaces share `cd-peer`. **0.2.0 is an unpublished test build.**
 
-- Opt in to nearby discovery on both devices or enter an IP and port. DNS-SD advertises active pairing and inbox services. Check the six digits on both screens before trusting a device.
-- Drop files on a device, pause a batch or restore unfinished items after a restart. Review the destination before sending again. Keep the same peer, source path, target name and inbox. Compatible clients verify the source and the received prefix before resuming in 1 MiB blocks. Wait for the save receipt.
+- Opt in to nearby discovery on both devices or enter an IP and port. DNS-SD advertises active pairing and inbox services. Choose among a paired device’s advertised addresses on the send page. Check the six digits on both screens before trusting a device.
+- Drop files on a device, pause a batch or restore unfinished items after a restart. Review the destination before sending again. Keep the same peer, source path, target name and inbox. Compatible clients verify the source and the received prefix before resuming in 1 MiB blocks. The receiver checks staging and destination space when available. Wait for the save receipt.
 - Share text once or authorize automatic sharing of new text for up to 60 seconds with one peer. Both sides must agree on the direction. Sharing starts disabled, requires fresh consent after disconnect and is limited to 4096 UTF-8 bytes per item. Avoid sensitive data. Filtering cannot detect every secret.
-- Both users can opt in to [display layout exchange](docs/input.md) for one session. Select a monitor on each device, drag to adjust placement and offset, set dead zones and save. Moving to the chosen edge inside the app requests a handoff. Each request requires approval. Press Esc to take back control.
+- Both users can opt in to [display layout exchange](docs/input.md) for one session. Select a monitor on each device, drag to adjust placement and offset, set dead zones and save. Moving to the chosen edge inside the app requests a handoff. After approval, motion continues from the landing point. Press Esc or switch away to withdraw a request or take back control.
 - Inspect and discard individual transfer checkpoints under **This device**. Receipt notifications and background transfers are optional for the current run. By default, closing the workspace exits the app.
 
 > **Before downloading** — Build both devices from the same revision for now. The current three-platform packages have not been published. The <code>v0.1.0</code> Debian package on Releases uses the legacy Linux X11 <code>crossdev</code> protocol and cannot pair with current clients.
@@ -92,7 +92,7 @@ Install stable Rust MSVC, Visual Studio C++ Build Tools, Windows SDK, .NET 10 SD
 ./target/windows/CrossDevice.exe
 ```
 
-The app follows the system theme and uses native pickers, drag and drop, a send queue and per-file receipts. Keep the self-contained app alongside `cd-peer.exe`. Run `./windows/test.ps1` to rebuild and exercise the MSVC helper and WPF window, then `./windows/package.ps1` for separate desktop and CLI archives.
+The app follows the system theme and uses native pickers, drag and drop, a send queue and per-file receipts. Keep the self-contained app alongside `cd-peer.exe`. Run `./windows/test.ps1` to rebuild and exercise the MSVC helper and WPF window, then `./windows/package.ps1` for separate desktop and CLI archives. Add `-InteractivePickers` to the test command on an interactive Windows desktop to exercise file and folder selection.
 
 ## Cross-platform CLI
 
@@ -163,7 +163,7 @@ Building the Linux X11 graphical shell also requires WebKitGTK, X11, and indicat
 
 ## Roadmap
 
-Windows MSVC execution, the WPF window, physical display changes, OS permissions and all three physical LAN combinations still need validation. System-wide input remains disabled. The [test report](docs/validation-2026-12-15.md) separates local tests, Debian container transfers and cross-compilation. The test packages include a macOS disk image, a Debian package and a self-contained Windows ZIP. The local Windows ZIP uses a GNU helper. No production signing or notarization has been performed.
+The two-way suite passed 60 rounds on macOS loopback and three rounds between macOS and a Debian container on the same host. Windows MSVC execution, the WPF window, physical display changes, OS permissions and all three physical LAN combinations still need validation. System-wide input remains disabled. The [test report](docs/validation-2026-12-15.md) separates local tests, Debian container transfers and cross-compilation. The test packages include a macOS disk image, a Debian package and a self-contained Windows ZIP. The local Windows ZIP uses a GNU helper. No production signing or notarization has been performed.
 
 ## License
 

@@ -4,11 +4,11 @@
 
 ## 本次更新
 
-- 可选的局域网发现显示附近的配对与收件服务。支持手填地址。连接时仍验证已配对设备的固定指纹。
+- 可选的局域网发现显示附近的配对与收件服务。同一设备广播多个收件地址时，可在发送页切换，也可手填地址。连接时仍验证已配对设备的固定指纹。
 - 支持拖到设备、批量暂停、速度和预计时间、历史搜索与按设备恢复未完成项。恢复后仍需确认发送。
-- 在兼容设备间，至少 1 MiB 的文件可从已核验的完整块继续。单文件上限 4 GiB。拒收同名文件，完整校验并保存后返回回执。请为暂存和最终保存预留磁盘空间。
+- 在兼容设备间，至少 1 MiB 的文件可从已核验的完整块继续。单文件上限 4 GiB。拒收同名文件，完整校验并保存后返回回执。接收前尽量按卷检查暂存和保存所需的空间。
 - 剪贴板默认关闭。可单次分享或按设备临时自动同步新复制的纯文本。最长 60 秒，每条最多 4096 个 UTF-8 字节。请勿复制私密内容，过滤不能识别所有秘密。
-- 双方授权后可在本次会话交换显示器布局。选择两块屏幕，拖动调整方位和偏移，设置死区并预览落点。加入方可在应用内移到指定边缘申请交接。每次都需批准，按 Esc 收回。未授权或旧版对端仍可手动申请。
+- 双方授权后可在本次会话交换显示器布局。选择两块屏幕，拖动调整方位和偏移，设置死区并预览落点。加入方可在应用内移到指定边缘申请交接。每次都需批准，指针从落点连续移动。失焦或按 Esc 可撤回等待中的申请并立即停止输入。加入方挂起后需重新保存边缘。未授权或旧版对端仍可手动申请。
 - 换网后刷新附近设备。在「本机资料」查看并清理单项续传检查点。清理前复核进度，保留源文件和已经保存的文件。
 - 可选隐藏文件名的收件通知和本次运行的后台收发。Mac 使用菜单栏，Windows 使用系统托盘，Linux 支持托盘和应用菜单。默认关窗退出，隐藏时停止配对、剪贴板与协作。
 
@@ -28,10 +28,10 @@
 
 This is an unpublished 0.2.0 test build. All three desktops share the Rust `cd-peer` helper. Use separate identities, check the six digits on both devices and verify the SHA-256 manifest for your platform. The original `v0.1.0` X11 package uses an incompatible protocol.
 
-- Enable nearby discovery when needed. Manual IP entry remains available. Each connection still checks the paired certificate.
-- Restore unfinished items for one device and review the queue before sending. Files of 1 MiB or more can resume from verified blocks on compatible peers. Each file is limited to 4 GiB. Existing files are preserved. Wait for a save receipt.
+- Enable nearby discovery when needed. Select an advertised inbox address for the current device or enter one manually. Each connection still checks the paired certificate.
+- Restore unfinished items for one device and review the queue before sending. Files of 1 MiB or more can resume from verified blocks on compatible peers. Each file is limited to 4 GiB. The receiver checks space for pending blocks and the final copy when possible. Existing files are preserved. Wait for a save receipt.
 - Text sharing is disabled by default. Choose a one-time transfer or authorize new text for up to 60 seconds. Each item is limited to 4096 UTF-8 bytes. Avoid secrets.
-- With consent from both users, exchange display geometry for one session. Select a monitor on each device, adjust placement and dead zones, then save. Moving to the chosen edge inside the app requests a handoff. Each request needs approval. Press Esc to reclaim control. Manual requests remain available with earlier peers.
+- With consent from both users, exchange display geometry for one session. Select a monitor on each device, adjust placement and dead zones, then save. Moving to the chosen edge inside the app requests a handoff. Each request needs approval. Motion continues from the landing point. Esc and loss of focus withdraw pending requests and stop input. Save the edge again after suspension. Manual requests remain available with earlier peers.
 - Discovery refreshes when local IP addresses change. Review and discard individual transfer checkpoints without deleting source or saved files.
 - Opt in to receipt notifications without filenames or keep file transfers running after closing the window. Use the Mac menu bar, Windows tray or Linux tray and launcher to return. Hiding the workspace stops pairing, clipboard sharing and input. System-wide input remains disabled.
 
