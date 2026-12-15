@@ -2,16 +2,17 @@
 
 当前版本尚未发布。macOS SwiftUI、Linux GTK 4、Windows WPF 和终端工具共用 `cd-peer`。首次配对请在双方分别核对六位数字。旧版 `v0.1.0` 的 Debian 包属于独立的 Linux X11 协议，无法与本版本配对。每台设备应独立生成身份，不要复制资料目录。
 
-## 本次更新
-
 ## 本轮稳定性更新
 
 - 等待批准期间继续移动时，批准后的首个落点使用最后一个有效位置。位置预览与交接序号绑定，迟到的旧位置不会恢复控制。
 - 进入边缘死区或无重叠区域时保留最后一个有效落点，重新进入有效区域可以继续预览，避免角落移动让交接状态丢失。
 - macOS、Linux 和 Windows 输入入口统一发送位置预览，并限制频率和队列长度。
-- Debian arm64 当前 release 包、GTK X11、Weston Wayland 和三轮双向断点续传互测通过。
+- 三端布局预览按毫米或逻辑尺寸估算比例。拖到角落时优先保留原方向，旧保存回执不能覆盖当前布局。失焦和撤回后需要重新申请。
+- 修复两端同时结束协作时偶发的连接中断报错。连续申请、拒绝、撤回和双方同时收回已有双进程回归。
+- 过滤来自已消失接口的附近设备记录。GTK 和 WPF 刷新备注时保留同一设备的手选地址，GTK 小窗口侧栏名称保持单行。
 - Windows WPF 已在 macOS 使用 .NET 10.0.405 交叉发布为自包含 x64 单文件，并生成和校验桌面 ZIP。C# 业务层在 macOS 上通过真实 helper 进程测试。Windows 原生 MSVC、WPF、托盘和混合 DPI 仍待可用 runner 或实体设备。
 
+## 使用提示
 
 - 可选的局域网发现显示附近的配对与收件服务。同一设备广播多个收件地址时，可在发送页切换，也可手填地址。连接时仍验证已配对设备的固定指纹。
 - 支持拖到设备、批量暂停、速度和预计时间、历史搜索与按设备恢复未完成项。恢复后仍需确认发送。
@@ -37,7 +38,8 @@
 
 This is an unpublished 0.2.0 test build. All three desktops share the Rust `cd-peer` helper. Use separate identities, check the six digits on both devices and verify the SHA-256 manifest for your platform. The original `v0.1.0` X11 package uses an incompatible protocol.
 
-- Enable nearby discovery when needed. Select an advertised inbox address for the current device or enter one manually. Each connection still checks the paired certificate.
+- The layout preview uses physical dimensions when available. It keeps the current edge near corners and ignores replies to superseded edits. Pending handoffs retain the latest valid point, even after moving through a dead zone. Simultaneous session shutdown now waits briefly for delivery of the final message.
+- Enable nearby discovery when needed. Select an advertised inbox address for the current device or enter one manually. Each connection still checks the paired certificate. Refreshing or renaming the same recipient preserves the selected address.
 - Restore unfinished items for one device and review the queue before sending. Files of 1 MiB or more can resume from verified blocks on compatible peers. Each file is limited to 4 GiB. The receiver checks space for pending blocks and the final copy when possible. Existing files are preserved. Wait for a save receipt.
 - Text sharing is disabled by default. Choose a one-time transfer or authorize new text for up to 60 seconds. Each item is limited to 4096 UTF-8 bytes. Avoid secrets.
 - With consent from both users, exchange display geometry for one session. Select a monitor on each device, adjust placement and dead zones, then save. Moving to the chosen edge inside the app requests a handoff. Each request needs approval. Motion continues from the landing point. Esc and loss of focus withdraw pending requests and stop input. Save the edge again after suspension. Manual requests remain available with earlier peers.

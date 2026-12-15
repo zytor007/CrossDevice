@@ -1,41 +1,46 @@
 # CrossDevice 0.2.0 测试版验证摘要 · 2026-12-15
 
-上一轮开发交接标识为 `0f28da7`，压力测试驱动对应 `6842132`。
+**仍是未发布测试版。** 本轮从 `3abcf0c` 开始，十份测试归档对应产品源码 `e3d63cd686516bbb8f463618be18a30311b091f2`。后续提交补充测试工具与文档。实测环境为一台 Apple Silicon Mac 和同机 Debian 13 arm64 容器，尚无实体设备互测。系统级输入保持关闭。剪贴板只在独立测试环境中使用合成数据。
 
-本轮源代码从上一轮 `3abcf0c4caef22d53cce9743b483719b76ad4202` 开始，跨屏位置预览修复提交为 `006c653872ab87daf9bf495daad2ba54cb513c3f`。后续文档与测试包基线 `1e620045e624013e09b15fe5834e5e397b0a9f96` 未更改产品源码。本轮追加验证在 Apple Silicon Mac 上通过 .NET 10.0.405 和 PowerShell 7.6.11 交叉发布、封装 Windows WPF 测试包，并运行 C# 业务层真实进程测试。Windows 原生验证仍受外部环境限制。
+## 本轮验证范围
 
-## 本轮当前源码验证
-
-| 环境 | 当前结果 | 证据与边界 |
+| 环境 | 结果 | 验收边界 |
 | --- | --- | --- |
-| macOS Apple Silicon | `./macos/test.sh`、arm64 打包通过。工作台和 `cd-peer` 使用当前源码 | 测试包在 `target/interoperability/1215-stability/macos-arm64/`。没有实体 Windows 或 Linux 机器 |
-| Debian 13 arm64 Docker | release `cd-peer`、GTK X11、Weston Wayland、打包和三轮双向互测通过 | `linux/test.sh` 与 `linux/test-wayland.sh` 各通过 6 组桌面用例。`interop.py --rounds 3` 通过 228 次 helper 启动和 72 次 UDP 重绑定。容器和虚拟显示器不等同于实体桌面 |
-| Windows x86_64 GNU 与 WPF | GNU release helper 已交叉编译。WPF 以 .NET 10.0.405 自包含单文件发布，PowerShell 7.6.11 将 WPF 与 helper 归档并解压逐文件校验 | 仅为交叉发布和归档验证。C# 业务层使用 macOS arm64 helper 通过双进程测试。没有在 Windows 执行任何二进制，没有验证 MSVC、WPF 窗口、托盘、原生选择器、DPI 或拖放 |
+| macOS 26.5.1 arm64 | Rust 工作区 234 项通过，另跑 3 项组播和 2 项离屏 AppKit 均通过。Clippy 零警告。arm64 与 x86_64 工作台各通过 11 组，检查中文、队列恢复、文件、独立剪贴板、便笺和布局 | x86_64 通过 Rosetta。仅有一个本机屏幕，逻辑尺寸 1470 × 956，像素尺寸 2940 × 1912 |
+| Debian 13 arm64 容器 | 默认 Rust 成员 140 项通过，另跑 3 项组播通过。Xvfb 和 Weston 下 GTK 各通过 7 组。会话 D-Bus 托盘注册、关窗保留收件及恢复通过 | 均为虚拟桌面。Weston 提示缺部分拖放光标资源，未用实体鼠标拖放或核验真实托盘图标和系统通知 |
+| Windows x64 目标 | Mac 上用 .NET 10.0.405 交叉发布自包含 WPF，PowerShell 7.6.11 打包。C# 核心使用两个 Mac 测试身份和真实辅助进程通过 6 组。Debian 交叉链接 GNU 程序和 4 个 Rust 测试程序 | 未执行 Windows 二进制。C# 合成屏幕与进程测试只覆盖跨平台逻辑 |
 
-### 本轮追加复核 · 2026-12-15
+### 已复现问题和回归
 
-- `target/desk-check/sdk/dotnet` 为 .NET SDK 10.0.405，`target/desk-check/powershell/pwsh` 为 PowerShell 7.6.11。`dotnet publish windows/App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true` 成功生成 Windows PE32+ x86_64 WPF 单文件。该应用未在 macOS 启动，也未在 Windows 实机验证。
-- 使用当前 macOS arm64 `cd-peer` 执行 `dotnet run --project windows/Tests -c Release -- target/aarch64-apple-darwin/release/cd-peer`，退出码为 0。覆盖独立身份、配对拒绝与确认、文件队列及冲突、暂停恢复、隔离剪贴板合成文本、屏幕参数与旋转边缘落点、逐次输入授权、收回、撤权、文本同步与 UDP 端口释放。这是 C# 业务层在 Mac 上的进程测试，不是 WPF 或 Windows 测试。
-- `windows/package.ps1` 通过 PowerShell 7.6.11 生成 `CrossDevice-windows-x86_64.zip` 和独立 helper ZIP。WPF ZIP 解压后含 `CrossDevice.exe` 与 `cd-peer.exe`，逐文件比较原件和归档 SHA-256 通过。最终合并包与总清单位于本轮最终提交短 SHA 命名的互测目录，精确路径记在开发交接文件。
-- 最新 GitHub Actions 运行 [49467491002](https://github.com/zytor007/CrossDevice/actions/runs/49467491002) 完成失败。macOS、Linux、Windows 三个 job 均无 runner，执行步骤为零。上一轮 GitHub 记录的账单锁定仍为外部阻塞，本轮没有修改付费设置。公共 Actions 运行数据也确认没有分配 runner。
+- **等待批准与连续交接**。三端只给当前边缘申请发送位置预览。进入死区保留最后一个有效点，回到有效区域后继续更新。手动申请保留绝对坐标。旧序号、失焦、撤回或已开始正常输入后的预览无法重设落点。
+- **重存布局**。GTK 复现过迟到回执重新启用旧边缘。三端用桌面与辅助进程之间的本地序号区分保存、停用和重存，保留原有终端格式和网络协议。横竖屏极限偏移曾使拖动与预览不一致。三端现在优先按毫米显示比例，缺失时用逻辑尺寸和 96 DPI 估算。四向拖动、±100% 偏移、角落、负坐标、旋转及混合缩放为合成测试。
+- **连续授权与退出**。双进程原先在同时退出时偶发 `read: connection lost`。现在双方均已发出结束帧时，有界等待 QUIC 发送完成。修复后连续 30 次专项通过，每次交替执行 30 轮拒绝、撤回和双方同时收回，再以第 31 次申请验证旧批准无效。额外强制结束控制端，验证对端收回控制。锁屏和休眠使用模拟信号。
+- **发现与界面**。过滤已经消失的 mDNS 来源接口，同 IP 切换不同接口使用合成数据。Mac 和 Debian 分别实测异常结束测试发布进程，手动刷新后 5 秒内旧地址没有回流，再换端口上线。GTK 复现了修改备注丢失第二个手选地址的问题，GTK 和 WPF 保留同一收件人的选择。GTK 中文小窗口曾把应用名称拆成两行，已修复并增加单行断言。
 
-### 本轮交接位置预览
+### 传输和稳定性
 
-- `preview SERIAL X Y` 只在当前交接序号、等待批准或已获批阶段接受。批准后的首个落点使用等待期间最后一个有效位置。进入死区后会保留最后一个有效落点，重新进入有效边缘可以继续更新。
-- macOS、Linux、Windows 的输入面板均以约 60 Hz 合并位置预览。失焦、撤回、拒绝、超时和收回会清空预览状态。
-- `cargo test --locked -p cd-sync --test quic_process screen_consent_revision_edge_landing_and_revocation -- --exact --nocapture` 连续 3 次通过。Rust 单元测试额外覆盖了死区离开后重新进入和旧序号更新，进程测试覆盖了迟到批准位置。
+| 场景 | 成功率与耗时 | 辅助进程退出 / UDP 端口重绑 | 中断恢复 |
+| --- | --- | --- | --- |
+| 开发中 `2f302ac`，Debian 容器回环 | 120/120 轮，578.9 秒 | 9,120 / 2,880 | 232 次从 1 MiB、8 次从 2 MiB 继续 |
+| 最终归档，Debian 容器回环 | 30/30 轮，136.7 秒 | 2,280 / 720 | 53 次从 1 MiB、7 次从 2 MiB 继续 |
+| 最终归档，Mac arm64 ↔ 同机 Debian | 3/3 轮，78.7 秒 | 228 / 72 | 5 次从 1 MiB、1 次从 2 MiB 继续 |
 
-### 当前包和截图
+每轮均交换方向，检查拒绝、错码、配对、重启、应用内授权、进程断线、文件摘要、回执与撤销信任。Mac 到同机 Docker 采用显式 UDP 49180–49181 端口映射。早期未映射端口时握手超时，配置后通过。另在 Xvfb 中用 GTK 窗口与 Mac 内置程序双向核对 1,638,425 字节、同名保护、屏幕参数、批准落点及收回。
 
-- 本轮最终测试包目录以最终主分支提交短 SHA 命名，包含 macOS arm64、Debian arm64、Windows WPF 测试 ZIP 和独立 GNU helper ZIP。精确路径、SHA-256 总清单和边界说明见开发交接文件。
-- GTK 收件与发送窗口截图位于 `target/interoperability/1e62004/screenshots/gtk-inbox.png`、`gtk-send.png`。布局与交接实测窗口截图位于 `target/interoperability/0f28da7/screenshots/gtk-layout.png`、`gtk-handoff.png`。它们来自隔离桌面与合成测试数据。
-- `tools/gtk_interop.py --docker` 在 bridge 网络中会把容器地址和宿主回环地址混用，本轮保留了该工具的失败日志。改用容器内同网段的隔离流程后，配对、文件收发、重名保护和窗口截图通过。
+- **常驻收件**。最终 Linux 包的一个收件进程实收 1,200/1,200 份，另拒收 119 次重名。到末份回执用时 157.228 秒。147 个样本中 RSS 从 4,452 增至 7,036 KiB，10 秒后的样本均为 7,036 KiB。收件进程累计 CPU 时间 1.35 秒，每次采样有 10 个文件描述符、1 个 UDP 套接字、0 个直接子进程。含合成源文件的两端临时目录从 35,172,352 增至 40,128,512 字节，退出后均已删除，端口可重新绑定。离散采样无法排除瞬间峰值或更长时间的泄漏。
+- **接收进程强退**。Mac 和 Debian 各自回环，在 64 MiB 文件首块确认后终止测试收件进程。两端测试中的发送程序分别等待约 30.00 秒和 30.01 秒报错。重启后复用原端口，同一任务从 1 MiB 继续，速度和剩余时间重新计算。两端回执、摘要与检查点清理通过。
+- **空间和兼容**。Debian 独立 64 MiB 临时卷在首块前拒绝 65 MiB 文件，随后小文件保存成功。40 MiB 跨卷传输从 1 MiB 恢复并清理收件检查点，重复两次通过。Mac 回环 4 GiB 从 1 MiB 恢复，SHA-256 为 `feeef8d544c60010f8eb77a4172b1810c9d5f2755f62eadd348223b4bd390316`，超出 1 字节在连接前拒绝。与上轮 `0f28da7` 双向传输 17,563,648 字节通过。旧版 X11 协议仍不兼容。
 
-### 外部阻塞
+### 测试包与截图
 
-GitHub Actions 最新运行 [49467491002](https://github.com/zytor007/CrossDevice/actions/runs/49467491002) 的 macOS、Linux 和 Windows 作业均无 runner，三个 job 均为零步骤失败。此前 GitHub 记录的账户账单锁定仍然阻塞 Actions。本机有隔离目录内的 .NET 10.0.405 和 PowerShell 7.6.11，可交叉发布并校验 Windows WPF 包，但没有 Windows 虚拟机或实体 Windows runner。因此 MSVC、原生 WPF 窗口、文件与目录选择器、托盘、混合 DPI、负坐标、多显示器和不同磁盘卷的 Windows 验证未完成。
+- 本机目录 `target/interoperability/e3d63cd/` 包含产品提交、SHA-256 总清单、平台清单、日志和截图，不随仓库分发。两套 Mac 架构分别搭配 Linux arm64、Windows x64 校验，合计 10 个独立归档。Mac 仅临时签名，已检查 DMG 挂载和内部架构。Debian 便携版与 deb 已测试同版覆盖，卸载 deb 后保留测试用户数据。Windows 两个 ZIP 解压后与原文件逐一核对。
+- `screenshots/mac-layout-light.png` 和 `mac-layout-dark.png` 来自 SwiftUI 实际视图的离屏渲染。`gtk-layout-light.png`、`gtk-layout-bottom-fixed.png` 和 `gtk-routes-fixed.png` 来自隔离 Xvfb 中的中文 GTK 窗口。地址菜单使用合成候选项。没有 Windows 原生截图。
 
-0.2.0 尚未发布，系统级输入保持关闭。三组实体局域网和原生 Windows 尚未验收。
+### 日用验收缺口
+
+[产品提交对应的 GitHub Actions](https://github.com/zytor007/CrossDevice/actions/runs/49486742125) 三个作业均因账户账单锁定未获分配运行器，执行步骤为零。本机没有可用 Windows 环境。MSVC、WPF 双窗口、交互选择器、托盘、拖放、关窗端口、混合 DPI 与不同卷空间仍待原生测试。
+
+三组实体设备双向互测、真实多网卡及 Wi-Fi 切换、多屏热插拔和主屏变更、操作系统锁屏、睡眠和切换用户、通知、跨版本覆盖与整夜常驻仍未完成。复测步骤见[互测矩阵](interop.md)和[平台指南](platforms.md)。
 
 ## 第二轮验证
 

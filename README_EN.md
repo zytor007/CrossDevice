@@ -32,11 +32,11 @@
 
 CrossDevice connects trusted devices on the same network. The macOS SwiftUI, Linux GTK 4 and Windows WPF workspaces share `cd-peer`. **0.2.0 is an unpublished test build.**
 
-- Opt in to nearby discovery on both devices or enter an IP and port. DNS-SD advertises active pairing and inbox services. Choose among a paired device’s advertised addresses on the send page. Check the six digits on both screens before trusting a device.
+- Opt in to nearby discovery on both devices or enter an IP and port. DNS-SD advertises active pairing and inbox services. Choose among a paired device’s advertised addresses on the send page. Manual choices survive discovery refreshes and alias edits for the same recipient. Verify the address again when changing recipients. Check the six digits on both screens before trusting a device.
 - Drop files on a device, pause a batch or restore unfinished items after a restart. Review the destination before sending again. Keep the same peer, source path, target name and inbox. Compatible clients verify the source and the received prefix before resuming in 1 MiB blocks. The receiver checks staging and destination space when available. Wait for the save receipt.
 - Share text once or authorize automatic sharing of new text for up to 60 seconds with one peer. Both sides must agree on the direction. Sharing starts disabled, requires fresh consent after disconnect and is limited to 4096 UTF-8 bytes per item. Avoid sensitive data. Filtering cannot detect every secret.
-- Both users can opt in to [display layout exchange](docs/input.md) for one session. Select a monitor on each device, drag to adjust placement and offset, set dead zones and save. Moving to the chosen edge inside the app requests a handoff. After approval, motion continues from the landing point. Press Esc or switch away to withdraw a request or take back control.
-- The requester can keep moving while consent is pending. The first approved point uses the latest valid position. Previews are bound to the handoff serial, so late updates from an old request, focus loss, withdrawal, and dead-zone motion cannot restore control.
+- Both users can opt in to [display layout exchange](docs/input.md) for one session. The preview uses reported display sizes or estimates them from logical dimensions. Select a monitor on each device, drag to adjust placement and offset, set dead zones and save. Moving to the chosen edge inside the app requests a handoff. After approval, motion continues from the landing point. Press Esc or switch away to withdraw a request or take back control.
+- The requester can keep moving while consent is pending. The first approved point uses the latest valid position. Moving through a dead zone preserves the last valid point. A stale layout reply cannot re-enable an edge after editing, disabling or saving again.
 - Inspect and discard individual transfer checkpoints under **This device**. Receipt notifications and background transfers are optional for the current run. By default, closing the workspace exits the app.
 
 > **Before downloading** — Build both devices from the same revision for now. The current three-platform packages have not been published. The <code>v0.1.0</code> Debian package on Releases uses the legacy Linux X11 <code>crossdev</code> protocol and cannot pair with current clients.
@@ -46,7 +46,7 @@ CrossDevice connects trusted devices on the same network. The macOS SwiftUI, Lin
 | Platform | Current protocol | Tested scope |
 | --- | --- | --- |
 | macOS 13 or later | SwiftUI app and <code>cd-peer</code> | Apple Silicon and Rosetta tests covered transfers, native notes, display exchange and pointer placement after approval |
-| Linux | GTK 4 workspace and <code>cd-peer</code> | Xvfb and headless Weston tests passed in a Debian 13 arm64 container. The current release helper completed three bidirectional rounds with resume, layout handoff, and inbox screenshots |
+| Linux | GTK 4 workspace and <code>cd-peer</code> | Xvfb and headless Weston tests passed in a Debian 13 arm64 container. The packaged helper passed 30 loopback rounds and three two-way rounds with the Mac host. Debian install, reinstall and removal were tested |
 | Windows x86_64 | WPF and <code>cd-peer.exe</code> | Cross-published a self-contained WPF single-file ZIP with .NET 10.0.405 and passed C# core process tests on macOS. The GNU peer and test executable were cross-linked. Native Windows execution remains unverified because the GitHub runner is blocked by an account billing lock |
 
 [Setup and firewall ports](docs/platforms.md) · [Test matrix](docs/interop.md) · [Upcoming release notes](docs/RELEASE_NOTES.md)
@@ -164,7 +164,7 @@ Building the Linux X11 graphical shell also requires WebKitGTK, X11, and indicat
 
 ## Roadmap
 
-The two-way suite passed 60 rounds on macOS loopback and three rounds between macOS and a Debian container on the same host. Pending-consent position previews and dead-zone re-entry have automated regression coverage. Windows MSVC execution, the WPF window, physical display changes, OS permissions and all three physical LAN combinations still need validation. System-wide input remains disabled. The [test report](docs/validation-2026-12-15.md) separates local tests, Debian container transfers and cross-compilation. The test packages include a macOS disk image, a Debian package and a self-contained Windows ZIP. The local Windows ZIP uses a GNU helper. No production signing or notarization has been performed.
+The Debian container completed 120 two-way loopback rounds during development and another 30 with the final archive. A 4 GiB transfer resumed on Mac loopback. Automated regressions cover pending-consent motion, simultaneous take-back, stale layout replies and dragging to all four edges. Windows MSVC execution, the WPF window, physical display changes, OS permissions and all three physical LAN combinations still need validation. System-wide input remains disabled. The [test report](docs/validation-2026-12-15.md) separates local tests, Debian container transfers and cross-compilation. The test packages include a macOS disk image, a Debian package and a self-contained Windows ZIP. The local Windows ZIP uses a GNU helper. No production signing or notarization has been performed.
 
 ## License
 

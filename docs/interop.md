@@ -8,16 +8,15 @@
 | Linux | CLI 文件与交接、GTK → Mac 内置程序回传文件通过 | Debian 容器 CLI 与 GTK 双窗口的布局、交接和文件通过 | 待 Windows 实机 |
 | Windows | 待 Windows 实机 | 待 Windows 实机 | 待 MSVC runner 执行 |
 
-## 2026-12-15 当前源码补充
+## 2026-12-15 测试包复测
 
-- 当前源码的等待批准位置预览已接入 macOS、Linux 和 Windows 输入入口。预览绑定交接序号，失焦、撤回和旧回执不会恢复控制。
-- 位置预览在死区或无重叠区域会保留最后一个有效映射，重新进入有效边缘后继续更新。Rust 回归测试覆盖该路径和获批后迟到预览不改写已建立的落点。
-- Debian 13 arm64 容器用当前 release helper 运行 `linux/test.sh`、`linux/test-wayland.sh` 和 `python3 tools/interop.py --rounds 3`。三轮双向结果为 228 次 helper 启动、72 次 UDP 重绑定，17,563,648 字节文件均从 1,048,576 字节恢复，摘要和回执匹配。
-- 当前 GTK 收件、发送截图另存于 `target/interoperability/1e62004/screenshots/`，布局和交接截图在 `target/interoperability/0f28da7/screenshots/`。它们来自隔离桌面与合成测试数据。bridge 网络的跨容器 GTK 旧脚本地址假设不适用，本轮用容器内隔离流程完成窗口和协议验证。
-- Windows 当前源码已在 Debian arm64 容器交叉构建 `x86_64-pc-windows-gnu` release helper。该 PE 文件未执行，不能代表 Windows 原生通过。
-- 本轮追加交叉发布了 Windows x64 自包含 WPF 单文件，并用 PowerShell 7.6.11 运行 `windows/package.ps1`。生成的 WPF ZIP 含 `CrossDevice.exe` 与 GNU helper，解压后逐文件 SHA-256 比对通过。最终合并测试包、SHA-256 总清单及包边界说明位于按最终主分支 SHA 命名的目录，具体路径写入开发交接文件。该包未在 Windows 执行，也不包含实体设备产物。
+- 产品源码为 `e3d63cd`。Mac arm64 应用 ZIP 内的程序与同机 Docker Debian arm64 完成 3 轮双向互测，用时 78.7 秒，228 次进程退出，72 次 UDP 重绑。6 次中断恢复中 5 次从 1 MiB 继续，1 次从 2 MiB 继续。容器程序与 Linux 归档内程序的 SHA-256 一致。
+- Debian 容器从归档解出程序后完成 30 轮回环，2,280 次进程退出，720 次 UDP 重绑，60 次中断恢复。开发途中另以 `2f302ac` 跑过 120 轮回环。两次测试独立统计。Mac 回环另测 4 GiB 和上轮 `0f28da7` 双向文件兼容。
+- 真实 GTK 窗口在 Xvfb 与 Weston 运行。Mac 与 GTK 交换本机显示器和虚拟屏幕数据，验证批准、落点、收回与 1,638,425 字节文件双向传输。早期桥接握手超时因缺少 UDP 端口映射。使用下方的回环映射可完成测试。
+- 四方向、竖屏、负坐标、极限偏移、同 IP 换接口均含合成测试。布局回执按编辑序号筛选。Windows 仅在 Mac 验证 C# 核心逻辑和交叉发布，在 Debian 交叉链接 GNU 程序，仍需原生运行。
+- 本机归档、校验清单和测试记录在 `target/interoperability/e3d63cd/`。其中 `screenshots/` 保留 SwiftUI 离屏渲染与 GTK 中文窗口截图。地址菜单使用合成候选项。目录不随仓库分发。
 
-## 本轮复测
+## 上轮基线
 
 - `0f28da7` 的工作台和辅助程序配合 `6842132` 的测试驱动。Mac 回环 60 轮，Debian 容器回环 3 轮，Mac 与同机容器双向 3 轮。两端各自另测一个常驻收件进程连续保存 300 个小文件并拒收 29 次重名。
 - Mac 与 GTK 实际交换了一组显示参数。四边连续落点、不同 DPI、负坐标、旋转、网卡与子网变化另用合成数据。双进程实测待批准撤回、模拟会话中断、杀进程后重连和重新批准。没有执行实体热插拔或操作系统锁屏。
@@ -55,23 +54,30 @@ python3 tools/interop.py --peer target/debug/cd-peer
 `--batch` 让一个收件进程保持监听，每份文件重新启动发送进程。每十份后尝试一次重名，最后检查全部文件的 SHA-256、回执和监听退出。适合观察长时间运行的收件进程。
 
 ```sh
-python3 tools/interop.py --peer target/release/cd-peer --rounds 60
+python3 tools/interop.py --peer target/release/cd-peer --rounds 120
 python3 tools/transfer_check.py --peer target/release/cd-peer --batch 300
+```
+
+在有 procfs 的 Linux 上追加 `--resources` 可采样收件进程。每隔约一秒在一份回执后采样，另记录收件前和最后一份回执后的数据。每条 JSON 包括秒数、成功份数、常驻内存 KiB、累计 CPU 秒数、打开的描述符、UDP 套接字、直接子进程和两端临时目录已分配的字节。退出时验证两个临时目录已清理。离散采样可能错过瞬间峰值，长时间卡在单份文件时不会新增样本。
+
+```sh
+python3 tools/transfer_check.py --peer target/release/cd-peer --batch 1200 --resources
 ```
 
 ### 兼容、容量与发现专项
 
-使用同一套统一协议的旧程序验证降级兼容。`--previous` 指向独立构建的 `6048cd1` helper。`--limit` 使用合成文件，测试前要求临时目录至少有 14 GiB 可用空间。两条命令均使用独立测试身份和回环端口。
+用 `--previous` 指向同一协议的旧程序，本轮使用上次归档的 `0f28da7`。这里只检查双向文件兼容。`--limit` 使用合成文件，测试前要求临时目录至少有 14 GiB 可用空间。`--crash-receiver` 在首块确认后强制终止独立的测试收件进程，在同一端口重新接收 64 MiB 文件，检查任务、速度和剩余时间、摘要、两端回执和检查点清理。这些命令均使用独立测试身份和回环端口。
 
 ```sh
 python3 tools/transfer_check.py --peer target/release/cd-peer --previous /path/to/previous/cd-peer
 python3 tools/transfer_check.py --peer target/release/cd-peer --limit
+python3 tools/transfer_check.py --peer target/release/cd-peer --crash-receiver
 cargo test --locked -p cd-sync --test quic_process discover -- --ignored --test-threads=1
 ```
 
-空间不足场景可在隔离的 Debian 测试容器运行 `python3 tools/transfer_check.py --peer /build/release/cd-peer --small-volume /dev/shm`。请使用空余 1 至 128 MiB 的专用小卷。用大于卷剩余空间的合成源文件验证首块之前拒收、没有空检查点，随后传小文件确认恢复。
+空间不足场景可在隔离的 Debian 测试容器运行 `python3 tools/transfer_check.py --peer /build/release/cd-peer --small-volume /dev/shm`。请使用空余 1 至 128 MiB 的专用小卷。用大于卷剩余空间的合成源文件验证首块之前拒收、没有空检查点，随后传小文件确认恢复。若收件卷与资料目录分属不同文件系统，且起初至少有 16 MiB 可用，还会在首块确认后中断发送并重新连接。测试文件占起初空余空间的 5/8，最大 64 MiB。此轮在 64 MiB 的独立收件卷上验证了 40 MiB 续传。
 
-发现测试在允许组播的可信测试网络上短时发布测试服务。其中一项直接结束测试发布进程，检查没有主动撤回通知时，该设备是否在 36 秒内消失。Mac 与 Debian 容器各自可在本系统内发现，跨 Docker 虚拟网卡双端监听 12 秒未发现彼此。下方的互测走显式映射的 UDP 端口。实机需另测两个方向的发现、手动覆盖、换网和离线过期。
+发现测试在允许组播的可信测试网络上短时发布测试服务。其中一项直接结束测试发布进程，检查没有主动撤回通知时，该设备是否在 36 秒内消失。另一项在发布进程被终止后刷新，检查五秒内没有旧地址回流，再换端口上线。Mac 与 Debian 容器各自可在本系统内发现，跨 Docker 虚拟网卡双端监听 12 秒未发现彼此。下方的互测走显式映射的 UDP 端口。实机需另测两个方向的发现、手动覆盖、换网和离线过期。
 
 ### Mac 与 Docker Desktop
 
@@ -82,7 +88,7 @@ cargo test --locked -p cd-sync --test quic_process discover -- --ignored --test-
 peer=target/macos/CrossDevice.app/Contents/Helpers/cd-peer
 docker run -d --name cd-interop -v "$PWD:/repo:ro" -w /repo \
   -p 127.0.0.1:49180-49181:49180-49181/udp rust:1.92.0-slim-trixie sleep infinity
-docker exec cd-interop sh -ec 'apt-get update && apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-4.0 librsvg2-common xvfb xauth desktop-file-utils weston'
+docker exec cd-interop sh -ec 'apt-get update && apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-4.0 librsvg2-common xvfb xauth desktop-file-utils weston dbus-daemon python3-pil fonts-noto-cjk locales && localedef -i zh_CN -f UTF-8 zh_CN.UTF-8'
 docker exec -e RUSTUP_TOOLCHAIN=1.92.0 -e CARGO_TARGET_DIR=/build cd-interop cargo build --release --locked -p cd-sync --bin cd-peer
 python3 tools/interop.py --peer "$peer" --docker cd-interop
 python3 tools/gtk_interop.py --peer "$peer" --docker cd-interop
@@ -90,7 +96,7 @@ docker stop cd-interop
 docker rm cd-interop
 ```
 
-[GTK 测试](../tools/gtk_interop.py)使用 Xvfb 中的真实窗口，检查 GTK 重启、收件、同名拒收和回传，逐字节核对双方内容。要截图，先在容器内安装 `python3-pil`，命令追加 `--screenshots /tmp/gtk`，删除容器前用 `docker cp cd-interop:/tmp/gtk .screenshots/gtk-run` 导出。Docker 虚拟网卡的地址不能直接当作另一台实体机器的连接地址。
+[GTK 测试](../tools/gtk_interop.py)使用 Xvfb 中的真实窗口，检查 GTK 重启、收件、同名拒收和回传，逐字节核对双方内容。要截图，确认容器有 `zh_CN.UTF-8` 和中文字体，命令追加 `--screenshots /tmp/gtk`，删除容器前用 `docker cp cd-interop:/tmp/gtk .screenshots/gtk-run` 导出。Docker 虚拟网卡的地址不能直接当作另一台实体机器的连接地址。
 
 在停止上述容器前，可显式传入本机同意交换的显示器 JSON 数组，额外验证 GTK 枚举、双方参数、边缘请求、批准落点和本机收回。省略参数只跑文件互传。下方为合成样例，实际采集数据请保存在本机。
 
