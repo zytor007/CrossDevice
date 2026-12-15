@@ -12,7 +12,7 @@ use std::{
     collections::BTreeMap,
     error::Error,
     io::{self, BufRead},
-    net::SocketAddr,
+    net::{IpAddr, SocketAddr},
     time::Duration,
 };
 
@@ -48,11 +48,76 @@ fn display(name: &str) -> String {
         .to_owned()
 }
 
+// A DNS-SD record can include VPN and virtual adapters from the other
+// machine. Prefer a directly attached subnet, without attempting a connection.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct Network {
+    ip: IpAddr,
+    prefix: u8,
+    index: Option<u32>,
+}
+
+fn networks() -> io::Result<Vec<Network>> {
+    let mut list = Vec::new();
+    for interface in if_addrs::get_if_addrs()? {
+        if interface.is_loopback() || !interface.is_oper_up() || interface.is_p2p() {
+            continue;
+        }
+        let prefix = match &interface.addr {
+            if_addrs::IfAddr::V4(v) => v.prefixlen,
+            if_addrs::IfAddr::V6(v) => v.prefixlen,
+        };
+        list.push(Network {
+            ip: interface.ip(),
+            prefix,
+            index: interface.index,
+        });
+    }
+    list.sort_unstable();
+    Ok(list)
+}
+
+fn order_addresses(addresses: &mut Vec<SocketAddr>, nets: &[Network]) {
+    addresses.sort_unstable_by_key(|&addr| {
+        let mut direct = 0;
+        for net in nets {
+            let bits = match (addr, net.ip) {
+                (SocketAddr::V4(a), IpAddr::V4(b)) => {
+                    (u32::from(*a.ip()) ^ u32::from(b)).leading_zeros()
+                }
+                (SocketAddr::V6(a), IpAddr::V6(b))
+                    if a.scope_id() == 0 || Some(a.scope_id()) == net.index =>
+                {
+                    (u128::from(*a.ip()) ^ u128::from(b)).leading_zeros()
+                }
+                _ => continue,
+            };
+            if bits >= u32::from(net.prefix) {
+                direct = direct.max(net.prefix);
+            }
+        }
+        let link = match addr.ip() {
+            IpAddr::V4(ip) => ip.is_link_local(),
+            IpAddr::V6(ip) => ip.is_unicast_link_local(),
+        };
+        (
+            direct == 0,
+            link,
+            addr.is_ipv6(),
+            std::cmp::Reverse(direct),
+            addr,
+        )
+    });
+    addresses.dedup();
+    addresses.truncate(16);
+}
+
 fn candidate(
     index: usize,
     info: &ResolvedService,
     local: &str,
     peers: &[String],
+    nets: &[Network],
 ) -> Option<Candidate> {
     let prop = |k| info.get_property_val_str(k).unwrap_or_default();
     let nonce = prop("nonce");
@@ -103,9 +168,7 @@ fn candidate(
         }
         addresses.push(endpoint);
     }
-    addresses.sort_unstable();
-    addresses.dedup();
-    addresses.truncate(16);
+    order_addresses(&mut addresses, nets);
     let address = *addresses.first()?;
     let platform = match prop("os") {
         "macos" => "macOS",
@@ -205,6 +268,7 @@ pub(super) async fn run(local: TransportLayer, out: Output) -> Result<(), Box<dy
     let mut streams = [daemon.browse(TYPES[0])?, daemon.browse(TYPES[1])?];
     let changes = daemon.monitor()?;
     let mut refresh = false;
+    let mut nets = networks().unwrap_or_default();
     let (tx, mut rx) = tokio::sync::mpsc::channel(16);
     std::thread::spawn(move || {
         for line in io::stdin().lock().lines().map_while(Result::ok) {
@@ -232,13 +296,20 @@ pub(super) async fn run(local: TransportLayer, out: Output) -> Result<(), Box<dy
                     if let Some(i)=SERVICES.iter().position(|x|*x==kind){publisher.set(i,value)?;}
                 }
             },
-            _=trust_check.tick()=>trusted=local.trusted_peers().unwrap_or_default(),
+            _=trust_check.tick()=>{
+                trusted=local.trusted_peers().unwrap_or_default();
+                // A subnet or interface can change without an IP add/delete event.
+                if let Ok(now) = networks() {
+                    if nets != now { nets = now; refresh = true; }
+                }
+            },
             _=tick.tick()=>{
                 for event in changes.try_iter().take(64) {
                     if matches!(event,DaemonEvent::IpAdd(_)|DaemonEvent::IpDel(_)) {refresh=true;}
                 }
                 if refresh {
                     refresh=false;
+                    if let Ok(now) = networks() { nets = now; }
                     // Forget prior interface hints immediately. Verify cached instances
                     // so lost goodbye packets do not keep stale routes indefinitely.
                     for name in records.keys().take(128) {
@@ -265,7 +336,7 @@ pub(super) async fn run(local: TransportLayer, out: Output) -> Result<(), Box<dy
                         }
                     }
                 }
-                let devices:Vec<_>=records.values().filter_map(|(i,r)|candidate(*i,r,&publisher.fingerprint,&trusted)).collect();
+                let devices:Vec<_>=records.values().filter_map(|(i,r)|candidate(*i,r,&publisher.fingerprint,&trusted,&nets)).collect();
                 if previous.as_ref()!=Some(&devices) {
                     out.event(json!({"event":"nearby","devices":devices}));
                     previous=Some(devices);
@@ -274,4 +345,40 @@ pub(super) async fn run(local: TransportLayer, out: Output) -> Result<(), Box<dy
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefer_attached_subnets_rerank_after_switch_and_preserve_ipv6_scope() {
+        let net = |ip: &str, prefix, index| Network {
+            ip: ip.parse().unwrap(),
+            prefix,
+            index: Some(index),
+        };
+        let lan: SocketAddr = "192.168.7.14:49181".parse().unwrap();
+        let guest: SocketAddr = "10.0.0.7:49181".parse().unwrap();
+        let mut routes = vec![guest, lan, lan, "169.254.1.3:49181".parse().unwrap()];
+        order_addresses(&mut routes, &[net("192.168.7.11", 24, 1)]);
+        assert_eq!(routes[0], lan);
+        assert_eq!(routes.len(), 3);
+        order_addresses(&mut routes, &[net("10.0.0.1", 24, 2)]);
+        assert_eq!(routes[0], guest);
+        let mut scoped = vec![
+            "[fe80::3%2]:49181".parse().unwrap(),
+            "[fe80::3%9]:49181".parse().unwrap(),
+        ];
+        order_addresses(&mut scoped, &[net("fe80::1", 64, 9)]);
+        assert_eq!(scoped[0].to_string(), "[fe80::3%9]:49181");
+        assert_eq!(scoped.len(), 2);
+        let mut many = (1..32)
+            .map(|i| format!("10.1.0.{i}:49181").parse().unwrap())
+            .collect::<Vec<_>>();
+        many.push(lan);
+        order_addresses(&mut many, &[net("192.168.7.1", 24, 1)]);
+        assert_eq!(many[0], lan);
+        assert_eq!(many.len(), 16);
+    }
 }

@@ -1,6 +1,7 @@
 //! One authenticated file per stream. An inbox entry becomes visible only after verification.
 
 pub mod resume;
+mod space;
 
 use crate::{NetworkNode, TrustedConnection};
 use cd_proto::collaboration::{FileReply, FileRequest, COLLAB_VERSION};
@@ -235,6 +236,7 @@ async fn store_file(
         partial.commit(&dest, still_trusted).await?;
         return Ok((dest, bytes));
     }
+    space::check(inbox, bytes, None)?;
     let temp = NamedTempFile::new_in(inbox)?;
     let mut output = File::from_std(temp.as_file().try_clone()?);
     timeout(IDLE, write_frame(send, &FileReply::Ready)).await??;

@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
 
-from interop import Device, LARGE, Worker, check, pair, transfer
+from interop import Device, LARGE, SMALL, Worker, check, pair, read, transfer
 
 
 def loopback(stack, program):
@@ -15,6 +15,34 @@ def loopback(stack, program):
     worker = Worker(program.resolve(), root)
     stack.callback(worker.close)
     return Device(worker.run, "127.0.0.1", "127.0.0.1"), worker, root
+
+
+def low_space(stack, mount, sender, receiver, a, b, target):
+    """Exercise an existing small filesystem without filling or resizing it."""
+    free = shutil.disk_usage(mount).free
+    check(1024**2 <= free <= 128 * 1024**2, "Use a dedicated 1–128 MiB test mount")
+    receiver.inbox = Path(stack.enter_context(TemporaryDirectory(dir=mount)))
+    source = sender.files[LARGE]
+    with source.open("r+b") as fixture:
+        fixture.truncate(free + 1024**2)
+    sender.start("send", b.listen(), b.fp, str(source))
+    for helper in (receiver, sender):
+        first = read(helper.events)
+        check(
+            first.get("event") == "error"
+            and "insufficient disk space" in first["message"],
+            "Expected a disk space rejection before any progress",
+        )
+        helper.end(False)
+    b.verify()
+    check(
+        not list((target / "profile" / "resume-v1").glob("inc-*")),
+        "Empty reservation left behind",
+    )
+    transfer(a, b, SMALL)
+    print(
+        "PASS · insufficient space rejected before first block, subsequent small file saved"
+    )
 
 
 def main():
@@ -27,11 +55,17 @@ def main():
         action="store_true",
         help="Requires 14 GiB free in the temp directory",
     )
+    mode.add_argument(
+        "--small-volume", type=Path, help="Dedicated 1–128 MiB test filesystem"
+    )
     args = parser.parse_args()
     with ExitStack() as stack:
         a, worker, source = loopback(stack, args.peer)
-        b, _, target = loopback(stack, args.previous or args.peer)
+        b, receiver, target = loopback(stack, args.previous or args.peer)
         pair(a, b, "accept")
+        if args.small_volume:
+            low_space(stack, args.small_volume, worker, receiver, a, b, target)
+            return
         if args.previous:
             transfer(a, b, LARGE)
             transfer(b, a, LARGE)

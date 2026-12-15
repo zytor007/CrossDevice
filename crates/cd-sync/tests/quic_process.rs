@@ -710,6 +710,40 @@ async fn discover_pair_refresh_revoke_and_withdraw() {
 }
 
 #[tokio::test]
+#[ignore = "requires multicast and waits for a crashed publisher's DNS-SD TTL"]
+async fn discovery_expires_a_crashed_publisher_without_goodbye() {
+    let root = tempfile::tempdir().unwrap();
+    let name = format!("Offline-{}", rand::random::<u32>());
+    let mut watcher = Peer::launch(&root.path().join("Browser"), &["discover"], true).await;
+    let mut publisher = Peer::launch(&root.path().join(&name), &["discover"], true).await;
+    publisher.answer("files 0.0.0.0:49181").await;
+    let observe = async |watcher: &mut Peer, present, wait| {
+        timeout(wait, async {
+            while let Ok(Some(line)) = watcher.lines.next_line().await {
+                let ev: serde_json::Value = serde_json::from_str(&line).unwrap();
+                assert_eq!(ev["event"], "nearby");
+                let found = ev["devices"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|r| r["name"] == name);
+                if found == present {
+                    return;
+                }
+            }
+            panic!("browser exited early");
+        })
+        .await
+        .expect("discovery did not reflect liveness");
+    };
+    observe(&mut watcher, true, LIMIT).await;
+    publisher.child.kill().await.unwrap();
+    observe(&mut watcher, false, Duration::from_secs(36)).await;
+    drop(watcher.child.stdin.take());
+    watcher.exit(true).await;
+}
+
+#[tokio::test]
 async fn restart_checks_source_prefix_grants_and_corrupt_blocks() {
     use cd_proto::collaboration::{FileReply, FileRequest, COLLAB_VERSION};
     use cd_sync::transfer::resume::{self, Source, BLOCK};

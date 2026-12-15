@@ -251,6 +251,17 @@ impl Partial {
         }
         // A crash during write_all may leave the tail of a block on disk.
         let offset = len / BLOCK * BLOCK;
+        if let Err(err) = space::check(
+            dest.parent().unwrap(),
+            bytes,
+            Some((path.parent().unwrap(), offset)),
+        ) {
+            // Do not leave a new empty reservation after early rejection.
+            if len == 0 {
+                let _ = fs::remove_file(&path);
+            }
+            return Err(err);
+        }
         file.set_len(offset).await?;
         Ok(Self {
             file,
@@ -335,6 +346,7 @@ impl Partial {
     }
 
     pub async fn commit(mut self, dest: &Path, trusted: impl Fn() -> bool) -> Result<()> {
+        space::check(dest.parent().unwrap(), self.offset, None)?;
         self.file.rewind().await?;
         let temp = NamedTempFile::new_in(dest.parent().unwrap())?;
         let mut output = File::from_std(temp.as_file().try_clone()?);

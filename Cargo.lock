@@ -519,15 +519,18 @@ dependencies = [
  "cd-store",
  "cd-transport",
  "hex",
+ "if-addrs",
  "mdns-sd",
  "parking_lot",
  "quinn",
  "rand 0.8.8",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
