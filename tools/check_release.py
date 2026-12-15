@@ -165,11 +165,13 @@ def check_deb(path, version, arch, portable):
         require(not file.read(1), "Unexpected Debian member")
 
 
-def check_dist(folder, version, linux_arch):
+def check_dist(folder, version, linux_arch, expected_mac=None):
     mac = list(folder.glob("CrossDevice-macos-*.zip"))
     require(len(mac) == 1, "Expected one macOS app")
     arch = mac[0].stem.split("-")[-1]
     require(arch in ("x86_64", "arm64"), "Unexpected macOS architecture")
+    if expected_mac:
+        require(arch == expected_mac, f"Expected macOS {expected_mac}, found {arch}")
     linux = f"cd-peer-linux-{linux_arch}.tar.gz"
     cli = f"cd-peer-macos-{arch}.tar.gz"
     app = "CrossDevice-windows-x86_64.zip"
@@ -228,6 +230,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tag")
     parser.add_argument("--dist", type=Path)
+    parser.add_argument("--macos-arch", choices=("arm64", "x86_64"))
     parser.add_argument("--linux-arch", choices=("x86_64", "aarch64"), default="x86_64")
     args = parser.parse_args()
     with open("Cargo.toml", "rb") as file:
@@ -245,7 +248,7 @@ def main():
         require(args.tag == "v" + version, "Tag differs from Cargo")
     print("Workspace, Windows and macOS version", version)
     if args.dist:
-        check_dist(args.dist, version, args.linux_arch)
+        check_dist(args.dist, version, args.linux_arch, args.macos_arch)
 
 
 if __name__ == "__main__":

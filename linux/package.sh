@@ -44,7 +44,7 @@ install -Dm644 LICENSE "$root/usr/share/doc/crossdevice-peer/copyright"
 ln -s ../lib/crossdevice/cd-peer "$root/usr/bin/cd-peer"
 cat > "$root/usr/bin/crossdevice-peer" <<'EOF'
 #!/bin/sh
-exec /usr/bin/python3 -I /usr/lib/crossdevice/crossdevice.py "$@"
+exec /usr/bin/python3 -I -B /usr/lib/crossdevice/crossdevice.py "$@"
 EOF
 chmod 755 "$root/usr/bin/crossdevice-peer"
 entry="$root/usr/share/applications/app.crossdevice.Peer.desktop"

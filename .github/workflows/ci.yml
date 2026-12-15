@@ -71,6 +71,7 @@ jobs:
           done
           sudo dpkg --purge crossdevice-peer
           test ! -e /usr/bin/crossdevice-peer
+          test ! -d /usr/lib/crossdevice/__pycache__
           test "$(cat "$XDG_DATA_HOME/crossdevice/peer/sentinel")" = preserved
 
       - name: Clippy
