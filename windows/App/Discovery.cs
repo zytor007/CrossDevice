@@ -8,7 +8,42 @@ public partial class MainWindow
 {
     private NearbyDevice[] sightings = [];
     private readonly Dictionary<string, string> publications = [];
-    private bool browsing;
+    private bool browsing, manualRoute;
+
+    private void SuggestDestination(Device? d)
+    {
+        Destination.Text = DestinationFor(d);
+        manualRoute = false;
+    }
+
+    private void RefreshRoutes(Device? d)
+    {
+        if (InboxRoutes.ContextMenu is { } menu) menu.IsOpen = false;
+        InboxRoutes.ContextMenu = null;
+        var options = NearbyDevice.Inboxes(sightings, d?.Fingerprint);
+        InboxRoutes.Visibility = options.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        InboxRoutes.Content = $"附近收件地址 · {options.Length}";
+    }
+
+    private void PickRoute(object sender, RoutedEventArgs e)
+    {
+        if (Recipient.SelectedItem is not Device d) return;
+        var menu = new ContextMenu { PlacementTarget = InboxRoutes, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var route in NearbyDevice.Inboxes(sightings, d.Fingerprint))
+        {
+            var item = new MenuItem { Header = route, IsChecked = Destination.Text == route };
+            item.Click += (_, _) =>
+            {
+                if (desk.Sending || Recipient.SelectedItem as Device != d ||
+                    !NearbyDevice.Inboxes(sightings, d.Fingerprint).Contains(route)) return;
+                Destination.Text = route;
+                manualRoute = true;
+            };
+            menu.Items.Add(item);
+        }
+        InboxRoutes.ContextMenu = menu;
+        menu.IsOpen = true;
+    }
 
     private string DestinationFor(Device? device) =>
         sightings.FirstOrDefault(x => x.Service == "files" && x.Fingerprint == device?.Fingerprint)?.Address
@@ -65,8 +100,9 @@ public partial class MainWindow
         var target = Recipient.SelectedItem as Device;
         var old = DestinationFor(target);
         sightings = items;
-        if (!desk.Sending && !Destination.IsKeyboardFocusWithin && Destination.Text == old)
-            Destination.Text = DestinationFor(target);
+        if (!manualRoute && !desk.Sending && !Destination.IsKeyboardFocusWithin && Destination.Text == old)
+            SuggestDestination(target);
+        RefreshRoutes(target);
         NearbyRows.Children.Clear();
         ScanHint.Text = !settings.Discovery ? "开启后在等待配对和收件时广播本机名称及平台。" :
             items.Length == 0 ? "未发现在线服务，可手动输入地址。" : "局域网广播仅用于查找地址，连接时会验证身份。";

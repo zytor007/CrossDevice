@@ -14,6 +14,12 @@ final class Nearby: ObservableObject {
         guard !peer.isEmpty else { return nil }
         return devices.first { $0.service == "files" && $0.fingerprint == peer }
     }
+    static func inboxAddresses(for peer: String, in candidates: [Candidate]) -> [String] {
+        guard !peer.isEmpty else { return [] }
+        var seen = Set<String>()
+        return candidates.filter { $0.service == "files" && $0.fingerprint == peer }
+            .flatMap(\.addresses).filter { seen.insert($0).inserted }
+    }
     private var process: PeerProcess?
     private var generation = UUID()
     private var publications: [String: String] = [:]

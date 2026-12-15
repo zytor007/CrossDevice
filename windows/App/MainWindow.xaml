@@ -142,7 +142,10 @@
               <ComboBox x:Name="Recipient" SelectionChanged="SelectRecipient" AutomationProperties.Name="接收设备"/>
               <TextBlock x:Name="RecipientId" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
               <TextBlock Style="{StaticResource Caption}" Text="对方收件地址"/>
-              <TextBox x:Name="Destination" AutomationProperties.Name="对方收件地址"/>
+              <DockPanel>
+                <Button x:Name="InboxRoutes" DockPanel.Dock="Right" Click="PickRoute" Visibility="Collapsed" Margin="8,0,0,0"/>
+                <TextBox x:Name="Destination" AutomationProperties.Name="对方收件地址"/>
+              </DockPanel>
               <Border Style="{StaticResource Section}" AllowDrop="True" Drop="DropFiles" DragOver="DragFiles">
                 <StackPanel>
                   <DockPanel>

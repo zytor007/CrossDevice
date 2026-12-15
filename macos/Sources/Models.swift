@@ -202,7 +202,11 @@ func byteLabel(_ value: Int64) -> String {
 func errorAdvice(_ raw: String, action: Action?) -> String {
     let message = raw.lowercased()
     if message.contains("missing saved receipt") { return "未收到保存回执，文件可能已保存。请先核对对方收件箱。" }
-    if message.contains("insufficient disk space") { return "对方磁盘空间不足，请为暂存和最终保存预留空间。" }
+    if message.contains("insufficient disk space") || message.contains("no space left") {
+        return action == .inbox || message.contains("no space left")
+            ? "本机空间不足，请检查资料目录和收件目录所在磁盘。"
+            : "对方磁盘空间不足，请为暂存和最终保存预留空间。"
+    }
     if message.contains("source changed") { return "源文件已改变，已阻止续传。请确认内容后改名发送。" }
     if message.contains("checksum") { return "文件校验不一致，未保存。请清理损坏的续传任务再试。" }
     if message.contains("already exists") { return "收件箱已有同名文件。请改名后再发送。" }

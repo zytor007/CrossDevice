@@ -53,6 +53,13 @@ struct WorkspaceCheck {
         try until("读取身份") { !a.refreshing && !b.refreshing }
         try check(!a.identity.isEmpty && !b.identity.isEmpty && a.identity != b.identity, "两份独立身份")
         try check(a.peers.isEmpty && b.peers.isEmpty, "首次打开没有预置设备")
+        let routes = ["192.0.2.5:49181", "[fe80::1%3]:49181"]
+        let nearby = Nearby.Candidate(id: "1", name: "Studio", platform: "Linux", service: "files",
+                                      fingerprint: b.identity, address: routes[0], addresses: routes)
+        try check(Nearby.inboxAddresses(for: b.identity, in: [nearby, nearby]) == routes, "多个地址去重和保序")
+        try check(Nearby.inboxAddresses(for: a.identity, in: [nearby]).isEmpty, "仅显示当前设备的地址")
+        try check(errorAdvice("insufficient disk space", action: .inbox).contains("本机"), "收件空间提示")
+        print("通过 · 合成多网卡地址、指纹筛选和本机空间提示")
         try check(a.start(.pairJoin, address: "example:123") != nil, "拒绝无效地址")
 
         func request() throws {

@@ -5,7 +5,13 @@ using System.Text.Json;
 
 namespace CrossDevice;
 
-public record NearbyDevice(string Id, string Name, string Platform, string Service, string Fingerprint, string Address, string[] Addresses);
+public record NearbyDevice(string Id, string Name, string Platform, string Service, string Fingerprint, string Address, string[] Addresses)
+{
+    public static string[] Inboxes(IEnumerable<NearbyDevice> devices, string? fingerprint) =>
+        string.IsNullOrEmpty(fingerprint) ? [] : devices
+            .Where(d => d.Service == "files" && d.Fingerprint == fingerprint)
+            .SelectMany(d => d.Addresses).Distinct().ToArray();
+}
 
 public sealed record MonitorSample(int x, int y, int width, int height, int pixels_w, int pixels_h,
     double scale, double? mm_w = null, double? mm_h = null, int? rotation = null)

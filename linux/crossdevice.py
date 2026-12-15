@@ -856,10 +856,49 @@ class Workspace(Gtk.ApplicationWindow):
         self.peer_label.set_text(
             self.label(peer) if peer else tr("Pair a device first", "请先配对设备")
         )
-        self.destination.set_text(self.inbox_address(peer))
+        self.suggest_address(peer)
         self.data["selected"] = peer
+        self.refresh_routes(peer)
         self.show_recovery()
         self.persist()
+
+    def suggest_address(self, peer):
+        self.destination.set_text(self.inbox_address(peer))
+        self.manual_route = False
+
+    def inbox_routes(self, peer):
+        return list(
+            dict.fromkeys(
+                address
+                for item in self.sightings
+                if peer and item["fingerprint"] == peer and item["service"] == "files"
+                for address in item["addresses"]
+            )
+        )
+
+    def refresh_routes(self, peer):
+        choices = self.inbox_routes(peer)
+        self.routes.popdown()
+        self.routes.set_visible(bool(choices))
+        self.routes.set_label(
+            tr(f"Nearby addresses · {len(choices)}", f"附近收件地址 · {len(choices)}")
+        )
+        clear(self.route_rows)
+        for route in choices:
+            self.route_rows.append(
+                button(route, lambda r=route: self.choose_route(peer, r))
+            )
+
+    def choose_route(self, peer, route):
+        self.routes.popdown()
+        if (
+            not self.current
+            and not self.pending
+            and peer == self.data.get("selected")
+            and route in self.inbox_routes(peer)
+        ):
+            self.destination.set_text(route)
+            self.manual_route = True
 
     def inbox_address(self, peer):
         for device in self.sightings:
@@ -895,10 +934,12 @@ class Workspace(Gtk.ApplicationWindow):
         if (
             not self.current
             and not self.pending
+            and not self.manual_route
             and not self.destination.has_focus()
             and self.destination.get_text() == previous
         ):
-            self.destination.set_text(self.inbox_address(peer))
+            self.suggest_address(peer)
+        self.refresh_routes(peer)
         clear(self.nearby_rows)
         self.scan_status.set_text(
             tr(
@@ -1052,6 +1093,16 @@ class Workspace(Gtk.ApplicationWindow):
     def send_page(self):
         self.devices = Gtk.DropDown(model=Gtk.StringList.new([]), hexpand=True)
         self.destination = address(49181)
+        self.manual_route = False
+        self.destination.connect(
+            "changed", lambda *_: setattr(self, "manual_route", True)
+        )
+        self.routes = Gtk.MenuButton(visible=False)
+        self.route_rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        route_scroll = scroll(self.route_rows)
+        route_scroll.set_propagate_natural_height(True)
+        route_scroll.set_max_content_height(280)
+        self.routes.set_popover(Gtk.Popover(child=route_scroll))
         self.peer_label = text("", "title-3")
         self.devices.connect("notify::selected", self.select_device)
         self.select = button(
@@ -1099,6 +1150,7 @@ class Workspace(Gtk.ApplicationWindow):
                 row(
                     Gtk.Label(label=tr("Remote inbox", "对方收件地址")),
                     self.destination,
+                    self.routes,
                 ),
             ),
             self.queue_area,
@@ -2533,7 +2585,9 @@ class Workspace(Gtk.ApplicationWindow):
             elif "insufficient disk space" in message or "No space left" in message:
                 message = tr(
                     "Free space for the checkpoint and the final file.",
-                    "磁盘空间不足，请为暂存和最终保存预留空间。",
+                    "本机空间不足，请检查资料目录和收件目录所在磁盘。"
+                    if key == "serve" or "No space left" in message
+                    else "对方磁盘空间不足，请为暂存和最终保存预留空间。",
                 )
             elif "already exists" in message:
                 message = tr(

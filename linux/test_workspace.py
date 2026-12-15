@@ -241,10 +241,20 @@ def check(peer, root):
             fingerprint=peer_b,
             service="files",
             address="192.0.2.2:49181",
-            addresses=["192.0.2.2:49181"],
+            addresses=["192.0.2.2:49181", "[fe80::5%3]:49181"],
         )
         a.display_nearby([candidate])
         assert a.inbox_address(peer_b) == candidate["address"]
+        assert a.routes.get_visible()
+        assert a.inbox_routes(peer_b) == candidate["addresses"]
+        a.route_rows.get_last_child().emit("clicked")
+        assert a.destination.get_text() == candidate["addresses"][1]
+        a.route_rows.get_first_child().emit("clicked")
+        a.display_nearby([])
+        assert not a.routes.get_visible()
+        assert a.destination.get_text() == candidate["address"]
+        a.choose_route(peer_b, candidate["addresses"][1])
+        assert a.destination.get_text() == candidate["address"]
         a.destination.set_text("127.0.0.1:5522")
         a.display_nearby([])
         assert a.destination.get_text() == "127.0.0.1:5522"

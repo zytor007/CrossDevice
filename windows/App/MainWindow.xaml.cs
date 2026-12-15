@@ -32,6 +32,7 @@ public partial class MainWindow : Window
                 "Downloads", "CrossDevice");
         peer = new Peer(Path.Combine(AppContext.BaseDirectory, "cd-peer.exe"), profile, Environment.MachineName);
         desk = new Workspace(peer, settings);
+        Destination.TextChanged += (_, _) => manualRoute = true;
         Queue.ItemsSource = files;
         files.CollectionChanged += (_, _) => ShowRecovery();
         History.ItemsSource = settings.History;
@@ -126,7 +127,8 @@ public partial class MainWindow : Window
     private void SelectRecipient(object sender, SelectionChangedEventArgs e)
     {
         var d = Recipient.SelectedItem as Device;
-        Destination.Text = DestinationFor(d);
+        SuggestDestination(d);
+        RefreshRoutes(d);
         RecipientId.Text = d?.Fingerprint ?? "请先配对设备";
         ShowRecovery();
     }
@@ -327,6 +329,9 @@ public partial class MainWindow : Window
         await ReceiveInbox("0.0.0.0:49181");
     }
 
+    private static string InboxError(string message) => message.Contains("insufficient disk space")
+        ? "本机空间不足，请检查资料目录和收件目录所在磁盘。" : message;
+
     private async Task ReceiveInbox(string bind, Action<IPEndPoint>? listening = null)
     {
         receiving = true;
@@ -359,12 +364,12 @@ public partial class MainWindow : Window
                         Save();
                         break;
                     case "error":
-                        if (!stopping) InboxState.Text = ev.Message;
+                        if (!stopping) InboxState.Text = InboxError(ev.Message);
                         break;
                 }
             });
         }
-        catch (Exception ex) { InboxState.Text = stopping ? "已停止收件" : ex.Message; }
+        catch (Exception ex) { InboxState.Text = stopping ? "已停止收件" : InboxError(ex.Message); }
         finally
         {
             Publish("files");

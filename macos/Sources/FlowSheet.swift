@@ -136,6 +136,9 @@ struct FlowSheet: View {
                     FieldTitle(title: flow == .send ? "对方收件地址" : (flow == .note ? "对方便笺地址" : "对方配对地址"))
                     TextField("例如 192.168.1.12:\(flow.port)", text: $address)
                         .textFieldStyle(.roundedBorder).font(.system(size: 13, design: .monospaced))
+                    if flow == .send {
+                        InboxRoutes(nearby: desk.nearby, peer: peer, address: $address)
+                    }
                     Text(flow == .send ? "请对方先开启「本机收件箱」，复制显示的地址。" :
                             (flow == .note ? "请对方先共享便笺，复制显示的会话地址。" : "也可以粘贴另一台设备显示的配对地址。"))
                         .font(.callout).foregroundStyle(Ink.muted)
@@ -503,4 +506,29 @@ private struct DiscoveryHint: View {
 private struct FieldTitle: View {
     let title: String
     var body: some View { Text(title).font(.system(size: 13, weight: .semibold)) }
+}
+
+private struct InboxRoutes: View {
+    @ObservedObject var nearby: Nearby
+    let peer: String
+    @Binding var address: String
+
+    var body: some View {
+        let choices = Nearby.inboxAddresses(for: peer, in: nearby.devices)
+        if !choices.isEmpty {
+            Menu {
+                ForEach(choices, id: \.self) { route in
+                    Button {
+                        guard Nearby.inboxAddresses(for: peer, in: nearby.devices).contains(route) else { return }
+                        address = route
+                    } label: {
+                        if route == address { Label(route, systemImage: "checkmark") }
+                        else { Text(route) }
+                    }
+                }
+            } label: {
+                Label("附近收件地址 · \(choices.count)", systemImage: "network")
+            }.fixedSize()
+        }
+    }
 }
