@@ -41,6 +41,7 @@ pub enum Command {
     Map(Selection),
     Unmap,
     Border(Side, [u16; 2]),
+    PreviewPosition(u64, [u16; 2]),
     Accept(u64),
     Reject(u64),
     Return,
@@ -100,6 +101,7 @@ struct Routing {
     denied: bool,
     placement: Option<Placement>,
     pointer: Option<preview::PointerMap>,
+    preview_open: bool,
 }
 
 impl Routing {
@@ -115,6 +117,7 @@ impl Routing {
             denied: false,
             placement: None,
             pointer: None,
+            preview_open: false,
         }
     }
 
@@ -130,6 +133,7 @@ impl Routing {
 
     fn take(&mut self) {
         self.pointer = None;
+        self.preview_open = false;
         self.machine.on_event(Event::LocalInputAvailable {
             device_id: self.local.clone(),
         });
@@ -143,6 +147,7 @@ impl Routing {
 
     fn rejected(&mut self) {
         self.pointer = None;
+        self.preview_open = false;
         self.machine.on_event(Event::TargetRejected {
             target_device: self.peer.clone(),
         });
@@ -180,6 +185,7 @@ impl Routing {
                     .ok_or("edge outside active mapping")?;
                 let offer = self.command(C::Edge)?;
                 self.pointer = Some(pointer);
+                self.preview_open = true;
                 return Ok(offer);
             }
             C::Handoff | C::Edge if self.role == Role::Controller && phase == Phase::Local => {
@@ -198,8 +204,39 @@ impl Routing {
                     return Err("edge crossing blocked");
                 }
                 self.pointer = None;
+                self.preview_open = false;
                 self.serial += 1;
                 Frame::Offer(self.serial)
+            }
+            C::PreviewPosition(serial, position)
+                if self.role == Role::Controller
+                    && serial == self.serial
+                    && matches!(phase, Phase::Pending | Phase::Remote)
+                    && self.preview_open
+                    && self.pointer.is_some() =>
+            {
+                let side = self
+                    .pointer
+                    .map(|map| map.side)
+                    .ok_or("edge mapping expired")?;
+                let pointer = self
+                    .placement
+                    .as_ref()
+                    .and_then(|placement| placement.pointer_map(side, position));
+                // A point in a dead zone or outside the overlap is not a new
+                // landing point. Keep the latest valid map so moving back into
+                // the active region can update the pending preview again.
+                let Some(pointer) = pointer else {
+                    return Ok(None);
+                };
+                self.pointer = Some(pointer);
+                if phase == Phase::Pending {
+                    return Ok(None);
+                }
+                Frame::Input {
+                    serial,
+                    event: pointer.moved(position[0], position[1]),
+                }
             }
             C::Accept(id) | C::Reject(id)
                 if self.role == Role::Receiver && phase == Phase::Pending && id == self.serial =>
@@ -220,6 +257,10 @@ impl Routing {
                     (Some(map), InputEvent::Move { x, y }) => map.moved(x, y),
                     (_, event) => event,
                 };
+                // A regular input closes the small window that accepts
+                // previews still queued before the grant. A later preview
+                // must not rewrite the landing map and make the pointer jump.
+                self.preview_open = false;
                 Frame::Input {
                     serial: self.serial,
                     event,
@@ -604,6 +645,7 @@ pub async fn run_session(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use preview::PointerMap;
 
     #[test]
     fn expired_grant_and_return_cannot_restart_input() {
@@ -621,5 +663,120 @@ mod tests {
         assert_eq!(state.command(Command::Return), Ok(Some(Frame::Release(2))));
         assert_eq!(state.expire(later()), Some(Frame::Release(2)));
         assert_eq!(state.phase(), Phase::Local);
+    }
+
+    #[test]
+    fn edge_position_moves_during_approval_and_late_updates_remain_serial_bound() {
+        let mut state = Routing::new(Role::Controller, "local".into(), "peer".into());
+        state.command(Command::Handoff).unwrap();
+        state.serial = 1;
+        let map = PointerMap {
+            start: [0, 32767],
+            entry: [65534, 24576],
+            side: Side::Left,
+        };
+        state.pointer = Some(map);
+        state.preview_open = true;
+        let display = preview::Display {
+            x: 0,
+            y: 0,
+            width: 1440,
+            height: 900,
+            pixels_w: Some(2880),
+            pixels_h: Some(1800),
+            scale: 2.,
+            mm_w: Some(320.),
+            mm_h: Some(200.),
+            rotation: Some(0),
+        };
+        state.placement = Some(Placement {
+            source: display.clone(),
+            target: Some(display),
+            side: Side::Left,
+            dead: 0,
+            offset: 0,
+            position: 50,
+        });
+
+        let moved_during_approval = [0, 50000];
+        assert_eq!(
+            state.command(Command::PreviewPosition(1, moved_during_approval)),
+            Ok(None)
+        );
+        let updated = state.pointer.expect("updated mapping");
+        assert_eq!(updated.moved(0, 50000), updated.first());
+        let expected_first = state.pointer.expect("mapping").first();
+        let mut no_input = |_| panic!("unexpected receiver input");
+        let Some(Frame::Input {
+            serial: 1,
+            event: InputEvent::Move { x, y },
+        }) = state.incoming(Frame::Granted(1), &mut no_input).unwrap()
+        else {
+            panic!("grant must place the pointer at its latest approved position");
+        };
+        assert_eq!(InputEvent::Move { x, y }, expected_first);
+        assert_ne!(expected_first, map.first());
+
+        assert_eq!(
+            state.command(Command::PreviewPosition(0, [0, 65535])),
+            Err("command unavailable in the current state")
+        );
+        let late_position = [1000, 52000];
+        assert_eq!(
+            state.command(Command::PreviewPosition(1, late_position)),
+            Ok(Some(Frame::Input {
+                serial: 1,
+                event: state
+                    .pointer
+                    .expect("mapping")
+                    .moved(late_position[0], late_position[1]),
+            }))
+        );
+        assert_eq!(state.command(Command::Take), Ok(Some(Frame::Release(1))));
+        assert_eq!(
+            state.command(Command::PreviewPosition(1, [0, 60000])),
+            Err("command unavailable in the current state")
+        );
+    }
+
+    #[test]
+    fn pending_preview_can_leave_and_reenter_an_edge_dead_zone() {
+        let mut state = Routing::new(Role::Controller, "local".into(), "peer".into());
+        state.command(Command::Handoff).unwrap();
+        state.serial = 1;
+        let display = preview::Display {
+            x: 0,
+            y: 0,
+            width: 1440,
+            height: 900,
+            pixels_w: Some(2880),
+            pixels_h: Some(1800),
+            scale: 2.,
+            mm_w: Some(320.),
+            mm_h: Some(200.),
+            rotation: Some(0),
+        };
+        let placement = Placement {
+            source: display.clone(),
+            target: Some(display),
+            side: Side::Left,
+            dead: 40,
+            offset: 0,
+            position: 50,
+        };
+        state.pointer = placement.pointer_map(Side::Left, [0, 32768]);
+        state.preview_open = true;
+        state.placement = Some(placement);
+        let initial = state.pointer.expect("initial active edge position").first();
+
+        // The top edge is within the configured dead zone. It must not erase
+        // the last valid landing point or prevent a later re-entry update.
+        assert_eq!(state.command(Command::PreviewPosition(1, [0, 0])), Ok(None));
+        assert_eq!(state.pointer.expect("last valid map").first(), initial);
+        assert_eq!(
+            state.command(Command::PreviewPosition(1, [0, 36000])),
+            Ok(None)
+        );
+        assert_ne!(state.pointer.expect("re-entered map").first(), initial);
     }
 }

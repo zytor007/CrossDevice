@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 #[path = "macos.rs"]
 mod macos;
 
-const COMMANDS: &str = "handoff | edge | accept N | reject N | return | take | suspend | resume | lock | unlock | permission on/off | text TEXT | move X Y | click left/right | scroll N | key enter/tab/backspace/left/right/up/down | file PATH | quit";
+const COMMANDS: &str = "handoff | edge | accept N | reject N | return | take | suspend | resume | lock | unlock | permission on/off | text TEXT | move X Y | preview SERIAL X Y | click left/right | scroll N | key enter/tab/backspace/left/right/up/down | file PATH | quit";
 
 #[derive(Default)]
 pub(super) struct Options<'a> {
@@ -92,6 +92,9 @@ fn parse(line: &str) -> Option<Command> {
             serde_json::from_value(json!(side)).ok()?,
             [x.parse().ok()?, y.parse().ok()?],
         ),
+        ["preview", serial, x, y] => {
+            Command::PreviewPosition(serial.parse().ok()?, [x.parse().ok()?, y.parse().ok()?])
+        }
         ["accept", id] => Command::Accept(id.parse().ok()?),
         ["reject", id] => Command::Reject(id.parse().ok()?),
         ["return"] => Command::Return,
@@ -230,4 +233,19 @@ pub(super) async fn run(
     )
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse, Command};
+
+    #[test]
+    fn pending_pointer_preview_requires_bounded_coordinates() {
+        assert!(matches!(
+            parse("preview 7 0 65535"),
+            Some(Command::PreviewPosition(7, [0, 65535]))
+        ));
+        assert!(parse("preview 7 0 65536").is_none());
+        assert!(parse("preview 7 -1 20").is_none());
+    }
 }

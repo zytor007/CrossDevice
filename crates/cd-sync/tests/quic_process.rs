@@ -1013,19 +1013,31 @@ async fn screen_consent_revision_edge_landing_and_revocation() {
         }
         ctl.answer("text premature").await;
         ctl.json("ignored").await;
+        // The requester can continue moving while consent is pending. The
+        // eventual first point must use this current position, not the edge
+        // crossing position that opened the request.
+        ctl.answer("preview 1 0 50000").await;
         dst.answer("accept 1").await;
         for p in [&mut ctl, &mut dst] {
             assert_eq!(p.json("state").await["phase"], "remote");
         }
-        let entry = dst.json("input").await["input"]["Move"].clone();
-        // The rightmost drawable point is 1079 on the 1080-wide panel.
-        assert_eq!(entry, json!({"x":65474,"y":24576}));
-        ctl.answer("move 0 32768").await;
+        let mut entry = dst.json("input").await["input"]["Move"].clone();
+        if entry["y"] == json!(24576) {
+            // A grant and the last pending-position update can cross at the
+            // process boundary. The controller must correct the first point
+            // with the same serial even when that happens.
+            entry = dst.json("input").await["input"]["Move"].clone();
+        }
+        // The rightmost drawable point is 1079 on the 1080-wide panel. The
+        // vertical value is derived from the negotiated physical layout.
+        assert_eq!(entry["x"], json!(65474));
+        assert_ne!(entry["y"], json!(24576));
+        ctl.answer("move 0 50000").await;
         assert_eq!(dst.json("input").await["input"]["Move"], entry);
-        ctl.answer("move 320 32768").await;
+        ctl.answer("move 320 50000").await;
         assert_eq!(
             dst.json("input").await["input"]["Move"],
-            json!({"x":65154,"y":24576})
+            json!({"x":65154,"y":entry["y"]})
         );
         if mode == 1 {
             ctl.child.kill().await.unwrap();

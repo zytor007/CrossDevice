@@ -157,6 +157,12 @@ public partial class MainWindow
                 InputAction(s => s.Border(side, x, y));
             }
         }
+        if (session is { Hosting: false, Phase: "pending" } pending
+            && Environment.TickCount64 - lastMove >= 16)
+        {
+            lastMove = Environment.TickCount64;
+            pending.PreviewPosition(x, y);
+        }
         if (session?.Sending != true || Environment.TickCount64 - lastMove < 16) return;
         lastMove = Environment.TickCount64;
         InputAction(s => s.Move(x, y));

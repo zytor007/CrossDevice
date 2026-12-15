@@ -93,6 +93,12 @@ public sealed class InputSession(Peer peer, bool hosting)
         if (Sending) peer.Command($"move {x} {y}");
     }
 
+    public void PreviewPosition(ushort x, ushort y)
+    {
+        if (!hosting && Phase == "pending" && !ended)
+            peer.Command($"preview {serial} {x} {y}");
+    }
+
     public void Send(string text)
     {
         if (!Sending) return;

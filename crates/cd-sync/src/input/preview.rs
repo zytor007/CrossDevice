@@ -176,9 +176,9 @@ impl Exchange {
 /// endpoints and the exact anchor, including any offset between monitors.
 #[derive(Clone, Copy)]
 pub(super) struct PointerMap {
-    start: [u16; 2],
-    entry: [u16; 2],
-    side: Side,
+    pub(super) start: [u16; 2],
+    pub(super) entry: [u16; 2],
+    pub(super) side: Side,
 }
 
 impl PointerMap {

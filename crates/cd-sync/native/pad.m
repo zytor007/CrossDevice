@@ -34,6 +34,7 @@
 @property NSString *phase;
 @property unsigned long long serial;
 @property unsigned long long blocked;
+@property NSTimeInterval previewAt;
 - (void)enqueue:(NSString *)command;
 - (void)take;
 @end
@@ -112,6 +113,10 @@ static CDWindow *ui;
     if (ui.active) {
         [ui enqueue:[NSString stringWithFormat:@"move %ld %ld", px, py]];
     }
+    if (ui.controller && [ui.phase isEqual:@"pending"] && event.timestamp - ui.previewAt >= 0.016) {
+        ui.previewAt = event.timestamp;
+        [ui enqueue:[NSString stringWithFormat:@"preview %llu %ld %ld", ui.serial, px, py]];
+    }
 }
 - (void)mouseMoved:(NSEvent *)event { [self moved:event]; }
 - (void)mouseDown:(NSEvent *)event {
@@ -166,6 +171,8 @@ static CDWindow *ui;
         self.requested = YES;
     }
     if ([command hasPrefix:@"move "] && [self.commands.lastObject hasPrefix:@"move "])
+        [self.commands removeLastObject];
+    if ([command hasPrefix:@"preview "] && [self.commands.lastObject hasPrefix:@"preview "])
         [self.commands removeLastObject];
     if (self.commands.count >= 128) {
         [self.commands removeAllObjects];

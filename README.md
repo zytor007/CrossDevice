@@ -36,6 +36,7 @@ CrossDevice 用于在同一网络的可信设备之间传文件、分享纯文�
 - 选择或拖入多份文件，按设备查看速度、预计时间和保存回执。断线或重启后可[恢复未完成项](docs/guide.md#暂停与恢复)。接收端会尽量预查暂存和保存空间。兼容的两端会从已校验的完整块继续。
 - [单次分享](docs/guide.md#单次纯文本剪贴板)和[临时自动同步](docs/guide.md#临时自动同步)默认关闭，每次只授权一台设备。
 - 双方同意后可交换本次会话的[显示器布局](docs/input.md#布局与边缘)。选定两块屏幕，拖动调整方向和偏移，在应用内移到指定边缘申请交接。对方逐次批准后，指针从落点继续移动。按 Esc 或切走窗口可撤回申请、收回控制。
+- 等待批准时仍可在输入面板移动指针，批准后的首个落点会采用最后一个有效位置。位置预览绑定本次交接序号，迟到的旧更新、失焦、撤回和死区移动不会恢复控制。
 - 在「本机资料」查看和逐项清理续传检查点。可按需开启[收件通知和后台收发](docs/guide.md#收件通知与后台收发)，默认关窗退出。
 
 > **下载前请注意版本。** 当前协议的三平台安装包尚未发布。Releases 中的 <code>v0.1.0</code> Debian 包属于旧版 Linux X11 工作台，使用独立的 <code>crossdev</code> 协议，不能与当前客户端配对。请先从同一提交构建两端。
@@ -45,8 +46,8 @@ CrossDevice 用于在同一网络的可信设备之间传文件、分享纯文�
 | 平台 | 当前协议入口 | 实测范围 |
 | --- | --- | --- |
 | macOS 13 及以上 | SwiftUI 工作台与 <code>cd-peer</code> | Apple Silicon 和 Rosetta 下通过原生便笺、显示器交换、边缘落点和文件收发测试 |
-| Linux | GTK 4 工作台与 <code>cd-peer</code> | Debian arm64 容器内通过 Xvfb 和 Weston 测试。GTK 与 Mac 内置程序双向传文件，核对布局并批准交接 |
-| Windows x86_64 | WPF 工作台与 <code>cd-peer.exe</code> | WPF 已交叉构建，C# 业务层在 Mac 上通过真实进程测试。GNU 程序和测试程序已交叉链接。Windows 运行待验收 |
+| Linux | GTK 4 工作台与 <code>cd-peer</code> | Debian 13 arm64 容器内通过 Xvfb 和 Weston 测试。当前 release helper 完成 3 轮双向互测、断点续传、布局交接和收件截图 |
+| Windows x86_64 | WPF 工作台与 <code>cd-peer.exe</code> | WPF 已交叉构建，C# 业务层在 Mac 上通过真实进程测试。GNU 程序和测试程序已交叉链接。Windows 原生运行待验收，GitHub runner 目前受账单锁定阻塞 |
 
 [跨平台安装与互传](docs/platforms.md) · [互测矩阵与待验收项](docs/interop.md) · [下个版本的发布说明](docs/RELEASE_NOTES.md)
 
@@ -151,7 +152,7 @@ Linux X11 图形壳的构建还需要 WebKitGTK、X11 与指示器开发包。CI
 
 ## 路线图
 
-Mac 回环已通过 60 轮双向测试。Mac 与同机 Debian 容器已通过 3 轮双向互测。接下来在 Windows MSVC 上运行完整测试，并在实体局域网验收三组设备。系统级跨屏仍关闭。[输入协作与布局](docs/input.md)说明了授权、边缘申请和本机抢回。[本地验证记录](docs/validation-2026-12-15.md)列出构建、回环、Docker 互测及尚待验收的项目。
+Mac 回环已通过 60 轮双向测试。Mac 与同机 Debian 容器已通过 3 轮双向互测，等待批准位置预览和死区重新进入已有自动化回归。接下来在 Windows MSVC 上运行完整测试，并在实体局域网验收三组设备。系统级跨屏仍关闭。[输入协作与布局](docs/input.md)说明了授权、边缘申请和本机抢回。[本地验证记录](docs/validation-2026-12-15.md)列出构建、回环、容器互测及尚待验收的项目。
 
 ## 许可证
 

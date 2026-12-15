@@ -1,6 +1,36 @@
 # CrossDevice 0.2.0 测试版验证摘要 · 2026-12-15
 
-本轮工作台与测试包对应 `0f28da7`，压力测试驱动对应 `6842132`。0.2.0 尚未发布，系统级输入保持关闭。三组实体局域网和原生 Windows 尚未验收。
+上一轮开发交接标识为 `0f28da7`，压力测试驱动对应 `6842132`。
+
+本轮源代码从上一轮 `3abcf0c4caef22d53cce9743b483719b76ad4202` 开始，新增等待批准期间的位置预览，并在本地完成 macOS 与 Debian arm64 的当前源码验证。Windows 原生验证仍受外部环境限制。
+
+## 本轮当前源码验证
+
+| 环境 | 当前结果 | 证据与边界 |
+| --- | --- | --- |
+| macOS Apple Silicon | `./macos/test.sh`、arm64 打包通过。工作台和 `cd-peer` 使用当前源码 | 测试包在 `target/interoperability/1215-stability/macos-arm64/`。没有实体 Windows 或 Linux 机器 |
+| Debian 13 arm64 Docker | release `cd-peer`、GTK X11、Weston Wayland、打包和三轮双向互测通过 | `linux/test.sh` 与 `linux/test-wayland.sh` 各通过 6 组桌面用例。`interop.py --rounds 3` 通过 228 次 helper 启动和 72 次 UDP 重绑定。容器和虚拟显示器不等同于实体桌面 |
+| Windows x86_64 GNU | 当前源码 `x86_64-pc-windows-gnu` release 构建通过，PE 文件和 SHA-256 清单已生成 | 仅为交叉编译 helper。没有运行 Windows 二进制，没有验证 MSVC、WPF、托盘、选择器、DPI 或拖放 |
+
+### 本轮交接位置预览
+
+- `preview SERIAL X Y` 只在当前交接序号、等待批准或已获批阶段接受。批准后的首个落点使用等待期间最后一个有效位置。进入死区后会保留最后一个有效落点，重新进入有效边缘可以继续更新。
+- macOS、Linux、Windows 的输入面板均以约 60 Hz 合并位置预览。失焦、撤回、拒绝、超时和收回会清空预览状态。
+- `cargo test --locked -p cd-sync --test quic_process screen_consent_revision_edge_landing_and_revocation -- --exact --nocapture` 连续 3 次通过。Rust 单元测试额外覆盖了死区离开后重新进入和旧序号更新，进程测试覆盖了迟到批准位置。
+
+### 当前包和截图
+
+- macOS arm64 包和清单位于 `target/interoperability/1215-stability/macos-arm64/`。
+- Debian arm64 包和清单位于 `target/interoperability/1215-stability/linux-arm64/`。
+- Windows GNU helper 及归档位于 `target/interoperability/1215-stability/windows-gnu/` 和 `target/interoperability/1215-stability/cd-peer-windows-x86_64-gnu.zip`。
+- 当前 GTK 窗口截图位于 `target/interoperability/1215-stability/screenshots/gtk-inbox.png` 和 `target/interoperability/1215-stability/screenshots/gtk-send.png`。
+- `tools/gtk_interop.py --docker` 在 bridge 网络中会把容器地址和宿主回环地址混用，本轮保留了该工具的失败日志。改用容器内同网段的隔离流程后，配对、文件收发、重名保护和窗口截图通过。
+
+### 外部阻塞
+
+GitHub Actions 运行 [49443928911](https://github.com/zytor007/CrossDevice/actions/runs/49443928911) 的 macOS、Linux 和 Windows 作业均未分配 runner，GitHub 报告账户因账单问题被锁定。macOS arm64 还提示 runner 容量排队。本机没有 `dotnet`、`pwsh`、Windows 虚拟机或实体 Windows runner，因此 MSVC、WPF 原生窗口、文件和目录选择器、托盘、混合 DPI、负坐标、多显示器和不同磁盘卷的 Windows 验证未完成。
+
+0.2.0 尚未发布，系统级输入保持关闭。三组实体局域网和原生 Windows 尚未验收。
 
 ## 第二轮验证
 

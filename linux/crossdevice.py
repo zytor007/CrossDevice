@@ -1682,6 +1682,15 @@ class Workspace(Gtk.ApplicationWindow):
 
     def control_command(self, command):
         if job := self.jobs.get("control"):
+            if command.startswith("preview "):
+                parts = command.split()
+                if (
+                    not self.control_join
+                    or len(parts) != 4
+                    or self.control_phase not in ("pending", "remote")
+                    or parts[1] != str(self.control_serial)
+                ):
+                    return
             if command == "handoff" or command.startswith("border "):
                 if self.control_phase != "local":
                     return
@@ -1755,6 +1764,15 @@ class Workspace(Gtk.ApplicationWindow):
             self.try_border(
                 x, y, self.input_pad.get_width(), self.input_pad.get_height()
             )
+        if self.control_peer and self.control_join and self.control_phase == "pending":
+            now = time.monotonic()
+            if now - self.last_motion >= 0.016:
+                self.last_motion = now
+                width = max(1, self.input_pad.get_width())
+                height = max(1, self.input_pad.get_height())
+                self.control_command(
+                    f"preview {self.control_serial} {self.pad_position(x, y, width, height)}"
+                )
         if self.control_peer and self.control_join and self.control_phase == "remote":
             now = time.monotonic()
             if now - self.last_motion < 0.016:
