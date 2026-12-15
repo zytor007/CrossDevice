@@ -783,6 +783,62 @@ async fn discover_pair_refresh_revoke_and_withdraw() {
 }
 
 #[tokio::test]
+#[ignore = "requires local multicast"]
+async fn discovery_refresh_does_not_replay_a_crashed_publishers_cached_address() {
+    let root = tempfile::tempdir().unwrap();
+    let name = format!("Refresh-{}", rand::random::<u32>());
+    let mut watcher = Peer::launch(&root.path().join("Browser"), &["discover"], true).await;
+    let mut publisher = Peer::launch(&root.path().join(&name), &["discover"], true).await;
+    let seen = |ev: &serde_json::Value| {
+        ev["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["name"] == name)
+    };
+    publisher.answer("files 0.0.0.0:49181").await;
+    timeout(LIMIT, async {
+        while !seen(&watcher.json("nearby").await) {}
+    })
+    .await
+    .unwrap();
+    publisher.child.kill().await.unwrap();
+    watcher.answer("refresh").await;
+    while seen(&watcher.json("nearby").await) {}
+    // A fresh browse must not immediately restore the old record from cache.
+    assert!(
+        timeout(Duration::from_secs(5), async {
+            while !seen(&watcher.json("nearby").await) {}
+        })
+        .await
+        .is_err(),
+        "stale address returned after refresh"
+    );
+    let mut restarted = Peer::launch(&root.path().join(&name), &["discover"], true).await;
+    restarted.answer("files 0.0.0.0:49182").await;
+    timeout(LIMIT, async {
+        loop {
+            let event = watcher.json("nearby").await;
+            if seen(&event) {
+                assert!(event["devices"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|r| r["name"] == name)
+                    .all(|r| r["address"].as_str().unwrap().ends_with(":49182")));
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    for mut p in [restarted, watcher] {
+        drop(p.child.stdin.take());
+        p.exit(true).await;
+    }
+}
+
+#[tokio::test]
 #[ignore = "requires multicast and waits for a crashed publisher's DNS-SD TTL"]
 async fn discovery_expires_a_crashed_publisher_without_goodbye() {
     let root = tempfile::tempdir().unwrap();

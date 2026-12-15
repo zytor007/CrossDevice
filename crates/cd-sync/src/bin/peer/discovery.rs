@@ -112,6 +112,23 @@ fn order_addresses(addresses: &mut Vec<SocketAddr>, nets: &[Network]) {
     addresses.truncate(16);
 }
 
+// The same local IP can reappear on a different adapter. A cached mDNS
+// answer only belongs to the interfaces on which it was observed. Keep
+// fallback addresses when the OS or the record has no usable index.
+fn current_interface(ip: &ScopedIp, nets: &[Network]) -> bool {
+    let live = |index: u32| index == 0 || nets.iter().any(|n| n.index == Some(index));
+    if !nets.iter().any(|n| n.index.is_some_and(|i| i != 0)) {
+        return true;
+    }
+    match ip {
+        ScopedIp::V4(v) => {
+            v.interface_ids().is_empty() || v.interface_ids().iter().any(|i| live(i.index))
+        }
+        ScopedIp::V6(v) => live(v.scope_id().index),
+        _ => true,
+    }
+}
+
 fn candidate(
     index: usize,
     info: &ResolvedService,
@@ -146,7 +163,8 @@ fn candidate(
     let mut addresses = Vec::new();
     for ip in info.get_addresses() {
         let addr = ip.to_ip_addr();
-        if addr.is_multicast()
+        if !current_interface(ip, nets)
+            || addr.is_multicast()
             || addr.is_loopback()
             || addr.is_unspecified()
             || matches!(addr, std::net::IpAddr::V4(v) if v.is_broadcast())
@@ -350,6 +368,33 @@ pub(super) async fn run(local: TransportLayer, out: Output) -> Result<(), Box<dy
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_address_on_a_new_interface_does_not_reuse_old_discovery() {
+        use mdns_sd::{InterfaceId, ScopedIpV4};
+        let ip = |index| {
+            ScopedIp::V4(ScopedIpV4::new(
+                "192.0.2.20".parse().unwrap(),
+                InterfaceId {
+                    index,
+                    name: format!("lan{index}"),
+                },
+            ))
+        };
+        let mut host = Network {
+            ip: "192.0.2.10".parse().unwrap(),
+            prefix: 24,
+            index: Some(3),
+        };
+        assert!(current_interface(&ip(3), std::slice::from_ref(&host)));
+        host.index = Some(7);
+        assert!(!current_interface(&ip(3), std::slice::from_ref(&host)));
+        assert!(current_interface(&ip(7), std::slice::from_ref(&host)));
+        assert!(current_interface(&ip(0), std::slice::from_ref(&host)));
+        assert!(current_interface(&ip(3), &[]));
+        host.index = None;
+        assert!(current_interface(&ip(3), &[host]));
+    }
 
     #[test]
     fn prefer_attached_subnets_rerank_after_switch_and_preserve_ipv6_scope() {
