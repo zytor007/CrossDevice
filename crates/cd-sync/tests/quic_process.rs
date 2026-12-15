@@ -428,7 +428,20 @@ async fn rapid_consent_cycles_reject_stale_decisions_and_simultaneous_take() {
     let (a, b) = pair(&alice, &bob, true).await;
     let (mut ctl, mut dst) = input_pair(&alice, &bob, &a, &b, &[]).await;
 
-    for serial in 1..=3 {
+    async fn verify_local(peer: &mut Peer, serial: u64) {
+        // The other side's release can be handled before our own take.
+        // In that case the local no-op take acknowledges the same serial
+        // once more. Use a rejected input as a barrier on each stdin.
+        peer.answer("text stale").await;
+        let line = peer.field("").await;
+        if line == format!("STATE local {serial}") {
+            peer.field("IGNORED ").await;
+        } else {
+            assert!(line.starts_with("IGNORED "), "unexpected response: {line}");
+        }
+    }
+
+    for serial in 1..=30 {
         ctl.answer("handoff").await;
         both_state(&mut ctl, &mut dst, &format!("pending {serial}")).await;
 
@@ -454,6 +467,10 @@ async fn rapid_consent_cycles_reject_stale_decisions_and_simultaneous_take() {
                 // between them, then verify that local control is restored.
                 tokio::join!(ctl.answer("take"), dst.answer("take"));
                 both_state(&mut ctl, &mut dst, &format!("local {serial}")).await;
+                tokio::join!(
+                    verify_local(&mut ctl, serial),
+                    verify_local(&mut dst, serial)
+                );
             }
         }
 
@@ -465,13 +482,13 @@ async fn rapid_consent_cycles_reject_stale_decisions_and_simultaneous_take() {
 
     // A stale decision from the prior session must not affect the next one.
     ctl.answer("handoff").await;
-    both_state(&mut ctl, &mut dst, "pending 4").await;
-    dst.answer("accept 3").await;
+    both_state(&mut ctl, &mut dst, "pending 31").await;
+    dst.answer("accept 30").await;
     dst.field("IGNORED ").await;
-    dst.answer("accept 4").await;
-    both_state(&mut ctl, &mut dst, "remote 4").await;
+    dst.answer("accept 31").await;
+    both_state(&mut ctl, &mut dst, "remote 31").await;
     dst.answer("take").await;
-    both_state(&mut ctl, &mut dst, "local 4").await;
+    both_state(&mut ctl, &mut dst, "local 31").await;
 
     tokio::join!(ctl.exit(true), dst.exit(true));
 }

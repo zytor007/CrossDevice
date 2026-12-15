@@ -559,6 +559,11 @@ pub async fn run_session(
                             send_frame(&mut send, &Frame::End).await?;
                             send.finish().map_err(TransportError::from)?;
                             let _ = timeout(LIVENESS, session.connection.closed()).await;
+                        } else {
+                            // The peer may have initiated shutdown independently.
+                            // Its End alone does not acknowledge ours. Keep QUIC
+                            // alive long enough to deliver our final stream bytes.
+                            let _ = timeout(LIVENESS, send.stopped()).await;
                         }
                         break;
                     }
