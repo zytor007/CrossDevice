@@ -13,8 +13,9 @@
 - 当前源码的等待批准位置预览已接入 macOS、Linux 和 Windows 输入入口。预览绑定交接序号，失焦、撤回和旧回执不会恢复控制。
 - 位置预览在死区或无重叠区域会保留最后一个有效映射，重新进入有效边缘后继续更新。Rust 回归测试覆盖该路径和获批后迟到预览不改写已建立的落点。
 - Debian 13 arm64 容器用当前 release helper 运行 `linux/test.sh`、`linux/test-wayland.sh` 和 `python3 tools/interop.py --rounds 3`。三轮双向结果为 228 次 helper 启动、72 次 UDP 重绑定，17,563,648 字节文件均从 1,048,576 字节恢复，摘要和回执匹配。
-- 当前 GTK 截图另存于 `target/interoperability/1215-stability/screenshots/`。bridge 网络的跨容器 GTK 旧脚本地址假设不适用，本轮用容器内隔离流程完成窗口和协议验证。
+- 当前 GTK 截图另存于 `target/interoperability/006c653/screenshots/`。bridge 网络的跨容器 GTK 旧脚本地址假设不适用，本轮用容器内隔离流程完成窗口和协议验证。
 - Windows 当前源码已在 Debian arm64 容器交叉构建 `x86_64-pc-windows-gnu` release helper。该 PE 文件未执行，不能代表 Windows 原生通过。
+- 提交后重新构建的测试包在 `target/interoperability/006c653/`，包含 macOS arm64、Debian arm64 和 Windows GNU helper。总清单为 `SHA256SUMS-all.txt`，未包含未重建的 Windows WPF 应用或任何实体设备产物。
 
 ## 本轮复测
 

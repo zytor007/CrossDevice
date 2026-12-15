@@ -2,7 +2,7 @@
 
 上一轮开发交接标识为 `0f28da7`，压力测试驱动对应 `6842132`。
 
-本轮源代码从上一轮 `3abcf0c4caef22d53cce9743b483719b76ad4202` 开始，新增等待批准期间的位置预览，并在本地完成 macOS 与 Debian arm64 的当前源码验证。Windows 原生验证仍受外部环境限制。
+本轮源代码从上一轮 `3abcf0c4caef22d53cce9743b483719b76ad4202` 开始，最终提交为 `006c653872ab87daf9bf495daad2ba54cb513c3f`。本轮新增等待批准期间的位置预览，并在本地完成 macOS 与 Debian arm64 的当前源码验证。Windows 原生验证仍受外部环境限制。
 
 ## 本轮当前源码验证
 
@@ -20,15 +20,16 @@
 
 ### 当前包和截图
 
-- macOS arm64 包和清单位于 `target/interoperability/1215-stability/macos-arm64/`。
-- Debian arm64 包和清单位于 `target/interoperability/1215-stability/linux-arm64/`。
-- Windows GNU helper 及归档位于 `target/interoperability/1215-stability/windows-gnu/` 和 `target/interoperability/1215-stability/cd-peer-windows-x86_64-gnu.zip`。
-- 当前 GTK 窗口截图位于 `target/interoperability/1215-stability/screenshots/gtk-inbox.png` 和 `target/interoperability/1215-stability/screenshots/gtk-send.png`。
+- macOS arm64 包和清单位于 `target/interoperability/006c653/macos-arm64/`。
+- Debian arm64 包和清单位于 `target/interoperability/006c653/linux-arm64/`。
+- Windows GNU helper 及归档位于 `target/interoperability/006c653/windows-gnu/`。
+- 当前 GTK 窗口截图位于 `target/interoperability/006c653/screenshots/gtk-inbox.png` 和 `target/interoperability/006c653/screenshots/gtk-send.png`。
+- 总 SHA-256 清单位于 `target/interoperability/006c653/SHA256SUMS-all.txt`，包边界说明位于同目录 `README.txt`。
 - `tools/gtk_interop.py --docker` 在 bridge 网络中会把容器地址和宿主回环地址混用，本轮保留了该工具的失败日志。改用容器内同网段的隔离流程后，配对、文件收发、重名保护和窗口截图通过。
 
 ### 外部阻塞
 
-GitHub Actions 运行 [49443928911](https://github.com/zytor007/CrossDevice/actions/runs/49443928911) 的 macOS、Linux 和 Windows 作业均未分配 runner，GitHub 报告账户因账单问题被锁定。macOS arm64 还提示 runner 容量排队。本机没有 `dotnet`、`pwsh`、Windows 虚拟机或实体 Windows runner，因此 MSVC、WPF 原生窗口、文件和目录选择器、托盘、混合 DPI、负坐标、多显示器和不同磁盘卷的 Windows 验证未完成。
+GitHub Actions 最新运行 [49465325896](https://github.com/zytor007/CrossDevice/actions/runs/49465325896) 的 macOS、Linux 和 Windows 作业均未分配 runner，三个 job 均为零步骤失败，GitHub 报告账户因账单问题被锁定。本机没有 `dotnet`、`pwsh`、Windows 虚拟机或实体 Windows runner，因此 MSVC、WPF 原生窗口、文件和目录选择器、托盘、混合 DPI、负坐标、多显示器和不同磁盘卷的 Windows 验证未完成。
 
 0.2.0 尚未发布，系统级输入保持关闭。三组实体局域网和原生 Windows 尚未验收。
 
