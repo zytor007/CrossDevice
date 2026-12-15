@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 import fcntl
 import json
+import math
 import sys
 import os
 from pathlib import Path
@@ -102,6 +103,62 @@ def save_settings(path, data):
             temp.unlink(missing_ok=True)
 
 
+class LayoutPreview:
+    """Scaled screen rectangles, using the same millimetres as Placement.resolve."""
+
+    width, height = 420, 192
+
+    def __init__(self, source, target):
+        def size(d):
+            if not d:
+                return 160, 100
+            if d.get("mm_w") and d.get("mm_h"):
+                return d["mm_w"], d["mm_h"]
+            return d["width"] * 25.4 / 96, d["height"] * 25.4 / 96
+
+        def bound(a, b):
+            return max(a + b, 1.5 * a + 0.5 * b)
+
+        w, h = size(source)
+        u, v = size(target or source)
+        k = min((self.width - 32) / bound(w, u), (self.height - 32) / bound(h, v))
+        self.local = w * k, h * k
+        self.other = u * k, v * k
+        self.gap = (w + u) * k / 2 + 8, (h + v) * k / 2 + 8
+
+    def delta(self, side, offset):
+        w, h = self.local
+        x, y = self.gap
+        if side in (0, 2):
+            return (-x if side == 0 else x), h * offset / 100
+        return w * offset / 100, (-y if side == 1 else y)
+
+    def positions(self, side, offset):
+        def axis(size, a, b, d):
+            center = (size - min(-a / 2, d - b / 2) - max(a / 2, d + b / 2)) / 2
+            return center - a / 2, center + d - b / 2
+
+        dx, dy = self.delta(side, offset)
+        x, u = axis(self.width, self.local[0], self.other[0], dx)
+        y, v = axis(self.height, self.local[1], self.other[1], dy)
+        return (x, y), (u, v)
+
+    def snap(self, current, x, y):
+        def candidate(side):
+            shift = 100 * (y / self.local[1] if side in (0, 2) else x / self.local[0])
+            shift = max(-100, min(100, shift))
+            u, v = self.delta(side, shift)
+            # Prefer the current side near a corner.
+            return (
+                math.hypot(x - u, y - v) - (4 if side == current else 0),
+                side,
+                int(shift + math.copysign(0.5, shift)),
+            )
+
+        _, side, offset = min(map(candidate, range(4)))
+        return side, offset
+
+
 @dataclass
 class Draft:
     path: Path
@@ -188,6 +245,8 @@ def style():
     .cd-content .drop:drop(active) { background: alpha(#319684,0.2); }
     .cd-content list { background: transparent; }
     .cd-content list > row { padding: 8px 6px; border-radius: 6px; }
+    .cd-content .screen-local { border-radius: 6px; background: alpha(currentColor,0.10); }
+    .cd-content .screen-remote { border-radius: 6px; color: white; background: #175b58; }
     .cd-content .error { color: @error_color; }
     .cd-content .saved { color: #319684; font-weight: bold; }
     """)
@@ -255,9 +314,11 @@ class Workspace(Gtk.ApplicationWindow):
             label.set_selectable(True)
         self.pages = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.nav = {}
+        self.brand_label = Gtk.Label(label="CrossDevice")
+        self.brand_label.add_css_class("title-3")
         brand = row(
-            Gtk.Image(file=str(Path(__file__).with_suffix(".svg")), pixel_size=42),
-            text("CrossDevice", "title-2"),
+            Gtk.Image(file=str(Path(__file__).with_suffix(".svg")), pixel_size=36),
+            self.brand_label,
         )
         brand.set_margin_bottom(20)
         sidebar = row(brand, vertical=True)
@@ -406,19 +467,22 @@ class Workspace(Gtk.ApplicationWindow):
         self.edge.set_hexpand(True)
         self.edge.set_value(50)
         self.edge.set_draw_value(True)
-        self.screen_rows = Gtk.Grid(
-            column_spacing=8, row_spacing=6, halign=Gtk.Align.CENTER
+        self.screen_rows = Gtk.Fixed(
+            halign=Gtk.Align.CENTER,
+            width_request=LayoutPreview.width,
+            height_request=LayoutPreview.height,
         )
-        self.remote_screen = Gtk.Button()
-        self.remote_screen.set_size_request(130, 44)
-        self.remote_screen.add_css_class("suggested-action")
-        self.home_screen = Gtk.Button(label=tr("This device", "本机"), sensitive=False)
-        self.home_screen.set_size_request(130, 44)
-        self.screen_rows.attach(self.home_screen, 1, 1, 1, 1)
-        for x, y in ((0, 0), (2, 2)):
-            spacer = Gtk.Box(width_request=130, height_request=44)
-            self.screen_rows.attach(spacer, x, y, 1, 1)
+        self.remote_screen = Gtk.Label(ellipsize=Pango.EllipsizeMode.END)
+        self.remote_screen.add_css_class("screen-remote")
+        self.remote_screen.set_cursor_from_name("move")
+        self.home_screen = Gtk.Label(
+            label=tr("This device", "本机"), ellipsize=Pango.EllipsizeMode.END
+        )
+        self.home_screen.add_css_class("screen-local")
+        self.screen_rows.put(self.home_screen, 0, 0)
+        self.screen_rows.put(self.remote_screen, 0, 0)
         drag = Gtk.GestureDrag()
+        drag.connect("drag-update", self.drag_screen)
         drag.connect("drag-end", self.move_screen)
         self.remote_screen.add_controller(drag)
         self.status["layout"] = text("", "dim-label")
@@ -427,7 +491,7 @@ class Workspace(Gtk.ApplicationWindow):
             widget.connect("value-changed", self.clear_mapping)
         self.offset.connect("value-changed", lambda *_: self.place_screen())
         for widget in [self.choose_screen, self.target_screen]:
-            widget.connect("notify::selected", self.clear_mapping)
+            widget.connect("notify::selected", lambda *_: self.place_screen())
         self.refresh_monitors()
         self.target_row = row(Gtk.Label(label=tr("Peer", "对端")), self.target_screen)
         self.layout_box = section(
@@ -496,7 +560,8 @@ class Workspace(Gtk.ApplicationWindow):
     def restore_screen(self):
         peer = self.layout_peer()
         self.layout_box.set_visible(bool(peer))
-        self.remote_screen.set_label(self.label(peer)[:12] if peer else "—")
+        self.remote_screen.set_label(self.label(peer) if peer else "—")
+        self.remote_screen.set_tooltip_text(self.remote_screen.get_label())
         info = self.contacts.get(peer, {})
 
         def number(name, maximum, default=0):
@@ -594,29 +659,43 @@ class Workspace(Gtk.ApplicationWindow):
                 [self.describe_screen(d, i) for i, d in enumerate(samples)]
             )
         )
-        self.clear_mapping()
+        self.place_screen()
 
     def place_screen(self):
-        if self.remote_screen.get_parent():
-            self.screen_rows.remove(self.remote_screen)
-        x, y = [(0, 1), (1, 0), (2, 1), (1, 2)][self.direction.get_selected()]
-        v = self.offset.get_value() / 100
-        self.remote_screen.set_margin_top(round(max(0, v) * 44) if x != 1 else 0)
-        self.remote_screen.set_margin_bottom(round(max(0, -v) * 44) if x != 1 else 0)
-        self.remote_screen.set_margin_start(round(max(0, v) * 130) if x == 1 else 0)
-        self.remote_screen.set_margin_end(round(max(0, -v) * 130) if x == 1 else 0)
-        self.screen_rows.attach(self.remote_screen, x, y, 1, 1)
         self.clear_mapping()
+        local = self.choose_screen.get_selected()
+        remote = self.target_screen.get_selected()
+        self.preview = LayoutPreview(
+            self.samples[local] if local < len(self.samples) else None,
+            self.remote_samples[remote] if remote < len(self.remote_samples) else None,
+        )
+        home, peer = self.preview.positions(
+            self.direction.get_selected(), self.offset.get_value()
+        )
+        self.peer_origin = peer
+        for widget, size, point in [
+            (self.home_screen, self.preview.local, home),
+            (self.remote_screen, self.preview.other, peer),
+        ]:
+            widget.set_size_request(max(1, round(size[0])), max(1, round(size[1])))
+            self.screen_rows.move(widget, *point)
+
+    def drag_screen(self, _, dx, dy):
+        x, y = self.peer_origin
+        w, h = self.preview.other
+        self.screen_rows.move(
+            self.remote_screen,
+            max(0, min(self.preview.width - w, x + dx)),
+            max(0, min(self.preview.height - h, y + dy)),
+        )
 
     def move_screen(self, _, dx, dy):
-        x, y = [(-138, 0), (0, -50), (138, 0), (0, 50)][self.direction.get_selected()]
-        v = self.offset.get_value() / 100
-        x, y = x + dx + (130 * v if not x else 0), y + dy + (44 * v if not y else 0)
-        vertical = abs(x / 138) > abs(y / 50)
-        self.direction.set_selected(
-            (0 if x < 0 else 2) if vertical else (1 if y < 0 else 3)
-        )
-        self.offset.set_value(round(100 * (y / 44 if vertical else x / 130)))
+        side = self.direction.get_selected()
+        x, y = self.preview.delta(side, self.offset.get_value())
+        new, offset = self.preview.snap(side, x + dx, y + dy)
+        self.direction.set_selected(new)
+        self.offset.set_value(offset)
+        self.screen_rows.move(self.remote_screen, *self.peer_origin)
 
     def preview_screen(self):
         peer = self.layout_peer()

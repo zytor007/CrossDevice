@@ -53,6 +53,24 @@ struct WorkspaceCheck {
         try until("读取身份") { !a.refreshing && !b.refreshing }
         try check(!a.identity.isEmpty && !b.identity.isEmpty && a.identity != b.identity, "两份独立身份")
         try check(a.peers.isEmpty && b.peers.isEmpty, "首次打开没有预置设备")
+        let wide = ScreenSample(x: -1440, y: 0, width: 1440, height: 900, pixels_w: 2880, pixels_h: 1800,
+                                scale: 2, mm_w: 480, mm_h: 300, rotation: 0)
+        let tall = ScreenSample(x: 0, y: -120, width: 1080, height: 1920, pixels_w: 1350, pixels_h: 2400,
+                                scale: 1.25, mm_w: 270, mm_h: 480, rotation: 90)
+        let layout = LayoutPreview(wide, tall, canvas: CGSize(width: 410, height: 206))
+        try check(abs(layout.local.width - layout.other.height) < 0.01, "按实际毫米缩放横屏和竖屏")
+        for side in ["left", "right", "top", "bottom"] {
+            for offset in [-100.0, -20.0, 0.0, 25.0, 100.0] {
+                let delta = layout.delta(side, offset)
+                let o = layout.origin(delta)
+                try check(abs(o.width + delta.width) + layout.other.width / 2 <= 205 &&
+                          abs(o.height + delta.height) + layout.other.height / 2 <= 103, "极限偏移不裁切")
+                let snap = layout.snap(delta, from: side)
+                try check(snap.0 == side && snap.1 == offset, "拖动和预览使用相同坐标")
+            }
+        }
+        try check(layout.snap(layout.delta("left", 15), from: "right") == ("left", 15), "拖到另一侧")
+        print("通过 · 横竖屏预览比例、四向拖动及极限偏移")
         let routes = ["192.0.2.5:49181", "[fe80::1%3]:49181"]
         let nearby = Nearby.Candidate(id: "1", name: "Studio", platform: "Linux", service: "files",
                                       fingerprint: b.identity, address: routes[0], addresses: routes)

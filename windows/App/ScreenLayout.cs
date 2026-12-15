@@ -86,7 +86,8 @@ public partial class MainWindow
         PreviewBox.Visibility = device == null ? Visibility.Collapsed : Visibility.Visible;
         if (device == null) return;
         device = settings.Devices.GetValueOrDefault(device.Fingerprint) ?? device;
-        RemoteTile.Text = device.Alias != "" ? device.Alias : device.Name;
+        TileName.Text = device.Alias != "" ? device.Alias : device.Name;
+        RemoteTile.ToolTip = TileName.Text;
         var route = device.Route?.revision == revision ? device.Route : null;
         ScreenSide.SelectedIndex = Math.Clamp(device.Side,0,3);
         DeadZone.Value = device.Dead;
@@ -97,16 +98,25 @@ public partial class MainWindow
         PlaceTile();
     }
 
+    private LayoutPreview? preview;
+    private Point grab;
+
     private void PlaceTile()
     {
         if (ScreenSide.SelectedIndex < 0) return;
         ClearEdge();
-        RemoteTile.RenderTransform = ScreenSide.SelectedIndex % 2 == 0
-            ? new System.Windows.Media.TranslateTransform(0, ScreenOffset.Value * 0.48)
-            : new System.Windows.Media.TranslateTransform(ScreenOffset.Value * 1.34, 0);
-        Grid.SetColumn(RemoteTile, new[]{0,1,2,1}[ScreenSide.SelectedIndex]);
-        Grid.SetRow(RemoteTile, new[]{1,0,1,2}[ScreenSide.SelectedIndex]);
-        LayoutHint.Text = "";
+        if (RemoteTile.IsMouseCaptured) RemoteTile.ReleaseMouseCapture();
+        preview = new(MonitorList.SelectedItem as MonitorSample, RemoteList.SelectedItem as MonitorSample,
+            ScreenGrid.Width, ScreenGrid.Height, ScreenSide.SelectedIndex, ScreenOffset.Value);
+        static void Place(Border tile, LayoutPreview.Tile rect)
+        {
+            tile.Width = rect.Width;
+            tile.Height = rect.Height;
+            Canvas.SetLeft(tile, rect.X);
+            Canvas.SetTop(tile, rect.Y);
+        }
+        Place(LocalTile, preview.Local);
+        Place(RemoteTile, preview.Other);
     }
 
     private void InvalidateSample(object sender, RoutedEventArgs e)
@@ -114,18 +124,31 @@ public partial class MainWindow
         if (IsLoaded) PlaceTile();
     }
 
-    private void GrabScreen(object sender,MouseButtonEventArgs e) => RemoteTile.CaptureMouse();
+    private void GrabScreen(object sender, MouseButtonEventArgs e)
+    {
+        grab = e.GetPosition(ScreenGrid);
+        RemoteTile.CaptureMouse();
+    }
+
+    private void DragScreen(object sender, MouseEventArgs e)
+    {
+        if (!RemoteTile.IsMouseCaptured) return;
+        var delta = e.GetPosition(ScreenGrid) - grab;
+        RemoteTile.RenderTransform = new System.Windows.Media.TranslateTransform(delta.X, delta.Y);
+    }
+
+    private void ReleaseScreen(object sender, MouseEventArgs e) =>
+        RemoteTile.RenderTransform = System.Windows.Media.Transform.Identity;
 
     private void PositionScreen(object sender, MouseButtonEventArgs e)
     {
         if (!RemoteTile.IsMouseCaptured) return;
+        var delta = e.GetPosition(ScreenGrid) - grab;
         RemoteTile.ReleaseMouseCapture();
-        var p = e.GetPosition(ScreenGrid);
-        var x = p.X-ScreenGrid.ActualWidth/2;
-        var y = p.Y-ScreenGrid.ActualHeight/2;
-        var vertical = Math.Abs(x / 140) > Math.Abs(y / 54);
-        ScreenSide.SelectedIndex = vertical ? (x<0 ? 0 : 2) : (y<0 ? 1 : 3);
-        ScreenOffset.Value = Math.Clamp(Math.Round(vertical ? y / 0.48 : x / 1.34),-100,100);
+        if (preview is null) return;
+        var (side, offset) = preview.Snap(delta.X, delta.Y);
+        ScreenSide.SelectedIndex = side;
+        ScreenOffset.Value = offset;
     }
 
     private void DisableEdge(object sender, RoutedEventArgs e) => ClearEdge();

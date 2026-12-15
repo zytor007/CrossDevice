@@ -14,6 +14,21 @@ static async Task Failed(Task job)
 }
 static TaskCompletionSource<string> Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+var landscape = new MonitorSample(-1440, 0, 1440, 900, 2880, 1800, 2, 480, 300, 0);
+var portrait = new MonitorSample(0, -120, 1080, 1920, 1350, 2400, 1.25, 270, 480, 90);
+for (int side = 0; side < 4; side++)
+    foreach (var shift in new[] { -100, -20, 0, 25, 100 })
+    {
+        var layout = new LayoutPreview(landscape, portrait, 420, 192, side, shift);
+        Check(Math.Abs(layout.Local.Width - layout.Other.Height) < 0.01, "physical scale");
+        foreach (var tile in new[] { layout.Local, layout.Other })
+            Check(tile.X >= 0 && tile.Y >= 0 && tile.X + tile.Width <= 420 && tile.Y + tile.Height <= 192, "tile bounds");
+        Check(layout.Snap(0, 0) == (side, shift), "stable side and offset on click");
+    }
+var estimate = new LayoutPreview(landscape with { mm_w = null, mm_h = null }, null, 420, 192, 2, 0);
+Check(estimate.Local.Width == estimate.Other.Width && estimate.Snap(-270, 0) == (0, 0), "drag across estimated layout");
+Console.WriteLine("Desktop: mixed scale layout, portrait, four edges and extreme offsets passed");
+
 var executable = Path.GetFullPath(args.Single());
 var temp = Directory.CreateTempSubdirectory("CrossDevice-test-");
 try

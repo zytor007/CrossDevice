@@ -24,14 +24,6 @@ struct ScreenLayout: View {
         ScreenRoute(revision: run?.revision ?? "", side: side, source: source, target: target,
                     offset: Int(shift), dead: dead, position: Int(position))
     }
-    private var delta: CGSize {
-        switch side {
-        case "left": return CGSize(width: -138, height: shift * 0.56)
-        case "top": return CGSize(width: shift * 1.24, height: -68)
-        case "bottom": return CGSize(width: shift * 1.24, height: 68)
-        default: return CGSize(width: 138, height: shift * 0.56)
-        }
-    }
     private func refresh() {
         displays = ScreenSample.current()
         let saved = desk.store.devices[peer]
@@ -82,19 +74,26 @@ struct ScreenLayout: View {
         } catch { result = "无法预览此布局" }
     }
     private var canvas: some View {
-        ZStack {
-            tile("本机 \(source + 1)", Ink.muted)
-            tile("\(desk.label(peer)) · \(target + 1)", Ink.green)
-                .offset(delta).offset(drag)
-                .gesture(DragGesture(coordinateSpace: .global).onChanged { drag = $0.translation }.onEnded { move in
-                    let x = delta.width + move.translation.width
-                    let y = delta.height + move.translation.height
-                    let vertical = abs(x / 138) > abs(y / 68)
-                    side = vertical ? (x < 0 ? "left" : "right") : (y < 0 ? "top" : "bottom")
-                    shift = min(100, max(-100, (vertical ? y / 0.56 : x / 1.24).rounded()))
-                    drag = .zero
-                })
-        }.frame(maxWidth: .infinity).frame(height: 206).background(Ink.well, in: RoundedRectangle(cornerRadius: 10)).clipped()
+        GeometryReader { geo in
+            let layout = LayoutPreview(displays.indices.contains(source) ? displays[source] : nil,
+                                       remote.indices.contains(target) ? remote[target] : nil, canvas: geo.size)
+            let delta = layout.delta(side, shift)
+            let origin = layout.origin(delta)
+            ZStack {
+                tile("本机 \(source + 1)", Ink.muted, layout.local)
+                tile("\(desk.label(peer)) · \(target + 1)", Ink.green, layout.other)
+                    .offset(drag)
+                    .gesture(DragGesture(coordinateSpace: .global).onChanged { drag = $0.translation }.onEnded { move in
+                        let drop = CGSize(width: delta.width + move.translation.width,
+                                          height: delta.height + move.translation.height)
+                        let placement = layout.snap(drop, from: side)
+                        side = placement.0
+                        shift = placement.1
+                        drag = .zero
+                    })
+                    .offset(delta)
+            }.frame(width: geo.size.width, height: geo.size.height).offset(origin)
+        }.frame(height: 206).background(Ink.well, in: RoundedRectangle(cornerRadius: 10)).clipped()
     }
     private func selector(_ label: String, _ samples: [ScreenSample], _ choice: Binding<Int>) -> some View {
         HStack {
@@ -173,9 +172,10 @@ struct ScreenLayout: View {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in refresh() }
             .onDisappear { job?.stop() }
     }
-    private func tile(_ name: String, _ color: Color) -> some View {
+    private func tile(_ name: String, _ color: Color, _ size: CGSize) -> some View {
         Text(name).font(.callout.weight(.semibold)).lineLimit(1).padding(.horizontal, 6)
-            .frame(width: 124, height: 56).background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
+            .minimumScaleFactor(0.7).frame(width: size.width, height: size.height).clipped().help(name)
+            .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(color, lineWidth: 1.5))
     }
 }

@@ -239,3 +239,62 @@ func errorAdvice(_ raw: String, action: Action?) -> String {
     if raw.contains("便笺") { return raw }
     return "操作未完成，请检查设备状态和所选位置后重试。"
 }
+
+// Match Placement::resolve. Reported millimetres are already in display
+// orientation. The fallback uses logical units at 96 DPI on both sides.
+struct LayoutPreview {
+    let local, other: CGSize
+    private var gapX: Double { (local.width + other.width) / 2 + 8 }
+    private var gapY: Double { (local.height + other.height) / 2 + 8 }
+
+    init(_ source: ScreenSample?, _ target: ScreenSample?, canvas: CGSize) {
+        func size(_ s: ScreenSample?) -> CGSize {
+            guard let s else { return CGSize(width: 160, height: 100) }
+            if let w = s.mm_w, let h = s.mm_h, w > 0, h > 0 { return CGSize(width: w, height: h) }
+            return CGSize(width: Double(max(1, s.width)) * 25.4 / 96,
+                          height: Double(max(1, s.height)) * 25.4 / 96)
+        }
+        let a = size(source), b = size(target ?? source)
+        func bound(_ a: Double, _ b: Double) -> Double { max(a + b, 1.5 * a + 0.5 * b) }
+        let scale = min(max(1, canvas.width - 32) / bound(a.width, b.width),
+                        max(1, canvas.height - 32) / bound(a.height, b.height))
+        local = CGSize(width: a.width * scale, height: a.height * scale)
+        other = CGSize(width: b.width * scale, height: b.height * scale)
+    }
+
+    func delta(_ side: String, _ shift: Double) -> CGSize {
+        switch side {
+        case "left", "right":
+            return CGSize(width: side == "left" ? -gapX : gapX, height: local.height * shift / 100)
+        default:
+            return CGSize(width: local.width * shift / 100, height: side == "top" ? -gapY : gapY)
+        }
+    }
+
+    func origin(_ delta: CGSize) -> CGSize {
+        func center(_ a: Double, _ b: Double, _ d: Double) -> Double {
+            -(min(-a/2, d-b/2) + max(a/2, d+b/2)) / 2
+        }
+        return CGSize(width: center(local.width, other.width, delta.width),
+                      height: center(local.height, other.height, delta.height))
+    }
+
+    func snap(_ drop: CGSize, from current: String) -> (String, Double) {
+        // Project onto each allowed segment. At a corner, keep the current
+        // side unless another edge is closer by more than four points.
+        func candidate(_ side: String) -> (Double, Double) {
+            let vertical = side == "left" || side == "right"
+            let shift = min(100, max(-100, 100 * (vertical ? drop.height / local.height : drop.width / local.width)))
+            let near = delta(side, shift)
+            return (hypot(drop.width - near.width, drop.height - near.height), shift.rounded())
+        }
+        var best = current
+        var (distance, offset) = candidate(best)
+        distance -= 4
+        for side in ["left", "top", "right", "bottom"] where side != current {
+            let (d, v) = candidate(side)
+            if d < distance { best = side; distance = d; offset = v }
+        }
+        return (best, offset)
+    }
+}

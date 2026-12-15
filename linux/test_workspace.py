@@ -7,7 +7,7 @@ import socket
 from tempfile import TemporaryDirectory
 import time
 
-from crossdevice import GLib, Gtk, Gdk, Gio, Workspace, tr, style
+from crossdevice import GLib, Gtk, Gdk, Gio, Workspace, tr, style, LayoutPreview
 
 
 def until(condition, *windows):
@@ -55,6 +55,19 @@ def pair(a, b, approve):
 
 
 def check(peer, root):
+    layout = LayoutPreview(dict(mm_w=480, mm_h=300), dict(mm_w=270, mm_h=480))
+    assert layout.local[0] == layout.other[1]
+    for side in range(4):
+        for offset in (-100, -20, 0, 25, 100):
+            assert layout.snap(side, *layout.delta(side, offset)) == (side, offset)
+            for (x, y), (w, h) in zip(
+                layout.positions(side, offset),
+                (layout.local, layout.other),
+                strict=True,
+            ):
+                assert 0 <= x <= layout.width - w and 0 <= y <= layout.height - h
+    assert layout.snap(2, *layout.delta(0, 15)) == (0, 15)
+    print("GTK: portrait, landscape, four sides and extreme offsets passed")
     app = Gtk.Application()
     app.register()
     style()
@@ -69,8 +82,10 @@ def check(peer, root):
             "127.0.0.1:0",
             "127.0.0.1:0",
         )
+        w.set_default_size(800, 550)
         w.present()
-        until(lambda: w.pages.is_sensitive(), w)
+        until(lambda: w.pages.is_sensitive() and w.get_width() > 0, w)
+        assert w.brand_label.get_layout().get_line_count() == 1
         return w
 
     a = open_window("Studio A")
@@ -292,6 +307,7 @@ def check(peer, root):
             "GTK: discovery toggle, suggested route, manual override and shutdown passed"
         )
         a.go("control")
+        a.drag_screen(None, -270, 0)
         a.move_screen(None, -270, 0)
         assert a.direction.get_selected() == 0
         a.preview_screen()

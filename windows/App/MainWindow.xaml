@@ -272,12 +272,15 @@
               <ComboBox x:Name="MonitorList" SelectionChanged="InvalidateSample"/>
               <ComboBox x:Name="RemoteList" Margin="0,6" SelectionChanged="InvalidateSample" Visibility="Collapsed"/>
               <TextBlock Style="{StaticResource Hint}" x:Name="ScreenMode" Text="未交换布局或对方为旧版，按同尺寸估算。"/>
-              <Grid x:Name="ScreenGrid" Width="420" Height="162" Margin="0,8">
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                <TextBlock Grid.Row="1" Grid.Column="1" Margin="3" Padding="8,12" TextAlignment="Center" Text="本机" Background="#25448187"/>
-                <TextBlock x:Name="RemoteTile" MouseLeftButtonDown="GrabScreen" MouseLeftButtonUp="PositionScreen" Cursor="SizeAll" Margin="3" Padding="8,12" TextAlignment="Center" TextTrimming="CharacterEllipsis" Background="#3152B08C"/>
-              </Grid>
+              <Canvas x:Name="ScreenGrid" Width="420" Height="192" Margin="0,8" ClipToBounds="True">
+                <Border x:Name="LocalTile" CornerRadius="6" Background="#25448187">
+                  <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Text="本机" TextTrimming="CharacterEllipsis"/>
+                </Border>
+                <Border x:Name="RemoteTile" CornerRadius="6" Background="#3152B08C" Cursor="SizeAll"
+                        MouseLeftButtonDown="GrabScreen" MouseMove="DragScreen" MouseLeftButtonUp="PositionScreen" LostMouseCapture="ReleaseScreen">
+                  <TextBlock x:Name="TileName" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Border>
+              </Canvas>
               <WrapPanel>
                 <ComboBox x:Name="ScreenSide" MinWidth="88" SelectionChanged="InvalidateSample">
                   <ComboBoxItem Content="左侧"/><ComboBoxItem Content="上方"/><ComboBoxItem Content="右侧"/><ComboBoxItem Content="下方"/>
