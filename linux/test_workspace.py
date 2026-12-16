@@ -355,6 +355,10 @@ def check(peer, root):
         a.select_file(file)
         a.send.emit("clicked")
         # Drive the real queue row synchronously before the GTK loop reads the helper.
+        assert a.active_status.is_sensitive() and not a.file_actions.get_visible()
+        assert not a.recipient.is_sensitive()
+        a.handle("send", dict(event="preparing", phase="hashing", bytes=2, total=3))
+        assert "66%" in a.active_status.get_text() and a.progress.get_fraction() == 0
         for kind, done, label in [
             ("waiting", 1, tr("Waiting for progress", "等待传输继续")),
             ("progress", 2, tr("Sending…", "正在发送…")),

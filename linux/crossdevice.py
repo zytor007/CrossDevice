@@ -1244,33 +1244,35 @@ class Workspace(Gtk.ApplicationWindow):
         self.list_scroll = scroll(self.file_rows)
         self.list_scroll.set_propagate_natural_height(True)
         self.list_scroll.set_max_content_height(168)
+        self.file_actions = row(
+            self.select,
+            button(tr("Clear", "清空"), self.clear_queue),
+            text(
+                tr(
+                    "Drop files here · 4 GiB per file",
+                    "将文件拖到此处 · 单个文件上限 4 GiB",
+                ),
+                "dim-label",
+            ),
+        )
         self.queue_area = section(
             self.recovery,
-            row(
-                self.select,
-                button(tr("Clear", "清空"), self.clear_queue),
-                text(
-                    tr(
-                        "Drop files here · 4 GiB per file",
-                        "将文件拖到此处 · 单个文件上限 4 GiB",
-                    ),
-                    "dim-label",
-                ),
-            ),
+            self.file_actions,
             self.list_scroll,
         )
         self.queue_area.add_css_class("drop")
         self.queue_area.add_controller(self.drop)
-        self.send_form = row(
-            section(
-                self.peer_label,
-                self.devices,
-                row(
-                    Gtk.Label(label=tr("Remote inbox", "对方收件地址")),
-                    self.destination,
-                    self.routes,
-                ),
+        self.recipient = section(
+            self.peer_label,
+            self.devices,
+            row(
+                Gtk.Label(label=tr("Remote inbox", "对方收件地址")),
+                self.destination,
+                self.routes,
             ),
+        )
+        self.send_form = row(
+            self.recipient,
             self.queue_area,
             vertical=True,
         )
@@ -1359,7 +1361,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.list_scroll.set_visible(bool(self.queue))
         self.send.set_sensitive(any(not item.saved for item in self.queue))
         for item in self.queue:
-            if item.saved:
+            if item.saved or self.current:
                 filename = Gtk.Label(
                     label=item.name,
                     xalign=0,
@@ -1367,13 +1369,13 @@ class Workspace(Gtk.ApplicationWindow):
                     ellipsize=Pango.EllipsizeMode.MIDDLE,
                 )
                 filename.set_tooltip_text(str(item.path))
-                self.file_rows.append(
-                    row(
-                        text("✓", "saved"),
-                        filename,
-                        Gtk.Label(label=item.status),
-                    )
-                )
+                if item is self.current:
+                    icon = Gtk.Image.new_from_icon_name("go-up-symbolic")
+                    self.active_status = label = text(item.status)
+                else:
+                    icon = text("✓", "saved") if item.saved else text("·")
+                    label = text(item.status or tr("Queued", "排队中"))
+                self.file_rows.append(row(icon, filename, label))
                 continue
             name = Gtk.Entry(text=item.name, hexpand=True)
             name.set_tooltip_text(str(item.path))
@@ -1387,8 +1389,6 @@ class Workspace(Gtk.ApplicationWindow):
             line = row(name, send)
             if item.status:
                 label = text(item.status, "dim-label")
-                if item is self.current:
-                    self.active_status = label
                 line = row(line, label, vertical=True)
             self.file_rows.append(line)
 
@@ -2445,7 +2445,6 @@ class Workspace(Gtk.ApplicationWindow):
                 self.inbox_status.set_text(tr("Inbox off", "收件已关闭"))
                 self.incoming.set_fraction(0)
         elif key == "send":
-            self.send_form.set_sensitive(not active)
             self.stop_send.set_visible(active)
             self.pause_send.set_visible(active)
 
@@ -2455,10 +2454,13 @@ class Workspace(Gtk.ApplicationWindow):
         self.device_rows.set_sensitive(
             not any(k in self.jobs for k in ("pair", "forget", "send"))
         )
-        self.send_form.set_sensitive(
-            not any(k in self.jobs for k in ("pair", "forget", "send"))
+        editing = not any(k in self.jobs for k in ("pair", "forget", "send"))
+        self.recipient.set_sensitive(editing)
+        self.queue_area.set_sensitive(
+            not any(k in self.jobs for k in ("pair", "forget"))
         )
-        self.send.set_visible(self.send_form.get_sensitive())
+        self.file_actions.set_visible("send" not in self.jobs)
+        self.send.set_visible(editing)
 
     def run_peer(self, operation, *args):
         key = "pair" if operation == "pair-listen" else operation
