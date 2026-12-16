@@ -12,7 +12,7 @@ import signal
 import sys
 from threading import Event
 from time import monotonic, sleep
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 
 from interop import Device, LARGE, SMALL, Worker, check, digest, pair, read, transfer
 
@@ -67,6 +67,65 @@ def low_space(stack, mount, sender, receiver, a, b, target):
     )
     print(
         f"PASS · cross-volume resume and cleanup, {size} B on {free} B initially free"
+    )
+
+    # Reserve space only on the explicitly selected, bounded test mount.
+    if hasattr(os, "posix_fallocate") and hasattr(signal, "SIGSTOP"):
+        # Keep the first verified file. Use a second, block-aligned fixture
+        # that fits on the remaining volume before competing for its space.
+        block = 1024**2
+        available = shutil.disk_usage(mount).free
+        size = min(16 * block, available // (2 * block) * block)
+        check(size >= 2 * block, "Too little remaining space for the late test")
+        with source.open("r+b") as fixture:
+            fixture.truncate(size)
+        late_space(mount, sender, receiver, a, b, target, size)
+
+
+def late_space(mount, sender, receiver, a, b, target, size):
+    """Let preflight pass, then make final commit fail on the isolated inbox volume."""
+    alias = "保存前空间下降.bin"
+    path = sender.files[LARGE]
+    expected = digest(path)
+    address = b.listen()
+    sender.start("send", address, b.fp, str(path), "--as", alias)
+    first = sender.event("progress")
+    check(first["bytes"] == 0 and first["task"], "Missing initial progress")
+    with TemporaryFile(dir=mount) as reservation:
+        receiver.child.send_signal(signal.SIGSTOP)
+        try:
+            free = shutil.disk_usage(mount).free
+            check(size <= free <= 128 * 1024**2, "Volume size changed")
+            os.posix_fallocate(reservation.fileno(), 0, free - size // 2)
+            remaining = shutil.disk_usage(mount).free
+            check(0 < remaining < size, "Could not simulate capacity drop")
+        finally:
+            receiver.child.send_signal(signal.SIGCONT)
+        for helper in (sender, receiver):
+            check(
+                "insufficient disk space" in helper.event("error")["message"],
+                "Expected late space rejection",
+            )
+            helper.end(False)
+        b.verify()
+        partials = list((target / "profile" / "resume-v1").glob("inc-*"))
+        check(
+            len(partials) == 1 and partials[0].stat().st_size == size,
+            "Missing complete checkpoint",
+        )
+    sender.start("send", b.listen(), b.fp, str(path), "--as", alias)
+    resume = sender.event("progress")
+    check(
+        resume["task"] == first["task"] and resume["bytes"] == size,
+        "Lost completed blocks",
+    )
+    check(a.call("done", "sent", b.fp) == size, "Sender receipt")
+    check(b.call("done", "received", a.fp) == size, "Receiver receipt")
+    b.saved[alias] = expected
+    b.verify()
+    check(not partials[0].exists(), "Retained incoming checkpoint after commit")
+    print(
+        f"PASS · available space dropped to {remaining} B after preflight, {size} B resumed at commit, SHA-256 {expected[1]}"
     )
 
 
