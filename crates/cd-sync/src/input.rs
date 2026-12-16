@@ -596,7 +596,7 @@ pub async fn run_session(
                         Some(Command::Map(selection)) if routing.phase()==Phase::Local => {
                             let placement = exchange.as_ref().and_then(|e| e.select(&selection));
                             let preview = placement.as_ref().and_then(Placement::preview);
-                            routing.placement = placement.filter(|_| preview.is_some() && role==Role::Controller);
+                            routing.placement = placement.filter(|_| preview.as_ref().is_some_and(|p| p.usable.is_some()) && role==Role::Controller);
                             notify(Notice::Mapped(selection.request,routing.placement.as_ref().map(|p| p.side),preview))?;
                             None
                         }

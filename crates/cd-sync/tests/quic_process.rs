@@ -1114,6 +1114,23 @@ async fn screen_consent_revision_edge_landing_and_revocation() {
         assert_eq!(preview["entry"][1], 720);
         assert_eq!(preview["request"], 0); // Unnumbered legacy client.
         let mut numbered: serde_json::Value = serde_json::from_str(&route[4..]).unwrap();
+        for (offset, enabled) in [(76, false), (75, true), (-76, false), (-75, true)] {
+            let mut narrow = numbered.clone();
+            narrow["target"] = json!(0);
+            narrow["offset"] = json!(offset);
+            ctl.answer(&format!("map {narrow}")).await;
+            let result = ctl.json("mapped").await;
+            assert_eq!(result["side"] == "left", enabled, "offset {offset}");
+            assert!(result["entry"].is_null()); // 50% is outside either overlap.
+            assert_eq!(
+                result["usable"],
+                match offset {
+                    75 => json!([77.5, 97.5]),
+                    -75 => json!([2.5, 22.5]),
+                    _ => json!(null),
+                }
+            );
+        }
         numbered["request"] = json!(3);
         ctl.answer("unmap 2").await;
         ctl.answer(&format!("map {numbered}")).await;

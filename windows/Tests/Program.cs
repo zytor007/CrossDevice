@@ -275,7 +275,11 @@ try
     await Control().WaitAsync(TimeSpan.FromSeconds(20));
     Console.WriteLine("Desktop: screen exchange, rotated edge, explicit input consent, pointer, text, take back and port release passed");
     int[]? landing=null;
-    await pa.Run(e=> { if(e.Event=="layout") landing=e.Entry; },"layout",b.Fingerprint,
+    await pa.Run(e=> {
+        if(e.Event!="layout") return;
+        Check(e.Usable is [8,92] && e.LayoutCaption().Contains("可交接"), "usable range");
+        landing=e.Entry;
+    },"layout",b.Fingerprint,
         """{"source":{"width":1440,"height":900,"scale":2},"side":"right","dead":8,"position":50}""");
     Check(landing is [0,450],"display layout");
     var autoAddress = Signal();

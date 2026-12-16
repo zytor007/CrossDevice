@@ -13,6 +13,7 @@ struct PeerEvent: Decodable {
     var phase: String?
     var path: String?
     var entry: [Int]?
+    var usable: [Double]?
     var screens: [ScreenSample]?
     var revision: String?
     var side: String?

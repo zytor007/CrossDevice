@@ -227,8 +227,15 @@ def check(peer, root):
         a.preview_screen()
         a.clear_mapping()
         a.direction.set_selected(0)
+        a.offset.set_value(96)
+        a.preview_screen()
+        until(lambda: not a.map_pending, a)
+        assert a.mapped_side is None
+        assert tr("Reduce the offset", "减小偏移") in a.status["layout"].get_text()
+        a.offset.set_value(10)
         a.preview_screen()
         until(lambda: a.mapped_side == "left", a)
+        assert tr("Usable edge", "可交接") in a.status["layout"].get_text()
         a.try_border(60, 50, 120, 100)
         a.try_border(2, 50, 120, 100)
         phase("pending")
@@ -327,8 +334,9 @@ def check(peer, root):
         a.edge.set_value(1)
         a.preview_screen()
         until(lambda: not a.jobs, a)
-        assert a.status["layout"].get_text() == tr(
-            "Dead zone · no crossing", "死区内，不交接"
+        assert (
+            tr("Preview outside range", "试算点在范围外")
+            in a.status["layout"].get_text()
         )
         a.rename(peer_b, "书房")
         a.local_label.set_text("手提电脑")

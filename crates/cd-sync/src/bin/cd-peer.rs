@@ -198,7 +198,7 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         }
         let layout: cd_sync::input::preview::Placement = serde_json::from_str(&rest[1])?;
         let preview = layout.preview().ok_or("invalid display layout")?;
-        out.event(json!({"event":"layout","fingerprint":rest[0],"entry":preview.entry,"estimated":preview.estimated}));
+        out.event(json!({"event":"layout","fingerprint":rest[0],"entry":preview.entry,"estimated":preview.estimated,"usable":preview.usable}));
         return Ok(());
     }
     if operation == "discover" {

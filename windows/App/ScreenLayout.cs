@@ -171,8 +171,7 @@ public partial class MainWindow
             string label = mappedSide switch { "left" => "左", "top" => "上", "right" => "右", _ => "下" };
             EdgeHint.Text = $"移到{label}侧边缘申请交接 · Esc 立即收回";
         }
-        LayoutHint.Text = ev.Entry is { Length: 2 } xy ?
-            $"落点 ({xy[0]}, {xy[1]})" + (ev.Estimated ? " · 估算" : "") : "死区或无重叠，不交接";
+        LayoutHint.Text = ev.LayoutCaption();
     }
 
     private async void PreviewEdge(object sender,RoutedEventArgs e)
@@ -200,7 +199,7 @@ public partial class MainWindow
             await peer.Run(ev =>
             {
                 if (ev.Event != "layout" || ev.Fingerprint != d.Fingerprint || (InputDevices.SelectedItem as Device) != d || revision.Length != 0 || MonitorList.SelectedItem as MonitorSample != source) return;
-                LayoutHint.Text = ev.Entry is {Length:2} xy ? $"预计落点 ({xy[0]}, {xy[1]})" : "死区内，不交接";
+                LayoutHint.Text = ev.LayoutCaption();
             }, "layout",d.Fingerprint,sample);
         }
         catch (Exception ex) { LayoutHint.Text = ex.Message; }

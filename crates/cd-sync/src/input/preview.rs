@@ -69,18 +69,32 @@ pub struct Placement {
 pub struct Preview {
     pub entry: Option<[u32; 2]>,
     pub estimated: bool,
+    /// Percent of the source edge, after excluding both dead zones.
+    pub usable: Option<[f64; 2]>,
 }
 impl Placement {
     pub fn preview(&self) -> Option<Preview> {
-        let (point, estimated) = self.resolve(f64::from(self.position) / 100.)?;
+        let (layout, length) = self.layout()?;
+        let usable = layout
+            .pair_edges()
+            .into_iter()
+            .find(|pair| pair.segment_of("a", self.side).is_some())
+            .map(|pair| {
+                let margin = pair.overlap_mm() * f64::from(self.dead) / 100.;
+                [pair.overlap_start_mm + margin, pair.overlap_end_mm - margin]
+                    .map(|mm| 100. * mm / length)
+            });
+        let point = self.resolve(layout, length, f64::from(self.position) / 100.)?;
         Some(Preview {
             entry: point.map(|xy| xy.map(|p| p.round() as u32)),
-            estimated,
+            estimated: self.source.mm_w.is_none()
+                || self.target.as_ref().is_none_or(|d| d.mm_w.is_none()),
+            usable,
         })
     }
 
-    fn resolve(&self, fraction: f64) -> Option<(Option<[f64; 2]>, bool)> {
-        if self.dead > 40 || !(0.0..=1.).contains(&fraction) || self.offset.unsigned_abs() > 100 {
+    fn layout(&self) -> Option<(Layout, f64)> {
+        if self.dead > 40 || self.offset.unsigned_abs() > 100 {
             return None;
         }
         let a = self.source.monitor("a")?;
@@ -97,8 +111,17 @@ impl Placement {
             Side::Top => (dx, -bh),
             Side::Bottom => (dx, h),
         };
-        let along = if self.side.is_vertical() { h } else { w } * fraction;
-        let layout = Layout::new(vec![a, b.at(x, y)]);
+        Some((
+            Layout::new(vec![a, b.at(x, y)]),
+            if self.side.is_vertical() { h } else { w },
+        ))
+    }
+
+    fn resolve(&self, layout: Layout, length: f64, fraction: f64) -> Option<Option<[f64; 2]>> {
+        if !(0.0..=1.).contains(&fraction) {
+            return None;
+        }
+        let along = length * fraction;
         let screens = Screens::new(
             layout,
             HashMap::from([("a".into(), "local".into()), ("b".into(), "peer".into())]),
@@ -109,10 +132,7 @@ impl Placement {
                 (f64::from(self.dead)..=100. - f64::from(self.dead)).contains(&(100. * c.overlap_t))
             })
             .map(|(_, c)| [c.target_logical.x, c.target_logical.y]);
-        Some((
-            entry,
-            self.target.is_none() || self.source.mm_w.is_none() || other.mm_w.is_none(),
-        ))
+        Some(entry)
     }
 }
 
@@ -251,7 +271,8 @@ impl Placement {
         } else {
             start[0]
         };
-        let [x, y] = self.resolve(f64::from(along) / 65535.)?.0?;
+        let (layout, length) = self.layout()?;
+        let [x, y] = self.resolve(layout, length, f64::from(along) / 65535.)??;
         let normalize = |p: f64, n: u32| (p * 65535. / f64::from(n)).round() as u16;
         Some(PointerMap {
             start,

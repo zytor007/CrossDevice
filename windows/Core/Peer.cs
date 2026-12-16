@@ -26,8 +26,18 @@ public record PeerEvent(string Event, string Fingerprint = "", string Name = "",
     string Address = "", string Code = "", string Path = "", long Bytes = 0,
     long Total = 0, string Message = "", string Text = "", string Digest = "",
     string Phase = "", ulong Serial = 0, JsonElement Input = default, NearbyDevice[]? Devices = null, long Rate = 0, long? Eta = null, bool Applied = false, int[]? Entry = null,
-    MonitorSample[]? Screens = null, string Revision = "", string? Side = null, bool Valid = false, bool Estimated = false, string Id = "", ulong Request = 0)
+    MonitorSample[]? Screens = null, string Revision = "", string? Side = null, bool Valid = false, bool Estimated = false, string Id = "", ulong Request = 0,
+    double[]? Usable = null)
 {
+    public string LayoutCaption()
+    {
+        if (Usable is not { Length: 2 } span) return "重叠不足，边缘未启用。请减小偏移再保存。";
+        var range = $"可交接 {span[0]:F1}%–{span[1]:F1}%";
+        return Entry is { Length: 2 } xy
+            ? $"{range} · 落点 ({xy[0]}, {xy[1]})" + (Estimated ? " · 估算" : "")
+            : $"{range} · 试算点在范围外";
+    }
+
     public override string ToString() => Event;
 }
 

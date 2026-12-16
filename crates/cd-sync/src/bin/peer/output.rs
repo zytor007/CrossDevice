@@ -53,7 +53,7 @@ impl Output {
     ) {
         self.event(json!({"event":"mapped","request":request,"fingerprint":peer,"side":side,
             "entry":preview.as_ref().and_then(|p|p.entry),"estimated":preview.as_ref().is_some_and(|p|p.estimated),
-            "valid":preview.is_some()}));
+            "usable":preview.as_ref().and_then(|p|p.usable),"valid":preview.is_some()}));
     }
     pub fn line(self, event: Value, terminal: Arguments<'_>) {
         if self.events {

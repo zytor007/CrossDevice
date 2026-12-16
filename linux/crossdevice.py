@@ -255,6 +255,21 @@ def style():
     )
 
 
+def layout_caption(event):
+    span = event.get("usable")
+    if not span:
+        return tr(
+            "Not enough overlap. Reduce the offset and save to enable this edge.",
+            "重叠不足，边缘未启用。请减小偏移再保存。",
+        )
+    usable = tr("Usable edge ", "可交接 ") + f"{span[0]:.1f}%–{span[1]:.1f}%"
+    xy = event.get("entry")
+    if not xy:
+        return usable + tr(" · Preview outside range", " · 试算点在范围外")
+    estimate = tr(" · estimated", " · 估算") if event.get("estimated") else ""
+    return usable + tr(" · Entry ", " · 落点 ") + str(tuple(xy)) + estimate
+
+
 class Workspace(Gtk.ApplicationWindow):
     def __init__(
         self,
@@ -2610,16 +2625,7 @@ class Workspace(Gtk.ApplicationWindow):
                             f"移到{label}侧边缘申请交接 · Esc 立即收回",
                         )
                     )
-                xy = event.get("entry")
-                self.status["layout"].set_text(
-                    (
-                        tr("Entry ", "落点 ")
-                        + str(tuple(xy))
-                        + (tr(" · estimated", " · 估算") if event["estimated"] else "")
-                    )
-                    if xy
-                    else tr("Dead zone · no crossing", "死区内，不交接")
-                )
+                self.status["layout"].set_text(layout_caption(event))
             return
         if (
             kind == "layout"
@@ -2627,12 +2633,7 @@ class Workspace(Gtk.ApplicationWindow):
             and event["fingerprint"] == self.layout_peer()
             and not self.remote_samples
         ):
-            xy = event["entry"]
-            status.set_text(
-                tr("Estimated entry ", "预计落点 ") + str(tuple(xy))
-                if xy
-                else tr("Dead zone · no crossing", "死区内，不交接")
-            )
+            status.set_text(layout_caption(event))
         elif kind == "nearby" and key == "discover":
             self.display_nearby(event["devices"])
         elif kind == "identity" and key == "peers":

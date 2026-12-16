@@ -266,6 +266,7 @@ struct WorkspaceCheck {
             a.applyRoute(b.identity, route)
             try check(a.runs[.note]?.mapping == nil && a.runs[.note]?.mappingPending == true, "已失效的落点不显示")
             try until("输入面板左侧边缘和落点") { a.runs[.note]?.mapping?.side == "left" && a.runs[.note]?.mapping?.entry != nil }
+            try check(a.runs[.note]?.mapping?.usable?.count == 2, "已扣除两端死区的可用范围")
             try check(a.runs[.note]?.mapping?.request == 5 && a.store.devices[b.identity]?.route?.request == nil, "仅接受最新回执且不保存序号")
             a.disableRoute(b.identity)
             try until("停用边缘") { a.runs[.note]?.mapping?.valid == false }

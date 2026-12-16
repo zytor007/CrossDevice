@@ -45,10 +45,14 @@ struct ScreenLayout: View {
         result = ""
     }
     private func caption(_ event: PeerEvent) -> String {
-        if let xy = event.entry, xy.count == 2 {
-            return "落点 (\(xy[0]), \(xy[1]))" + (event.estimated == true ? " · 估算" : "")
+        guard let edge = event.usable, edge.count == 2 else {
+            return "重叠不足，边缘未启用。请减小偏移再保存。"
         }
-        return "死区或无重叠，不交接"
+        let range = String(format: "可交接 %.1f%%–%.1f%%", edge[0], edge[1])
+        if let xy = event.entry, xy.count == 2 {
+            return "\(range) · 落点 (\(xy[0]), \(xy[1]))" + (event.estimated == true ? " · 估算" : "")
+        }
+        return "\(range) · 试算点在范围外"
     }
     private func preview() {
         guard displays.indices.contains(source), job == nil else { return }
