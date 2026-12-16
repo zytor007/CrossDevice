@@ -223,10 +223,12 @@ impl Routing {
                     .placement
                     .as_ref()
                     .and_then(|placement| placement.pointer_map(side, position));
-                // A point in a dead zone or outside the overlap is not a new
-                // landing point. Keep the latest valid map so moving back into
-                // the active region can update the pending preview again.
+                // Keep the last valid landing point in a dead zone, but anchor
+                // subsequent movement at the latest physical pad position.
                 let Some(pointer) = pointer else {
+                    if let Some(map) = self.pointer.as_mut() {
+                        map.start = position;
+                    }
                     return Ok(None);
                 };
                 self.pointer = Some(pointer);
@@ -742,6 +744,75 @@ mod tests {
             state.command(Command::PreviewPosition(1, [0, 60000])),
             Err("command unavailable in the current state")
         );
+    }
+
+    #[test]
+    fn pending_corner_motion_keeps_entry_without_a_jump_on_grant() {
+        let display = preview::Display {
+            x: -1440,
+            y: -200,
+            width: 1440,
+            height: 900,
+            pixels_w: Some(2880),
+            pixels_h: Some(1800),
+            scale: 2.,
+            mm_w: Some(320.),
+            mm_h: Some(200.),
+            rotation: None,
+        };
+        let mut state = Routing::new(Role::Controller, "local".into(), "peer".into());
+        for side in [Side::Left, Side::Top, Side::Right, Side::Bottom] {
+            let pos = |n, t| if side.is_vertical() { [n, t] } else { [t, n] };
+            let edge = if matches!(side, Side::Left | Side::Top) {
+                0
+            } else {
+                u16::MAX
+            };
+            state.placement = Some(Placement {
+                source: display.clone(),
+                target: Some(display.clone()),
+                side,
+                dead: 10,
+                offset: 0,
+                position: 50,
+            });
+            for last in [pos(edge, 0), pos(edge, 65535), pos(edge ^ 65534, 32768)] {
+                let start = pos(edge, 32768);
+                state.command(Command::Border(side, start)).unwrap();
+                let id = state.serial;
+                let entry = state.pointer.unwrap().first();
+                state.command(Command::PreviewPosition(id, last)).unwrap();
+                let frame = |event| Some(Frame::Input { serial: id, event });
+                assert_eq!(
+                    state
+                        .incoming(Frame::Granted(id), &mut |_| panic!())
+                        .unwrap(),
+                    frame(entry.clone())
+                );
+                let motion = |[x, y]: [u16; 2]| Command::Input(InputEvent::Move { x, y });
+                assert_eq!(
+                    state.command(motion(last)).unwrap(),
+                    frame(entry.clone()),
+                    "{side:?} {last:?}"
+                );
+                let Some(Frame::Input {
+                    event: InputEvent::Move { x, y },
+                    ..
+                }) = state.command(motion(last.map(|v| v ^ 1))).unwrap()
+                else {
+                    panic!()
+                };
+                let InputEvent::Move { x: ex, y: ey } = entry else {
+                    panic!()
+                };
+                assert!(
+                    x.abs_diff(ex) <= 2 && y.abs_diff(ey) <= 2,
+                    "{side:?}: {ex},{ey} -> {x},{y}"
+                );
+                assert!(state.command(Command::PreviewPosition(id, start)).is_err());
+                state.command(Command::Take).unwrap();
+            }
+        }
     }
 
     #[test]

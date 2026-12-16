@@ -175,8 +175,8 @@ impl Exchange {
 }
 
 /// An app pad cannot continue past its own bounds. Moving back into the pad
-/// continues inward from the opposite edge. Along the seam, preserve both
-/// endpoints and the exact anchor, including any offset between monitors.
+/// continues inward from the opposite edge. Match the exact anchor, then
+/// reach the endpoints where possible without amplifying tiny movements.
 #[derive(Clone, Copy)]
 pub(super) struct PointerMap {
     pub(super) start: [u16; 2],
@@ -195,12 +195,15 @@ impl PointerMap {
                 self.start[i]
             };
             let b = self.entry[i];
-            let scale =
-                |v, from, to| (f64::from(v) * f64::from(to) / f64::from(from)).round() as u16;
+            // During approval the pad may end up just one unit from a
+            // corner. Stretching that unit to a whole screen causes a jump.
+            let scale = |delta, from, to| {
+                (f64::from(delta) * (f64::from(to) / f64::from(from)).min(2.)).round() as u16
+            };
             match v.cmp(&a) {
-                std::cmp::Ordering::Less => scale(v, a, b),
+                std::cmp::Ordering::Less => b - scale(a - v, a, b),
                 std::cmp::Ordering::Equal => b,
-                std::cmp::Ordering::Greater => max - scale(max - v, max - a, max - b),
+                std::cmp::Ordering::Greater => b + scale(v - a, max - a, max - b),
             }
         };
         InputEvent::Move {
