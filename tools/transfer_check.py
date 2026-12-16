@@ -11,7 +11,7 @@ import shutil
 import signal
 import sys
 from threading import Event
-from time import monotonic, sleep
+from time import monotonic, sleep, thread_time
 from tempfile import TemporaryDirectory, TemporaryFile
 
 from interop import Device, LARGE, SMALL, Worker, check, digest, pair, read, transfer
@@ -283,10 +283,12 @@ def sample_inbox(pid, roots, cycle):
     stop = Event()
 
     def record():
-        row = dict(
-            elapsed_s=round(monotonic() - start, 3), cycle=cycle, pid=pid, **state
-        )
+        sampled = monotonic()
+        cpu = thread_time()
+        row = dict(elapsed_s=round(sampled - start, 3), cycle=cycle, pid=pid, **state)
         row.update(resource_sample(pid, roots))
+        row["sample_ms"] = round((monotonic() - sampled) * 1000, 3)
+        row["sample_cpu_ms"] = round((thread_time() - cpu) * 1000, 3)
         print(json.dumps(row), flush=True)
 
     def periodic():
@@ -308,40 +310,49 @@ def sample_inbox(pid, roots, cycle):
     record()
 
 
-def batch(count, sender, receiver, a, b, roots, cycle, idle, crash):
+def batch(args, sender, receiver, a, b, roots, cycle, crash):
     """Keep one inbox alive through idle, load, conflict and verification."""
     previous_rebinds = receiver.rebound
     receiver.start("serve", "127.0.0.1:0", str(receiver.inbox))
     endpoint = receiver.event("listening")["address"]
+    count = args.batch
     expected = digest(sender.files[SMALL])
+    large = digest(sender.files[LARGE]) if args.large_every else None
     with sample_inbox(receiver.child.pid, roots, cycle) as state:
-        sleep(idle)
+        sleep(args.idle_seconds)
         state["phase"] = "receiving"
+        start = monotonic()
+        last = None
         for i in range(count):
-            name = f"批量 {cycle}-{i:05}.txt"
+            sleep(max(0, start + i * args.interval - monotonic()))
+            big = args.large_every and (i + 1) % args.large_every == 0
+            fixture, info, suffix = (
+                (LARGE, large, "bin") if big else (SMALL, expected, "txt")
+            )
+            name = f"批量 {cycle}-{i:05}.{suffix}"
             if i % 10 == 0 and i:
-                last = f"批量 {cycle}-{i - 1:05}.txt"
                 a.call("send", endpoint, b.fp, SMALL, last, False)
                 a.call("done", "error", "already exists")
                 check(
                     "already exists" in receiver.event("error")["message"],
                     "Missing conflict",
                 )
-            a.call("send", endpoint, b.fp, SMALL, name, False)
-            check(a.call("done", "sent", b.fp) == expected[0], "Sender receipt")
+            a.call("send", endpoint, b.fp, fixture, name, False)
+            check(a.call("done", "sent", b.fp) == info[0], "Sender receipt")
             saved = receiver.event("received")
             check(
                 saved["fingerprint"] == a.fp
-                and saved["bytes"] == expected[0]
+                and saved["bytes"] == info[0]
                 and Path(saved["path"]).name == name,
                 "Inbox receipt",
             )
-            b.saved[name] = expected
+            b.saved[name] = info
+            last = name
             state["completed"] = i + 1
         state["phase"] = "verify"
         b.verify()
         state["phase"] = "cooldown"
-        sleep(idle)
+        sleep(args.idle_seconds)
     if crash:
         receiver.child.kill()
     else:
@@ -397,6 +408,18 @@ def main():
         "--idle-seconds", type=int, default=0, help="Idle before and after each batch"
     )
     parser.add_argument(
+        "--interval",
+        type=int,
+        default=0,
+        help="Target seconds between batch starts of successive files",
+    )
+    parser.add_argument(
+        "--large-every",
+        type=int,
+        default=0,
+        help="Use a 17,563,648 byte file for every Nth batch item",
+    )
+    parser.add_argument(
         "--cycles",
         type=int,
         default=1,
@@ -405,10 +428,22 @@ def main():
     args = parser.parse_args()
     if (
         args.idle_seconds < 0
+        or args.interval < 0
+        or args.large_every < 0
         or args.cycles < 1
-        or (not args.batch and (args.idle_seconds or args.cycles != 1))
+        or (
+            not args.batch
+            and (
+                args.idle_seconds
+                or args.cycles != 1
+                or args.interval
+                or args.large_every
+            )
+        )
     ):
-        parser.error("--idle-seconds (>=0) and --cycles (>=1) require --batch")
+        parser.error(
+            "Use --batch with nonnegative timing and file options and at least one cycle"
+        )
     if args.stall_receiver and not hasattr(signal, "SIGSTOP"):
         parser.error("--stall-receiver requires Unix signals")
     if args.resources and (
@@ -427,17 +462,7 @@ def main():
             roots = (source, target) if args.resources else None
             for cycle in range(1, args.cycles + 1):
                 crash = cycle < args.cycles and cycle % 2 == 1
-                batch(
-                    args.batch,
-                    worker,
-                    receiver,
-                    a,
-                    b,
-                    roots,
-                    cycle,
-                    args.idle_seconds,
-                    crash,
-                )
+                batch(args, worker, receiver, a, b, roots, cycle, crash)
                 if cycle < args.cycles:
                     b.call("forget", a.fp)
                     b.trust()
