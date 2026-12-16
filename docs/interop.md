@@ -1,6 +1,6 @@
 # 当前协议互测矩阵
 
-2026-12-16 更新。参见[构建与测试记录](validation-2026-12-16.md)。表中跨系统测试使用 Apple Silicon Mac 与同机 Docker 中的 Debian 13 arm64。两端均使用本轮的 `cd-peer`。三组实体局域网、防火墙弹窗和原生 Windows 运行仍待验收。
+2026-12-16 更新。参见[构建与测试记录](validation-2026-12-16-pm.md)。表中跨系统测试使用 Apple Silicon Mac 与同机 Docker 中的 Debian 13 arm64。两端均使用本轮的 `cd-peer`。三组实体局域网、防火墙弹窗和原生 Windows 运行仍待验收。
 
 | 发送端 ↓ / 接收端 → | macOS | Linux | Windows |
 | --- | --- | --- | --- |
@@ -8,7 +8,11 @@
 | Linux | CLI 文件与交接、GTK → Mac 内置程序回传文件通过 | Debian 容器 CLI 与 GTK 双窗口的布局、交接和文件通过 | 待 Windows 实机 |
 | Windows | 待 Windows 实机 | 待 Windows 实机 | 待 MSVC runner 执行 |
 
-## 2026-12-16 测试包复测
+## 2026-12-16 下午测试包复测
+
+产品提交为 `21d2c16`。Debian 13 arm64 容器回环 10 轮，760 次辅助进程退出和 240 次 UDP 重绑。Mac arm64 应用归档与同机容器双向 3 轮，228 次进程退出和 72 次重绑。GTK 与 Mac 另测双向收发、重名保护、交换显示器、交接和收回。三个实体组合继续沿用下方待验收状态。
+
+## 2026-12-16 上一轮测试包复测
 
 产品提交为 `3097dec`。同一 Linux 辅助程序与归档逐字节一致。容器回环 30/30 轮，同机 Mac 与容器 3/3 轮。GTK 和 Mac 另验双向 1,638,425 字节。三个实体组合的两个方向均待验收，具体阻塞见[验证摘要](validation-2026-12-16.md)。
 
@@ -75,9 +79,15 @@ python3 tools/transfer_check.py --peer target/release/cd-peer --batch 1200 --idl
 python3 tools/transfer_check.py --peer target/release/cd-peer --batch 400 --cycles 4 --idle-seconds 35 --resources
 ```
 
+追加 `--interval 5` 将相邻文件的目标启动间隔设为 5 秒，`--large-every 20` 每 20 份改用一份 17,563,648 字节的合成文件。两个参数仅用于 `--batch`。下方完整一轮约 80 分钟，包括两段各 10 分钟空闲。连续采样还记录单次采样经过的毫秒数和线程实际消耗的 CPU 毫秒数，不含写日志的时间。目录内容越多，遍历成本越高。
+
+```sh
+python3 tools/transfer_check.py --peer target/release/cd-peer --batch 721 --interval 5 --large-every 20 --idle-seconds 600 --resources
+```
+
 ### 兼容、容量与发现专项
 
-用 `--previous` 指向同一协议的旧程序，12 月 16 日使用上次归档的 `e3d63cd`。这里只检查双向文件兼容。`--limit` 使用合成文件，测试前要求临时目录至少有 14 GiB 可用空间。`--crash-receiver` 在首块确认后强制终止独立的测试收件进程，在同一端口重新接收 64 MiB 文件，检查任务、速度和剩余时间、摘要、两端回执和检查点清理。这些命令均使用独立测试身份和回环端口。
+用 `--previous` 指向同一协议的旧程序，12 月 16 日下午使用上次归档的 `3097dec`。这里只检查双向文件兼容。`--limit` 使用合成文件，测试前要求临时目录至少有 14 GiB 可用空间。`--crash-receiver` 在首块确认后强制终止独立的测试收件进程，在同一端口重新接收 64 MiB 文件，检查任务、速度和剩余时间、摘要、两端回执和检查点清理。这些命令均使用独立测试身份和回环端口。
 
 ```sh
 python3 tools/transfer_check.py --peer target/release/cd-peer --previous /path/to/previous/cd-peer
@@ -86,6 +96,10 @@ python3 tools/transfer_check.py --peer target/release/cd-peer --crash-receiver
 python3 tools/transfer_check.py --peer target/release/cd-peer --cancel-stalled
 # Unix 专用，暂停独立接收进程，出现提示后恢复同一连接
 python3 tools/transfer_check.py --peer target/release/cd-peer --stall-receiver
+# Unix 专用，在握手前暂停测试收件进程，核对首次发送前的提示和计速
+python3 tools/transfer_check.py --peer target/release/cd-peer --slow-start
+# 在同一会话传送 128 MiB 附件，检查指针、收回、旧批准、重新申请和正常退出
+python3 tools/transfer_check.py --peer target/release/cd-peer --busy-control
 cargo test --locked -p cd-sync --test quic_process discover -- --ignored --test-threads=1
 ```
 

@@ -4,7 +4,9 @@
 
 ## 本轮稳定性更新
 
-- 发送开始报告进度后，连续 5 秒无变化会提示检查网络和收件箱。可以继续等待或暂停。缺少保存回执时先核对收件箱。GTK 与 WPF 的队列行区分发送中、等待继续和等待保存回执。
+- 发送前可见文件检查、源文件校验、连接、收件协商和续传校验进度。连续 5 秒没有更新时，按阶段提示检查磁盘或网络。缺少保存回执时先核对收件箱。GTK 发送期间显示只读队列。
+- 屏幕预览标出可交接范围，重叠不足时停用边缘。角落获批后，移回面板中部即可恢复两端可达性。修复 Windows 等长共边在枚举顺序变化后的原点跳动。
+- 协作连接优先调度控制流。修复工作台发出退出命令后双方误报异常断线的问题。
 - 修复等待批准时移入死区导致的角落跳变。Windows 混合缩放的原点换算增加相邻屏幕和负坐标回归。处理迟到的消息前再次检查控制会话时限。
 - 自动建议跟随附近收件服务状态，保护手选地址和正在发送的队列。
 
@@ -36,14 +38,14 @@
 | Linux | 便携 tar.gz 含 GTK 启动器和 CLI，另有 `crossdevice-peer` Debian 包。已测 Debian arm64 容器 |
 | Windows x86_64 | 自包含工作台 ZIP 需保留两个 EXE，另有独立 CLI ZIP。本地使用 GNU helper，等待 MSVC 和原生窗口验证 |
 
-[验证记录](validation-2026-12-16.md)区分 Mac 回环、Debian 容器互测、交叉编译和实体设备验证。尚未完成三组实体局域网互测。系统级跨屏控制保持关闭。
+[验证记录](validation-2026-12-16-pm.md)区分 Mac 回环、Debian 容器互测、交叉编译和实体设备验证。尚未完成三组实体局域网互测。系统级跨屏控制保持关闭。
 
 ## English
 
 This is an unpublished 0.2.0 test build. All three desktops share the Rust `cd-peer` helper. Use separate identities, check the six digits on both devices and verify the SHA-256 manifest for your platform. The original `v0.1.0` X11 package uses an incompatible protocol.
 
-- A five-second gap between progress updates now shows a waiting message. The transfer stays active. Check the destination before retrying a missing receipt. Pending motion into a corner keeps the last valid landing point.
-- The layout preview uses physical dimensions when available. It keeps the current edge near corners and ignores replies to superseded edits. Pending handoffs retain the latest valid point, even after moving through a dead zone. Simultaneous session shutdown now waits briefly for delivery of the final message.
+- File preparation now shows separate stages for source verification, connection, negotiation and resume checks. A five-second gap prompts you to check the disk or network. The transfer stays active. Check the destination before retrying a missing receipt. Pending motion into a corner keeps the last valid landing point.
+- The preview marks the usable edge range and disables edges with too little overlap. Return to the center of the pad after approval near a corner to reach both ends. Windows uses stable tie-breaking for mixed-DPI monitor grids. It keeps the current edge near corners and ignores replies to superseded edits. Pending handoffs retain the latest valid point, even after moving through a dead zone. Control frames take priority over attachments. Explicit workspace shutdown now completes the session handshake.
 - Enable nearby discovery when needed. Select an advertised inbox address for the current device or enter one manually. Each connection still checks the paired certificate. Refreshing or renaming the same recipient preserves the selected address.
 - Restore unfinished items for one device and review the queue before sending. Files of 1 MiB or more can resume from verified blocks on compatible peers. Each file is limited to 4 GiB. The receiver checks space for pending blocks and the final copy when possible. Existing files are preserved. Wait for a save receipt.
 - Text sharing is disabled by default. Choose a one-time transfer or authorize new text for up to 60 seconds. Each item is limited to 4096 UTF-8 bytes. Avoid secrets.
