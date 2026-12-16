@@ -1,12 +1,22 @@
 # 当前协议互测矩阵
 
-2026-12-15 更新。参见[构建与测试记录](validation-2026-12-15.md)。表中跨系统测试使用 Apple Silicon Mac 与同机 Docker 中的 Debian 13 arm64。两端均使用本轮的 `cd-peer`。三组实体局域网、防火墙弹窗和原生 Windows 运行仍待验收。
+2026-12-16 更新。参见[构建与测试记录](validation-2026-12-16.md)。表中跨系统测试使用 Apple Silicon Mac 与同机 Docker 中的 Debian 13 arm64。两端均使用本轮的 `cd-peer`。三组实体局域网、防火墙弹窗和原生 Windows 运行仍待验收。
 
 | 发送端 ↓ / 接收端 → | macOS | Linux | Windows |
 | --- | --- | --- | --- |
 | macOS | 回环、双资料工作台、便笺与屏幕交换通过 | CLI 文件与交接、内置程序 → GTK 文件与边缘申请通过 | 待 Windows 实机 |
 | Linux | CLI 文件与交接、GTK → Mac 内置程序回传文件通过 | Debian 容器 CLI 与 GTK 双窗口的布局、交接和文件通过 | 待 Windows 实机 |
 | Windows | 待 Windows 实机 | 待 Windows 实机 | 待 MSVC runner 执行 |
+
+## 2026-12-16 测试包复测
+
+产品提交为 `3097dec`。同一 Linux 辅助程序与归档逐字节一致。容器回环 30/30 轮，同机 Mac 与容器 3/3 轮。GTK 和 Mac 另验双向 1,638,425 字节。三个实体组合的两个方向均待验收，具体阻塞见[验证摘要](validation-2026-12-16.md)。
+
+| 实体组合 | 正向 | 反向 | 仍缺的验收环境 |
+| --- | --- | --- | --- |
+| Mac 与 Linux | 未测 | 未测 | 独立 Linux 桌面和真实局域网 |
+| Mac 与 Windows | 未测 | 未测 | Windows 原生桌面、MSVC、真实局域网 |
+| Linux 与 Windows | 未测 | 未测 | 独立 Linux 和 Windows 设备、真实局域网 |
 
 ## 2026-12-15 测试包复测
 
@@ -58,24 +68,28 @@ python3 tools/interop.py --peer target/release/cd-peer --rounds 120
 python3 tools/transfer_check.py --peer target/release/cd-peer --batch 300
 ```
 
-在有 procfs 的 Linux 上追加 `--resources` 可采样收件进程。每隔约一秒在一份回执后采样，另记录收件前和最后一份回执后的数据。每条 JSON 包括秒数、成功份数、常驻内存 KiB、累计 CPU 秒数、打开的描述符、UDP 套接字、直接子进程和两端临时目录已分配的字节。退出时验证两个临时目录已清理。离散采样可能错过瞬间峰值，长时间卡在单份文件时不会新增样本。
+在有 procfs 的 Linux 上追加 `--resources` 可采样收件进程。独立线程用单调时钟每秒尝试采样，收件前和结束时各取一次。样本包括进程号、轮次、阶段、临时文件和检查点条目数。每条 JSON 包括秒数、成功份数、常驻内存 KiB、累计 CPU 秒数、打开的描述符、UDP 套接字、直接子进程和两端临时目录已分配的字节。退出时验证两个临时目录已清理。没有回执时仍可采样。离散采样可能错过瞬间峰值，目录遍历和系统负载会引入延迟。用 `--idle-seconds` 在每批前后空闲，`--cycles` 在批次间交替强制和正常结束监听、撤销信任、确认拒收、重新配对。每批另起进程，累计时间不能视作单进程运行时间。
 
 ```sh
-python3 tools/transfer_check.py --peer target/release/cd-peer --batch 1200 --resources
+python3 tools/transfer_check.py --peer target/release/cd-peer --batch 1200 --idle-seconds 30 --resources
+python3 tools/transfer_check.py --peer target/release/cd-peer --batch 400 --cycles 4 --idle-seconds 35 --resources
 ```
 
 ### 兼容、容量与发现专项
 
-用 `--previous` 指向同一协议的旧程序，本轮使用上次归档的 `0f28da7`。这里只检查双向文件兼容。`--limit` 使用合成文件，测试前要求临时目录至少有 14 GiB 可用空间。`--crash-receiver` 在首块确认后强制终止独立的测试收件进程，在同一端口重新接收 64 MiB 文件，检查任务、速度和剩余时间、摘要、两端回执和检查点清理。这些命令均使用独立测试身份和回环端口。
+用 `--previous` 指向同一协议的旧程序，12 月 16 日使用上次归档的 `e3d63cd`。这里只检查双向文件兼容。`--limit` 使用合成文件，测试前要求临时目录至少有 14 GiB 可用空间。`--crash-receiver` 在首块确认后强制终止独立的测试收件进程，在同一端口重新接收 64 MiB 文件，检查任务、速度和剩余时间、摘要、两端回执和检查点清理。这些命令均使用独立测试身份和回环端口。
 
 ```sh
 python3 tools/transfer_check.py --peer target/release/cd-peer --previous /path/to/previous/cd-peer
 python3 tools/transfer_check.py --peer target/release/cd-peer --limit
 python3 tools/transfer_check.py --peer target/release/cd-peer --crash-receiver
+python3 tools/transfer_check.py --peer target/release/cd-peer --cancel-stalled
+# Unix 专用，暂停独立接收进程，出现提示后恢复同一连接
+python3 tools/transfer_check.py --peer target/release/cd-peer --stall-receiver
 cargo test --locked -p cd-sync --test quic_process discover -- --ignored --test-threads=1
 ```
 
-空间不足场景可在隔离的 Debian 测试容器运行 `python3 tools/transfer_check.py --peer /build/release/cd-peer --small-volume /dev/shm`。请使用空余 1 至 128 MiB 的专用小卷。用大于卷剩余空间的合成源文件验证首块之前拒收、没有空检查点，随后传小文件确认恢复。若收件卷与资料目录分属不同文件系统，且起初至少有 16 MiB 可用，还会在首块确认后中断发送并重新连接。测试文件占起初空余空间的 5/8，最大 64 MiB。此轮在 64 MiB 的独立收件卷上验证了 40 MiB 续传。
+空间不足场景可在隔离的 Debian 测试容器运行 `python3 tools/transfer_check.py --peer /build/release/cd-peer --small-volume /dev/shm`。请使用空余 1 至 128 MiB 的专用小卷。用大于卷剩余空间的合成源文件验证首块之前拒收、没有空检查点，随后传小文件确认恢复。若收件卷与资料目录分属不同文件系统，且起初至少有 16 MiB 可用，还会在首块确认后中断发送并重新连接。测试文件占起初空余空间的 5/8，最大 64 MiB。此轮在 64 MiB 的独立收件卷上验证了 40 MiB 续传。在支持 posix_fallocate 和 SIGSTOP 的 Linux 上，还会临时预留专用小卷的部分空间，验证预检之后、落盘之前空间不足时拒绝保存，释放预留后从完整检查点继续。仅在专用临时卷执行。
 
 发现测试在允许组播的可信测试网络上短时发布测试服务。其中一项直接结束测试发布进程，检查没有主动撤回通知时，该设备是否在 36 秒内消失。另一项在发布进程被终止后刷新，检查五秒内没有旧地址回流，再换端口上线。Mac 与 Debian 容器各自可在本系统内发现，跨 Docker 虚拟网卡双端监听 12 秒未发现彼此。下方的互测走显式映射的 UDP 端口。实机需另测两个方向的发现、手动覆盖、换网和离线过期。
 

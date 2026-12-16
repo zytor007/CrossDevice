@@ -4,6 +4,10 @@
 
 ## 本轮稳定性更新
 
+- 发送开始报告进度后，连续 5 秒无变化会提示检查网络和收件箱。可以继续等待或暂停。缺少保存回执时先核对收件箱。GTK 与 WPF 的队列行区分发送中、等待继续和等待保存回执。
+- 修复等待批准时移入死区导致的角落跳变。Windows 混合缩放的原点换算增加相邻屏幕和负坐标回归。处理迟到的消息前再次检查控制会话时限。
+- 自动建议跟随附近收件服务状态，保护手选地址和正在发送的队列。
+
 - 等待批准期间继续移动时，批准后的首个落点使用最后一个有效位置。位置预览与交接序号绑定，迟到的旧位置不会恢复控制。
 - 进入边缘死区或无重叠区域时保留最后一个有效落点，重新进入有效区域可以继续预览，避免角落移动让交接状态丢失。
 - macOS、Linux 和 Windows 输入入口统一发送位置预览，并限制频率和队列长度。
@@ -32,12 +36,13 @@
 | Linux | 便携 tar.gz 含 GTK 启动器和 CLI，另有 `crossdevice-peer` Debian 包。已测 Debian arm64 容器 |
 | Windows x86_64 | 自包含工作台 ZIP 需保留两个 EXE，另有独立 CLI ZIP。本地使用 GNU helper，等待 MSVC 和原生窗口验证 |
 
-[验证记录](validation-2026-12-15.md)区分 Mac 回环、Debian 容器互测、交叉编译和实体设备验证。尚未完成三组实体局域网互测。系统级跨屏控制保持关闭。
+[验证记录](validation-2026-12-16.md)区分 Mac 回环、Debian 容器互测、交叉编译和实体设备验证。尚未完成三组实体局域网互测。系统级跨屏控制保持关闭。
 
 ## English
 
 This is an unpublished 0.2.0 test build. All three desktops share the Rust `cd-peer` helper. Use separate identities, check the six digits on both devices and verify the SHA-256 manifest for your platform. The original `v0.1.0` X11 package uses an incompatible protocol.
 
+- A five-second gap between progress updates now shows a waiting message. The transfer stays active. Check the destination before retrying a missing receipt. Pending motion into a corner keeps the last valid landing point.
 - The layout preview uses physical dimensions when available. It keeps the current edge near corners and ignores replies to superseded edits. Pending handoffs retain the latest valid point, even after moving through a dead zone. Simultaneous session shutdown now waits briefly for delivery of the final message.
 - Enable nearby discovery when needed. Select an advertised inbox address for the current device or enter one manually. Each connection still checks the paired certificate. Refreshing or renaming the same recipient preserves the selected address.
 - Restore unfinished items for one device and review the queue before sending. Files of 1 MiB or more can resume from verified blocks on compatible peers. Each file is limited to 4 GiB. The receiver checks space for pending blocks and the final copy when possible. Existing files are preserved. Wait for a save receipt.
