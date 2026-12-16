@@ -1340,6 +1340,7 @@ class Workspace(Gtk.ApplicationWindow):
     def render_queue(self):
         self.show_recovery()
         clear(self.file_rows)
+        self.active_status = None
         self.list_scroll.set_visible(bool(self.queue))
         self.send.set_sensitive(any(not item.saved for item in self.queue))
         for item in self.queue:
@@ -1370,8 +1371,24 @@ class Workspace(Gtk.ApplicationWindow):
             )
             line = row(name, send)
             if item.status:
-                line = row(line, text(item.status, "dim-label"), vertical=True)
+                label = text(item.status, "dim-label")
+                if item is self.current:
+                    self.active_status = label
+                line = row(line, label, vertical=True)
             self.file_rows.append(line)
+
+    def transfer_status(self, event):
+        if not self.current or self.current.saved:
+            return
+        if event["bytes"] == event["total"]:
+            message = tr("Waiting for save receipt", "等待保存回执")
+        elif event["event"] == "waiting":
+            message = tr("Waiting for progress", "等待传输继续")
+        else:
+            message = tr("Sending…", "正在发送…")
+        self.current.status = message
+        if self.active_status:
+            self.active_status.set_text(message)
 
     def send_file(self, only=None):
         if self.current or "forget" in self.jobs or "pair" in self.jobs:
@@ -2671,6 +2688,7 @@ class Workspace(Gtk.ApplicationWindow):
                 self.bound.set_text(addr)
             status.set_text(tr("Listening on ", "正在监听 ") + addr)
         elif kind == "waiting" and key == "send":
+            self.transfer_status(event)
             status.set_text(
                 tr(
                     "Still waiting for a save receipt. Check the inbox before retrying.",
@@ -2687,6 +2705,8 @@ class Workspace(Gtk.ApplicationWindow):
             bar.set_fraction(event["bytes"] / max(1, event["total"]))
             if kind == "receiving":
                 self.incoming_item = event
+            elif key == "send":
+                self.transfer_status(event)
             message = f"{event['bytes']:,} / {event['total']:,} B"
             if event.get("rate") and event.get("eta"):
                 speed = event["rate"] / 1048576

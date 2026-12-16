@@ -346,6 +346,15 @@ def check(peer, root):
         file.write_bytes(b"data\x00" * 65537)
         a.select_file(file)
         a.send.emit("clicked")
+        # Drive the real queue row synchronously before the GTK loop reads the helper.
+        for kind, done, label in [
+            ("waiting", 1, tr("Waiting for progress", "等待传输继续")),
+            ("progress", 2, tr("Sending…", "正在发送…")),
+            ("waiting", 3, tr("Waiting for save receipt", "等待保存回执")),
+        ]:
+            a.handle("send", dict(event=kind, bytes=done, total=3))
+            assert a.active_status.get_text() == a.current.status == label
+            assert not a.current.saved
         until(
             lambda: "send" not in a.jobs and file.name in b.status["serve"].get_text(),
             a,

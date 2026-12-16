@@ -166,6 +166,9 @@ public sealed class Workspace(Peer peer, Preferences settings)
                 {
                     await peer.Run(e =>
                     {
+                        if (!file.Saved && e.Event is "progress" or "waiting")
+                            file.Status = e.Bytes == e.Total ? "等待保存回执" :
+                                e.Event == "waiting" ? "等待传输继续" : "正在发送…";
                         if (e.Event == "sent" && e.Fingerprint == target.Fingerprint && e.Path == file.Source)
                         {
                             file.Saved = true;

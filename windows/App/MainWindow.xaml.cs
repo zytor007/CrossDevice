@@ -508,14 +508,21 @@ public partial class MainWindow : Window
         PauseSend.Visibility = StopSend.Visibility = Visibility.Visible;
         try
         {
+            string? shownStatus = null;
             await desk.Send(Destination.Text.Trim(), d, batch, (file, ev) =>
             {
+                if (ev?.Event is "waiting" or "progress" && shownStatus != file.Status)
+                {
+                    shownStatus = file.Status;
+                    Queue.Items.Refresh();
+                }
                 if (ev?.Event == "waiting")
                     SendState.Text = ev.Bytes == ev.Total
                         ? "仍在等待保存回执。重试前请先核对对方收件箱。"
                         : "发送进度暂未更新。请检查网络和对方收件箱。可以继续等待，或暂停后再继续。";
                 if (ev?.Event == "progress") SendState.Text = file.Filename + "   ·   " + Progress(ev, Outgoing);
                 if (ev is not null) return;
+                shownStatus = file.Status;
                 Outgoing.Value = file.Saved ? 1 : 0;
                 SendState.Text = file.Filename + "   ·   " + file.Status;
                 Queue.Items.Refresh();

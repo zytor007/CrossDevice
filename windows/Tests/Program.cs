@@ -115,7 +115,12 @@ try
     var progress = false;
     await a.Send(addr, target, [first], (file, e) =>
     {
-        if (e?.Event == "progress") { Check(!file.Saved, "premature receipt"); progress = true; }
+        if (e?.Event == "progress")
+        {
+            Check(!file.Saved, "premature receipt");
+            Check(file.Status == (e.Bytes == e.Total ? "等待保存回执" : "正在发送…"), "stale queue status");
+            progress = true;
+        }
     });
     var saved = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
     Check(first.Saved && progress && File.ReadAllBytes(path).SequenceEqual(File.ReadAllBytes(saved)), first.Status);
