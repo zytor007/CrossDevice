@@ -282,6 +282,17 @@ def check(peer, root):
         assert a.inbox_address(peer_b) == candidate["address"]
         assert a.routes.get_visible()
         assert a.inbox_routes(peer_b) == candidate["addresses"]
+        # A new service can arrive while the queue still owns the old address.
+        a.pending = [object()]
+        latest = "192.0.2.9:49190"
+        a.display_nearby([dict(candidate, address=latest, addresses=[latest])])
+        assert a.destination.get_text() == candidate["address"]
+        a.pending.clear()
+        a.next_item()
+        assert a.destination.get_text() == latest, "stale route after batch completion"
+        a.display_nearby([])
+        assert a.destination.get_text() == original
+        a.display_nearby([candidate])
         a.route_rows.get_last_child().emit("clicked")
         assert a.destination.get_text() == candidate["addresses"][1]
         a.rename(peer_b, "其他地址")

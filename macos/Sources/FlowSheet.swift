@@ -7,6 +7,9 @@ struct FlowSheet: View {
     let flow: Flow
     @State private var hosting: Bool
     @State private var peer: String
+    @ObservedObject private var nearby: Nearby
+    @State private var manualRoute: Bool
+    @FocusState private var editingAddress: Bool
     @State private var address: String
     @State private var port: String
     @State private var inbox: URL
@@ -21,15 +24,30 @@ struct FlowSheet: View {
 
     init(desk: Workspace, flow: Flow) {
         self.desk = desk
+        self.nearby = desk.nearby
         self.flow = flow
         let run = desk.runs[flow]
         let id = run?.peer.isEmpty == false ? run!.peer : desk.selected ?? ""
         _peer = State(initialValue: id)
+        _manualRoute = State(initialValue: run?.action == .send)
         _address = State(initialValue: run?.action.listening == false ? run!.endpoint : desk.suggested(flow, peer: id))
         _port = State(initialValue: desk.store.ports[flow.rawValue] ?? flow.port)
         _inbox = State(initialValue: desk.inboxURL)
         _note = State(initialValue: desk.store.notePath.map { URL(fileURLWithPath: $0) })
         _hosting = State(initialValue: run?.action.listening ?? !desk.joining)
+    }
+
+    private var addressBinding: Binding<String> {
+        Binding(get: { address }, set: { value in
+            address = value
+            manualRoute = true
+        })
+    }
+
+    private func refreshSuggestion() {
+        if flow == .send && !manualRoute && !editingAddress && run?.active != true {
+            address = desk.suggested(.send, peer: peer)
+        }
     }
 
     private var run: DeskRun? { desk.runs[flow] }
@@ -105,7 +123,9 @@ struct FlowSheet: View {
                 Menu {
                     ForEach(desk.peers, id: \.self) { id in
                         Button("\(desk.label(id)) · \(id.suffix(6))") {
+                            guard peer != id else { return }
                             peer = id
+                            manualRoute = false
                             address = desk.suggested(flow, peer: id)
                         }
                     }
@@ -134,10 +154,13 @@ struct FlowSheet: View {
                         NearbyPicker(nearby: desk.nearby, address: $address, enable: desk.enableNearby)
                     }
                     FieldTitle(title: flow == .send ? "对方收件地址" : (flow == .note ? "对方便笺地址" : "对方配对地址"))
-                    TextField("例如 192.168.1.12:\(flow.port)", text: $address)
+                    TextField("例如 192.168.1.12:\(flow.port)", text: addressBinding)
+                        .focused($editingAddress)
+                        .onChange(of: editingAddress) { _ in refreshSuggestion() }
+                        .onChange(of: nearby.inbox(peer)?.address) { _ in refreshSuggestion() }
                         .textFieldStyle(.roundedBorder).font(.system(size: 13, design: .monospaced))
                     if flow == .send {
-                        InboxRoutes(nearby: desk.nearby, peer: peer, address: $address)
+                        InboxRoutes(nearby: desk.nearby, peer: peer, address: addressBinding)
                     }
                     Text(flow == .send ? "请对方先开启「本机收件箱」，复制显示的地址。" :
                             (flow == .note ? "请对方先共享便笺，复制显示的会话地址。" : "也可以粘贴另一台设备显示的配对地址。"))

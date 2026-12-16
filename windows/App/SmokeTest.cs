@@ -37,6 +37,14 @@ public partial class MainWindow
         if (!manualRoute || Destination.Text != "[fe80::5%3]:49181") throw new InvalidOperationException("Manual address lost");
         UpdateRecipients([first], first.Fingerprint);
         if (manualRoute || Destination.Text != first.Address) throw new InvalidOperationException("Address crossed recipients");
+        var route = new NearbyDevice("1", "A", "Linux", "files", first.Fingerprint, "192.0.2.17:49190", ["192.0.2.17:49190"]);
+        ShowNearby([route]);
+        if (Destination.Text != route.Address || manualRoute) throw new InvalidOperationException("New suggestion missed");
+        Destination.Text = "[fe80::5%3]:49181";
+        ShowNearby([]);
+        ShowNearby([route]);
+        if (Destination.Text != "[fe80::5%3]:49181") throw new InvalidOperationException("Suggestion overwrote manual choice");
+        ShowNearby([]);
         RefreshDevices();
 
         var root = Directory.CreateDirectory(Path.ChangeExtension(metadata, "test-data")).FullName;

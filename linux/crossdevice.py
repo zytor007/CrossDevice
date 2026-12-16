@@ -1023,18 +1023,20 @@ class Workspace(Gtk.ApplicationWindow):
                 self.publish(key, value)
         self.rescan.set_sensitive(enabled)
 
-    def display_nearby(self, devices):
-        peer = self.data.get("selected", "")
-        previous = self.inbox_address(peer)
-        self.sightings = devices
+    def update_suggestion(self, *_):
         if (
-            not self.current
+            not self.closed
+            and not self.current
             and not self.pending
             and not self.manual_route
-            and not self.destination.has_focus()
-            and self.destination.get_text() == previous
+            and not self.destination_focus.contains_focus()
         ):
-            self.suggest_address(peer)
+            self.suggest_address(self.data.get("selected", ""))
+
+    def display_nearby(self, devices):
+        peer = self.data.get("selected", "")
+        self.sightings = devices
+        self.update_suggestion()
         self.refresh_routes(peer)
         clear(self.nearby_rows)
         self.scan_status.set_text(
@@ -1189,6 +1191,9 @@ class Workspace(Gtk.ApplicationWindow):
     def send_page(self):
         self.devices = Gtk.DropDown(model=Gtk.StringList.new([]), hexpand=True)
         self.destination = address(49181)
+        self.destination_focus = Gtk.EventControllerFocus()
+        self.destination_focus.connect("leave", self.update_suggestion)
+        self.destination.add_controller(self.destination_focus)
         self.manual_route = False
         self.destination.connect(
             "changed", lambda *_: setattr(self, "manual_route", True)
@@ -1410,6 +1415,7 @@ class Workspace(Gtk.ApplicationWindow):
             item.status = self.status["send"].get_text()
             self.record(item.path, item.name, self.batch_peer, item.status, "send")
         self.current = None
+        self.update_suggestion()
         self.busy("send", False)
         self.render_queue()
 

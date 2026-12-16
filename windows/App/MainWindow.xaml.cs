@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         peer = new Peer(Path.Combine(AppContext.BaseDirectory, "cd-peer.exe"), profile, Environment.MachineName);
         desk = new Workspace(peer, settings);
         Destination.TextChanged += (_, _) => manualRoute = true;
+        Destination.LostKeyboardFocus += (_, _) => UpdateSuggestion();
         Queue.ItemsSource = files;
         files.CollectionChanged += (_, _) => ShowRecovery();
         History.ItemsSource = settings.History;
@@ -534,6 +535,7 @@ public partial class MainWindow : Window
             SendForm.IsEnabled = Devices.IsEnabled = PairForm.IsEnabled = true;
             DeviceInfo.IsEnabled = !pairing;
             Send.Visibility = Visibility.Visible;
+            UpdateSuggestion();
             Send.Content = desk.Paused ? "继续队列" : "发送队列";
             PauseSend.Visibility = StopSend.Visibility = Visibility.Collapsed;
         }

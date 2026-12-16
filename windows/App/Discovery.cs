@@ -95,13 +95,17 @@ public partial class MainWindow
         }
     }
 
+    private void UpdateSuggestion()
+    {
+        if (!closing && !manualRoute && !desk.Sending && !Destination.IsKeyboardFocusWithin)
+            SuggestDestination(Recipient.SelectedItem as Device);
+    }
+
     private void ShowNearby(NearbyDevice[] items)
     {
         var target = Recipient.SelectedItem as Device;
-        var old = DestinationFor(target);
         sightings = items;
-        if (!manualRoute && !desk.Sending && !Destination.IsKeyboardFocusWithin && Destination.Text == old)
-            SuggestDestination(target);
+        UpdateSuggestion();
         RefreshRoutes(target);
         NearbyRows.Children.Clear();
         ScanHint.Text = !settings.Discovery ? "开启后在等待配对和收件时广播本机名称及平台。" :
