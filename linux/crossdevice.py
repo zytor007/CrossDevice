@@ -1395,7 +1395,18 @@ class Workspace(Gtk.ApplicationWindow):
     def transfer_status(self, event):
         if not self.current or self.current.saved:
             return
-        if event["bytes"] == event["total"]:
+        if event["event"] == "preparing":
+            phase = event["phase"]
+            message = {
+                "scanning": tr("Checking file", "正在检查文件"),
+                "hashing": tr("Verifying source", "正在校验源文件"),
+                "connecting": tr("Connecting", "正在连接对方"),
+                "negotiating": tr("Waiting for inbox", "等待对方确认收件"),
+                "verifying": tr("Verifying checkpoint", "正在核对续传数据"),
+            }.get(phase, tr("Preparing", "正在准备发送"))
+            if event["total"]:
+                message += f" · {event['bytes'] * 100 // event['total']}%"
+        elif event["bytes"] == event["total"]:
             message = tr("Waiting for save receipt", "等待保存回执")
         elif event["event"] == "waiting":
             message = tr("Waiting for progress", "等待传输继续")
@@ -1433,7 +1444,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.current = self.pending.pop(0)
             self.progress.set_fraction(0)
             item = self.current
-            item.status = tr("Connecting…", "正在连接…")
+            item.status = tr("Checking file", "正在检查文件")
             if self.run_peer(
                 "send",
                 self.batch_address,
@@ -2467,7 +2478,11 @@ class Workspace(Gtk.ApplicationWindow):
             return False
         self.busy(key, True)
         if key != "peers":
-            status.set_text(tr("Connecting…", "正在连接…"))
+            status.set_text(
+                tr("Checking file", "正在检查文件")
+                if key == "send"
+                else tr("Connecting…", "正在连接…")
+            )
         return True
 
     def finish(self, key, code, status):
@@ -2688,6 +2703,22 @@ class Workspace(Gtk.ApplicationWindow):
                 self.inbox_status.set_text(tr("Inbox · UDP ", "正在收件 · UDP ") + port)
                 self.bound.set_text(addr)
             status.set_text(tr("Listening on ", "正在监听 ") + addr)
+        elif kind == "preparing" and key == "send" and self.current:
+            self.transfer_status(event)
+            message = self.current.status
+            if event.get("delayed"):
+                message = (
+                    tr(
+                        "Still waiting. Check the network and inbox or pause and retry.",
+                        "等待超过 5 秒。请检查网络和对方收件箱，或暂停后再继续。",
+                    )
+                    if event["phase"] in ("connecting", "negotiating")
+                    else tr(
+                        "Slow read. Check the source drive or pause and retry.",
+                        "读取较慢。请检查源文件所在磁盘，或暂停后再继续。",
+                    )
+                )
+            status.set_text(message)
         elif kind == "waiting" and key == "send":
             self.transfer_status(event)
             status.set_text(

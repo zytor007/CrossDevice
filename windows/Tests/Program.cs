@@ -131,8 +131,14 @@ try
     File.WriteAllText(empty, "");
     var first = new Draft(path, Path.GetFileName(path));
     var progress = false;
+    var stages = new List<string>();
     await a.Send(addr, target, [first], (file, e) =>
     {
+        if (e?.Event == "preparing")
+        {
+            Check(!progress && !file.Saved && file.Status == e.PreparationStatus(), "preparation status");
+            if (stages.LastOrDefault() != e.Phase) stages.Add(e.Phase);
+        }
         if (e?.Event == "progress")
         {
             Check(!file.Saved, "premature receipt");
@@ -140,6 +146,7 @@ try
             progress = true;
         }
     });
+    Check(stages.SequenceEqual(["scanning", "hashing", "connecting", "negotiating"]), "preparation phases");
     var saved = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
     Check(first.Saved && progress && File.ReadAllBytes(path).SequenceEqual(File.ReadAllBytes(saved)), first.Status);
     File.WriteAllText(path, "changed");

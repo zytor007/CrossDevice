@@ -27,8 +27,22 @@ public record PeerEvent(string Event, string Fingerprint = "", string Name = "",
     long Total = 0, string Message = "", string Text = "", string Digest = "",
     string Phase = "", ulong Serial = 0, JsonElement Input = default, NearbyDevice[]? Devices = null, long Rate = 0, long? Eta = null, bool Applied = false, int[]? Entry = null,
     MonitorSample[]? Screens = null, string Revision = "", string? Side = null, bool Valid = false, bool Estimated = false, string Id = "", ulong Request = 0,
-    double[]? Usable = null)
+    double[]? Usable = null, bool Delayed = false)
 {
+    public string PreparationStatus()
+    {
+        string title = Phase switch
+        {
+            "scanning" => "正在检查文件",
+            "hashing" => "正在校验源文件",
+            "connecting" => "正在连接对方",
+            "negotiating" => "等待对方确认收件",
+            "verifying" => "正在核对续传数据",
+            _ => "正在准备发送"
+        };
+        return Total > 0 ? $"{title} · {Bytes * 100 / Total}%" : title;
+    }
+
     public string LayoutCaption()
     {
         if (Usable is not { Length: 2 } span) return "重叠不足，边缘未启用。请减小偏移再保存。";

@@ -160,12 +160,14 @@ public sealed class Workspace(Peer peer, Preferences settings)
             foreach (var file in batch)
             {
                 if (cancelled) break;
-                file.Status = "正在连接…";
+                file.Status = "正在检查文件";
                 update(file, null);
                 try
                 {
                     await peer.Run(e =>
                     {
+                        if (!file.Saved && e.Event == "preparing")
+                            file.Status = e.PreparationStatus();
                         if (!file.Saved && e.Event is "progress" or "waiting")
                             file.Status = e.Bytes == e.Total ? "等待保存回执" :
                                 e.Event == "waiting" ? "等待传输继续" : "正在发送…";

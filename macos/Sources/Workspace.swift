@@ -415,7 +415,7 @@ final class Workspace: ObservableObject {
         run.total = nil
         run.diagnostic = ""
         run.receipt = false
-        run.title = "正在连接「\(label(run.peer))」"
+        run.title = "正在检查文件"
         run.detail = file.name
         var args = ["send", run.endpoint, run.peer, file.url.path]
         if file.name != file.url.lastPathComponent { args += ["--as", file.name] }
@@ -509,6 +509,19 @@ final class Workspace: ObservableObject {
                 latest.selectedPeer = peer
             }
             refresh()
+        case "preparing" where flow == .send && !run.stopping && !run.receipt:
+            let local = event.phase == "scanning" || event.phase == "hashing" || event.phase == "verifying"
+            run.title = ["scanning": "正在检查文件", "hashing": "正在校验源文件",
+                         "connecting": "正在连接对方", "negotiating": "等待对方确认收件",
+                         "verifying": "正在核对续传数据"][event.phase ?? ""] ?? "正在准备发送"
+            if let total = event.total, total > 0, let count = event.bytes {
+                run.title += " · \(count * 100 / total)%"
+            }
+            run.detail = run.current?.name ?? ""
+            if event.delayed == true {
+                run.detail = local ? "读取较慢。请检查源文件所在磁盘，或暂停后再继续。"
+                    : "等待超过 5 秒。请检查网络和对方收件箱，或暂停后再继续。"
+            }
         case "waiting" where flow == .send && !run.stopping && !run.receipt:
             run.title = event.bytes == event.total ? "仍在等待保存回执" : "发送进度暂未更新"
             run.detail = event.bytes == event.total

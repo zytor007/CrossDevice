@@ -511,11 +511,16 @@ public partial class MainWindow : Window
             string? shownStatus = null;
             await desk.Send(Destination.Text.Trim(), d, batch, (file, ev) =>
             {
-                if (ev?.Event is "waiting" or "progress" && shownStatus != file.Status)
+                if (ev?.Event is "preparing" or "waiting" or "progress" && shownStatus != file.Status)
                 {
                     shownStatus = file.Status;
                     Queue.Items.Refresh();
                 }
+                if (ev?.Event == "preparing")
+                    SendState.Text = !ev.Delayed ? file.Filename + "   ·   " + file.Status :
+                        ev.Phase is "connecting" or "negotiating"
+                            ? "等待超过 5 秒。请检查网络和对方收件箱，或暂停后再继续。"
+                            : "读取较慢。请检查源文件所在磁盘，或暂停后再继续。";
                 if (ev?.Event == "waiting")
                     SendState.Text = ev.Bytes == ev.Total
                         ? "仍在等待保存回执。重试前请先核对对方收件箱。"
