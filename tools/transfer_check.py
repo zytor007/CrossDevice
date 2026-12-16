@@ -2,14 +2,16 @@
 """Opt-in loopback checks for capacity, persistent inboxes and compatibility."""
 
 import argparse
-from contextlib import ExitStack
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, ExitStack
 import json
 import os
 from pathlib import Path
 import shutil
 import signal
 import sys
-from time import monotonic
+from threading import Event
+from time import monotonic, sleep
 from tempfile import TemporaryDirectory
 
 from interop import Device, LARGE, SMALL, Worker, check, digest, pair, read, transfer
@@ -190,11 +192,13 @@ def resource_sample(pid, roots):
             children.update(entry.read_text().split())
         except FileNotFoundError:
             continue
-    disk_bytes = 0
+    disk_bytes = temp_files = checkpoints = 0
     for root in roots:
         for file in root.rglob("*"):
             try:
                 disk_bytes += file.stat().st_blocks * 512
+                temp_files += file.name.startswith(".tmp")
+                checkpoints += file.parent.name == "resume-v1"
             except FileNotFoundError:
                 continue
     return dict(
@@ -204,54 +208,89 @@ def resource_sample(pid, roots):
         udp=udp,
         children=len(children),
         disk_bytes=disk_bytes,
+        temp_files=temp_files,
+        checkpoint_entries=checkpoints,
     )
 
 
-def batch(count, sender, receiver, a, b, roots=None):
-    """Keep one inbox running over many connections, conflicts and restarts of the sender."""
-    started = monotonic()
+@contextmanager
+def sample_inbox(pid, roots, cycle):
+    """Sample on a monotonic clock even during idle periods or blocked sends."""
+    state = dict(completed=0, phase="idle")
+    if not roots:
+        yield state
+        return
+    start = monotonic()
+    stop = Event()
+
+    def record():
+        row = dict(
+            elapsed_s=round(monotonic() - start, 3), cycle=cycle, pid=pid, **state
+        )
+        row.update(resource_sample(pid, roots))
+        print(json.dumps(row), flush=True)
+
+    def periodic():
+        deadline = start + 1
+        while not stop.wait(max(0, deadline - monotonic())):
+            record()
+            deadline += 1
+            if deadline <= monotonic():
+                deadline = monotonic() + 1
+
+    record()
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        task = executor.submit(periodic)
+        try:
+            yield state
+        finally:
+            stop.set()
+        task.result()
+    record()
+
+
+def batch(count, sender, receiver, a, b, roots, cycle, idle, crash):
+    """Keep one inbox alive through idle, load, conflict and verification."""
     previous_rebinds = receiver.rebound
     receiver.start("serve", "127.0.0.1:0", str(receiver.inbox))
     endpoint = receiver.event("listening")["address"]
     expected = digest(sender.files[SMALL])
-    next_sample = 0.0
-
-    def sample(completed):
-        nonlocal next_sample
-        now = monotonic() - started
-        if roots and (now >= next_sample or completed == count):
-            row = resource_sample(receiver.child.pid, roots)
-            print(
-                json.dumps(dict(elapsed_s=round(now, 3), completed=completed, **row)),
-                flush=True,
-            )
-            next_sample = now + 1.0
-
-    sample(0)
-    for i in range(count):
-        name = f"批量 {i:05}.txt"
-        if i % 10 == 0 and i:
-            last = f"批量 {i - 1:05}.txt"
-            a.call("send", endpoint, b.fp, SMALL, last, False)
-            a.call("done", "error", "already exists")
+    with sample_inbox(receiver.child.pid, roots, cycle) as state:
+        sleep(idle)
+        state["phase"] = "receiving"
+        for i in range(count):
+            name = f"批量 {cycle}-{i:05}.txt"
+            if i % 10 == 0 and i:
+                last = f"批量 {cycle}-{i - 1:05}.txt"
+                a.call("send", endpoint, b.fp, SMALL, last, False)
+                a.call("done", "error", "already exists")
+                check(
+                    "already exists" in receiver.event("error")["message"],
+                    "Missing conflict",
+                )
+            a.call("send", endpoint, b.fp, SMALL, name, False)
+            check(a.call("done", "sent", b.fp) == expected[0], "Sender receipt")
+            saved = receiver.event("received")
             check(
-                "already exists" in receiver.event("error")["message"],
-                "Missing conflict",
+                saved["fingerprint"] == a.fp
+                and saved["bytes"] == expected[0]
+                and Path(saved["path"]).name == name,
+                "Inbox receipt",
             )
-        a.call("send", endpoint, b.fp, SMALL, name, False)
-        check(a.call("done", "sent", b.fp) == expected[0], "Sender receipt")
-        saved = receiver.event("received")
+            b.saved[name] = expected
+            state["completed"] = i + 1
+        state["phase"] = "verify"
+        b.verify()
+        state["phase"] = "cooldown"
+        sleep(idle)
+    if crash:
+        receiver.child.kill()
+    else:
+        receiver.child.stdin.close()
         check(
-            saved["fingerprint"] == a.fp
-            and saved["bytes"] == expected[0]
-            and Path(saved["path"]).name == name,
-            "Inbox receipt",
+            "workspace closed" in receiver.event("error")["message"],
+            "Expected shutdown",
         )
-        b.saved[name] = expected
-        sample(i + 1)
-    b.verify()
-    receiver.child.stdin.close()
-    check("workspace closed" in receiver.event("error")["message"], "Expected shutdown")
     receiver.end(False)
     check(receiver.rebound == previous_rebinds + 1, "Missing inbox rebind check")
     print(
@@ -295,7 +334,22 @@ def main():
         action="store_true",
         help="Sample the Linux inbox and test directories during --batch",
     )
+    parser.add_argument(
+        "--idle-seconds", type=int, default=0, help="Idle before and after each batch"
+    )
+    parser.add_argument(
+        "--cycles",
+        type=int,
+        default=1,
+        help="Repeat a batch, alternating forced and normal exits, revoking trust and pairing again in between",
+    )
     args = parser.parse_args()
+    if (
+        args.idle_seconds < 0
+        or args.cycles < 1
+        or (not args.batch and (args.idle_seconds or args.cycles != 1))
+    ):
+        parser.error("--idle-seconds (>=0) and --cycles (>=1) require --batch")
     if args.stall_receiver and not hasattr(signal, "SIGSTOP"):
         parser.error("--stall-receiver requires Unix signals")
     if args.resources and (
@@ -312,7 +366,29 @@ def main():
         pair(a, b, "accept")
         if args.batch:
             roots = (source, target) if args.resources else None
-            batch(args.batch, worker, receiver, a, b, roots)
+            for cycle in range(1, args.cycles + 1):
+                crash = cycle < args.cycles and cycle % 2 == 1
+                batch(
+                    args.batch,
+                    worker,
+                    receiver,
+                    a,
+                    b,
+                    roots,
+                    cycle,
+                    args.idle_seconds,
+                    crash,
+                )
+                if cycle < args.cycles:
+                    b.call("forget", a.fp)
+                    b.trust()
+                    transfer(a, b, SMALL, "已撤销.txt", "denied")
+                    a.call("forget", b.fp)
+                    a.trust()
+                    pair(a, b, "accept")
+                    print(
+                        f"PASS · cycle {cycle}, forced exit={crash}, revoked, denied and paired again"
+                    )
             if roots:
                 stack.close()
                 check(
