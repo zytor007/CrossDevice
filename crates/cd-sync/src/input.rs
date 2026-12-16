@@ -461,6 +461,9 @@ async fn negotiate(
             (send, recv, false, screens_v1)
         }
     };
+    // The session can also carry a large attachment. Schedule control frames
+    // ahead of queued file data in both directions.
+    send.set_priority(1).map_err(TransportError::from)?;
     // Older peers silently ignore the optional hello field. Never send geometry
     // before the positive reply, even when our local user opted in.
     let exchange = if let Some(displays) = local.filter(|_| enabled) {

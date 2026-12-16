@@ -19,8 +19,16 @@ impl Peer {
     }
 
     async fn launch(dir: &Path, args: &[&str], events: bool) -> Self {
+        Self::launch_pipe(dir, args, events, false).await
+    }
+
+    async fn launch_pipe(dir: &Path, args: &[&str], events: bool, workspace: bool) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_cd-peer"))
             .args(events.then_some("--events"))
+            .env(
+                "CROSSDEVICE_WORKSPACE_STDIN",
+                if workspace { "1" } else { "0" },
+            )
             .env("CROSSDEVICE_TEST_BACKGROUND", "1")
             .arg(dir)
             .arg(dir.file_name().unwrap())
@@ -589,6 +597,51 @@ async fn macos_editor_saves_remote_unicode_and_navigation() {
         std::fs::read_to_string(note).unwrap(),
         "已有便笺\n一起编写\nA好B"
     );
+}
+
+#[tokio::test]
+async fn workspace_quit_releases_listener_and_ends_an_active_grant_cleanly() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("alice");
+    let bob = dir.path().join("bob");
+    let (a, b) = pair(&alice, &bob, true).await;
+    for mode in ["eof", "quit", "controller", "host", "both"] {
+        let mut host =
+            Peer::launch_pipe(&bob, &["control-listen", "127.0.0.1:0", &a], true, true).await;
+        let listen = host.json("listening").await;
+        let addr = listen["address"].as_str().unwrap();
+        if mode == "eof" || mode == "quit" {
+            if mode == "quit" {
+                host.answer("quit").await;
+            }
+            host.exit(mode == "quit").await;
+        } else {
+            let mut controller =
+                Peer::launch_pipe(&alice, &["control", addr, &b], true, true).await;
+            for state in ["local", "pending", "remote"] {
+                if state == "pending" {
+                    controller.answer("handoff").await;
+                }
+                if state == "remote" {
+                    host.answer("accept 1").await;
+                }
+                for p in [&mut host, &mut controller] {
+                    assert_eq!(p.json("state").await["phase"], state);
+                }
+            }
+            if mode != "host" {
+                controller.answer("quit").await;
+            }
+            if mode != "controller" {
+                host.answer("quit").await;
+            }
+            for p in [&mut host, &mut controller] {
+                assert_eq!(p.json("state").await["phase"], "local");
+            }
+            tokio::join!(host.exit(true), controller.exit(true));
+        }
+        std::net::UdpSocket::bind(addr).unwrap();
+    }
 }
 
 #[tokio::test]

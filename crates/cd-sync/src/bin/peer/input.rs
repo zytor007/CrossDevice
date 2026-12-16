@@ -132,7 +132,7 @@ fn parse(line: &str) -> Option<Command> {
     })
 }
 
-fn terminal_commands(tx: mpsc::Sender<Command>) -> tokio::sync::oneshot::Receiver<()> {
+fn terminal_commands(tx: mpsc::Sender<Command>) -> tokio::sync::oneshot::Receiver<super::PipeEnd> {
     let (closed, eof) = tokio::sync::oneshot::channel();
     // A terminal read must not block process shutdown when the other device quits.
     std::thread::spawn(move || {
@@ -140,20 +140,26 @@ fn terminal_commands(tx: mpsc::Sender<Command>) -> tokio::sync::oneshot::Receive
             let Ok(line) = line else { break };
             if let Some(cmd) = parse(&line) {
                 let quit = matches!(cmd, Command::Quit);
-                if tx.blocking_send(cmd).is_err() || quit {
+                if tx.blocking_send(cmd).is_err() {
                     break;
+                }
+                if quit {
+                    let _ = closed.send(super::PipeEnd::Quit);
+                    return;
                 }
             } else {
                 eprintln!("{COMMANDS}");
             }
         }
-        let _ = closed.send(());
+        let _ = closed.send(super::PipeEnd::Closed);
     });
     eof
 }
 
-pub(super) fn workspace_commands() -> (mpsc::Receiver<Command>, tokio::sync::oneshot::Receiver<()>)
-{
+pub(super) fn workspace_commands() -> (
+    mpsc::Receiver<Command>,
+    tokio::sync::oneshot::Receiver<super::PipeEnd>,
+) {
     let (tx, rx) = mpsc::channel(32);
     (rx, terminal_commands(tx))
 }

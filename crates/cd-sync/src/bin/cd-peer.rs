@@ -57,8 +57,12 @@ cd-peer <profile-dir> <device-name> control <peer-ip:port> <peer-fingerprint> [-
 // A GUI can opt into a pipe lifetime instead of relying on Unix signals.
 // Keep a single reader for the pairing answer and EOF (including a GUI crash).
 type Answer = tokio::sync::oneshot::Receiver<String>;
+enum PipeEnd {
+    Closed,
+    Quit,
+}
 
-fn workspace_pipe(pairing: bool) -> (Answer, tokio::sync::oneshot::Receiver<()>) {
+fn workspace_pipe(pairing: bool) -> (Answer, tokio::sync::oneshot::Receiver<PipeEnd>) {
     let (answer, wait) = tokio::sync::oneshot::channel();
     let (closed, eof) = tokio::sync::oneshot::channel();
     std::thread::spawn(move || {
@@ -71,7 +75,7 @@ fn workspace_pipe(pairing: bool) -> (Answer, tokio::sync::oneshot::Receiver<()>)
         }
         // No further commands are accepted. An extra byte also cancels.
         let _ = input.fill_buf();
-        let _ = closed.send(());
+        let _ = closed.send(PipeEnd::Closed);
     });
     (wait, eof)
 }
@@ -312,6 +316,7 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
     } else {
         (None, None)
     };
+    let in_session = std::cell::Cell::new(false);
     let operation = async {
         match operation.as_str() {
             "pair-listen" | "pair" => {
@@ -444,6 +449,7 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
                         Role::Controller,
                     )
                 };
+                in_session.set(true);
                 input::run(&node, &session, role, &input_options, out, commands).await?;
             }
             _ => unreachable!(),
@@ -452,13 +458,24 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
     };
     let result = tokio::select! {
         result = operation => result,
-        _ = async {
+        end = async {
             if let Some(eof) = closed {
-                let _ = eof.await;
+                if matches!(eof.await, Ok(PipeEnd::Quit)) {
+                    if !in_session.get() {
+                        return PipeEnd::Quit;
+                    }
+                    // The command is already queued. Let the session exchange
+                    // End frames under its normal liveness deadline.
+                    std::future::pending::<()>().await;
+                }
             } else {
                 workspace_closed(out).await;
             }
-        } => Err("workspace closed".into()),
+            PipeEnd::Closed
+        } => match end {
+            PipeEnd::Quit => Ok(()),
+            PipeEnd::Closed => Err("workspace closed".into()),
+        },
         signal = tokio::signal::ctrl_c() => {
             signal?;
             Err("interrupted".into())

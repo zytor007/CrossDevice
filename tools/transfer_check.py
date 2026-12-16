@@ -129,6 +129,83 @@ def late_space(mount, sender, receiver, a, b, target, size):
     )
 
 
+def busy_control(sender, receiver, a, b):
+    """Exercise an app-only handoff while a file occupies another QUIC stream."""
+    path = sender.files[LARGE]
+    with path.open("r+b") as fixture:
+        fixture.truncate(128 * 1024**2)
+    expected = digest(path)
+    address = b.call(
+        "control-listen", "127.0.0.1:0", a.fp, "--inbox", str(receiver.inbox)
+    )
+    a.call("control", address, b.fp)
+
+    def phase(name, serial):
+        for device in (a, b):
+            device.call("phase", name, serial)
+
+    phase("local", 0)
+    a.call("answer", "handoff")
+    phase("pending", 1)
+    b.call("answer", "accept 1")
+    phase("remote", 1)
+    a.call("answer", f"file {path}")
+    start = monotonic()
+    while not any(
+        p.stat().st_size > 0 for p in receiver.inbox.iterdir() if p.name != path.name
+    ):
+        check(
+            monotonic() - start < 5 and not (receiver.inbox / path.name).exists(),
+            "No transfer in progress",
+        )
+        sleep(0.001)
+    latencies = []
+    for i in range(8):
+        tick = monotonic()
+        a.call("answer", f"move {1024 * i} {65535 - 1024 * i}")
+        event = receiver.event("input")
+        check(
+            event["serial"] == 1
+            and event["input"]["Move"] == dict(x=1024 * i, y=65535 - 1024 * i),
+            "Wrong point",
+        )
+        latencies.append(monotonic() - tick)
+    tick = monotonic()
+    b.call("answer", "take")
+    phase("local", 1)
+    elapsed = monotonic() - tick
+    check(not (receiver.inbox / path.name).exists(), "File finished before take-back")
+    a.call("answer", "move 2 3")
+    sender.event("ignored")
+    a.call("answer", "handoff")
+    phase("pending", 2)
+    b.call("answer", "accept 1")
+    receiver.event("ignored")
+    b.call("answer", "reject 2")
+    phase("local", 2)
+    for helper, kind, fp in ((sender, "sent", b.fp), (receiver, "received", a.fp)):
+        saved = helper.event(kind)
+        check(
+            saved["bytes"] == expected[0] and saved["fingerprint"] == fp,
+            "Wrong attachment receipt",
+        )
+    duration = monotonic() - start
+    b.saved[LARGE] = expected
+    b.verify()
+    a.call("answer", "handoff")
+    phase("pending", 3)
+    b.call("answer", "accept 3")
+    phase("remote", 3)
+    a.call("answer", "take")
+    phase("local", 3)
+    a.call("answer", "quit")
+    for helper in (sender, receiver):
+        helper.end(True)
+    print(
+        f"PASS · 128 MiB in {duration:.3f}s, 8 moves max {max(latencies) * 1000:.2f} ms, take-back {elapsed * 1000:.2f} ms, old approval ignored, SHA-256 {expected[1]}"
+    )
+
+
 def slow_start(sender, receiver, a, b):
     """Hold our own inbox before the handshake. No data has been sent yet."""
     address = b.listen()
@@ -446,6 +523,11 @@ def main():
         help="Kill the isolated test inbox after 1 MiB and resume on its port",
     )
     mode.add_argument(
+        "--busy-control",
+        action="store_true",
+        help="Request and reclaim app-only input during a 128 MiB session attachment",
+    )
+    mode.add_argument(
         "--slow-start",
         action="store_true",
         help="Pause the Unix inbox before connection and check early progress",
@@ -549,6 +631,9 @@ def main():
             return
         if args.slow_start:
             slow_start(worker, receiver, a, b)
+            return
+        if args.busy_control:
+            busy_control(worker, receiver, a, b)
             return
         if args.crash_receiver or args.stall_receiver or args.cancel_stalled:
             scenario = (
