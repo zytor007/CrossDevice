@@ -14,6 +14,24 @@ static async Task Failed(Task job)
 }
 static TaskCompletionSource<string> Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+// Enumeration may start on any monitor. Touching edges must remain adjacent
+// when a neighbour has a different DPI or a negative origin.
+var primary = new MonitorBounds(0, 0, 3840, 2160, 2);
+var right = new MonitorBounds(3840, 0, 1920, 1080, 1);
+var chain = MonitorBounds.Logical([
+    new(5760, -120, 1350, 2400, 1.25, Angle: 90), right, primary,
+    new(-2560, 0, 2560, 1440, 1.5), new(0, -1200, 1920, 1200, 1.25),
+    new(0, 2160, 1920, 1080, 1)
+]);
+Check(chain[1].x == chain[2].width && chain[0].x == chain[1].x + chain[1].width,
+    $"mixed DPI seam: {chain[2].width} -> {chain[1].x} -> {chain[0].x}");
+Check(chain[0].y == -96 && chain[0].rotation == 90 && chain[3].x == -chain[3].width
+    && chain[4].y == -chain[4].height && chain[5].y == chain[2].height, "negative and vertical seams");
+var changed = MonitorBounds.Logical([right with { Left = 0 }, primary with { Left = -3840 }]);
+Check(changed[1].x == -1920 && changed[0].x == 0, "primary change");
+Check(MonitorBounds.Logical([]).Length == 0, "empty hotplug snapshot");
+Console.WriteLine("Desktop: synthetic mixed-DPI origins, four edges, chain and primary switch passed");
+
 var landscape = new MonitorSample(-1440, 0, 1440, 900, 2880, 1800, 2, 480, 300, 0);
 var portrait = new MonitorSample(0, -120, 1080, 1920, 1350, 2400, 1.25, 270, 480, 90);
 for (int side = 0; side < 4; side++)

@@ -51,7 +51,7 @@ public partial class MainWindow
 
     private void EnumerateScreens()
     {
-        var found = new List<MonitorSample>();
+        var found = new List<MonitorBounds>();
         EnumDisplayMonitors(IntPtr.Zero,IntPtr.Zero,(IntPtr monitor,IntPtr dc,ref Bounds rect,IntPtr data) =>
         {
             int w = rect.Right - rect.Left, h = rect.Bottom - rect.Top;
@@ -61,12 +61,11 @@ public partial class MainWindow
             var mode = new DisplayMode { Size = (ushort)Marshal.SizeOf<DisplayMode>() };
             int? angle = GetMonitorInfo(monitor, ref info) && EnumDisplaySettings(info.Device,-1,ref mode)
                 && (mode.Fields & 0x80) != 0 && mode.Orientation < 4 ? (int)mode.Orientation * 90 : null;
-            found.Add(new((int)Math.Round(rect.Left/scale),(int)Math.Round(rect.Top/scale),
-                (int)Math.Round(w/scale),(int)Math.Round(h/scale),w,h,scale,
+            found.Add(new(rect.Left, rect.Top, w, h, scale,
                 raw ? w*25.4/x : null, raw ? h*25.4/y : null, angle));
             return true;
         },IntPtr.Zero);
-        displays = found.ToArray();
+        displays = MonitorBounds.Logical(found);
         MonitorList.ItemsSource = displays;
         MonitorList.SelectedIndex = 0;
         LayoutHint.Text = "";
