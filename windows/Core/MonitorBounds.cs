@@ -17,16 +17,22 @@ public sealed record MonitorBounds(int Left, int Top, int Width, int Height,
             Dip(b.Width, b.Scale), Dip(b.Height, b.Scale), b.Width, b.Height,
             b.Scale, b.WidthMm, b.HeightMm, b.Angle)).ToArray();
         var placed = bounds.Select(b => b.Left == 0 && b.Top == 0).ToArray();
-        while (Array.IndexOf(placed, false) is >= 0 and var next)
+        // Equal seams are common in grids. Break ties by desktop position
+        // instead of enumeration order, without changing display indices.
+        var order = Enumerable.Range(0, bounds.Count)
+            .OrderBy(i => bounds[i].Top).ThenBy(i => bounds[i].Left)
+            .ThenBy(i => bounds[i].Height).ThenBy(i => bounds[i].Width)
+            .ThenBy(i => bounds[i].Scale).ToArray();
+        while (order.FirstOrDefault(i => !placed[i], -1) is >= 0 and var next)
         {
             int longest = 0;
             MonitorSample sample = result[next]; // Also handles disconnected snapshots.
-            for (int i = 0; i < bounds.Count; i++)
+            foreach (int i in order)
             {
                 if (!placed[i]) continue;
                 var a = bounds[i];
                 var origin = result[i];
-                for (int j = 0; j < bounds.Count; j++)
+                foreach (int j in order)
                 {
                     if (placed[j]) continue;
                     var b = bounds[j];

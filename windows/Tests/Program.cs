@@ -30,6 +30,24 @@ Check(chain[0].y == -96 && chain[0].rotation == 90 && chain[3].x == -chain[3].wi
 var changed = MonitorBounds.Logical([right with { Left = 0 }, primary with { Left = -3840 }]);
 Check(changed[1].x == -1920 && changed[0].x == 0, "primary change");
 Check(MonitorBounds.Logical([]).Length == 0, "empty hotplug snapshot");
+// Four equal seams have no unique longest path. Re-enumerating them must
+// keep the same coordinates for each physical output, in caller order.
+foreach (double dpi in new[] { 1, 1.25, 1.5, 1.75, 2 })
+{
+    MonitorBounds[] ring = [new(0, 0, 1920, 1920, dpi), new(1920, 0, 1920, 1920, 1.25),
+        new(0, 1920, 1920, 1920, 1.75), new(1920, 1920, 1920, 1920, 1.5, Angle: 270)];
+    var baseline = MonitorBounds.Logical(ring);
+    foreach (var permutation in new[] { new[] { 0, 2, 1, 3 }, new[] { 3, 2, 1, 0 }, new[] { 1, 0, 3, 2 } })
+    {
+        var samples = MonitorBounds.Logical(permutation.Select(i => ring[i]).ToArray());
+        for (int k = 0; k < samples.Length; k++)
+        {
+            var expected = baseline[permutation[k]];
+            Check(samples[k] == expected, $"ring at {dpi}: ({expected.x}, {expected.y}) became ({samples[k].x}, {samples[k].y})");
+        }
+    }
+}
+Console.WriteLine("Desktop: stable mixed-DPI loop across enumeration changes, 100–200% passed");
 Console.WriteLine("Desktop: synthetic mixed-DPI origins, four edges, chain and primary switch passed");
 
 var landscape = new MonitorSample(-1440, 0, 1440, 900, 2880, 1800, 2, 480, 300, 0);
