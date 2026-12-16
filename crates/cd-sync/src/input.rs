@@ -510,6 +510,15 @@ pub async fn run_session(
     let mut pulse = interval(PULSE);
     pulse.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut last_seen = Instant::now();
+    // The timer may lose select! to a buffered heartbeat, approval or local
+    // command after a scheduler stall. Check before refreshing the timestamp.
+    let check_liveness = |last: Instant| {
+        if last.elapsed() >= LIVENESS {
+            Err(InputError::Timeout)
+        } else {
+            Ok(())
+        }
+    };
     let mut ending = false;
     let mut reported = (Phase::Local, 0);
     notify(Notice::State(reported.0, 0))?;
@@ -544,7 +553,7 @@ pub async fn run_session(
                     None
                 }
                 _ = pulse.tick() => {
-                    if last_seen.elapsed() >= LIVENESS { return Err(InputError::Timeout); }
+                    check_liveness(last_seen)?;
                     if !node.is_peer_trusted(&session.peer_fingerprint) { return Err(InputError::Revoked); }
                     if routing.machine.take_ready_drop_target(Instant::now()).is_some() { notify(Notice::DropTargetReady)?; }
                     if ending { None } else { Some(routing.expire(Instant::now()).unwrap_or(Frame::Heartbeat)) }
@@ -554,7 +563,10 @@ pub async fn run_session(
                     if matches!(frame, Frame::Input{..}|Frame::Granted(_)|Frame::Offer(_)) && !node.is_peer_trusted(&session.peer_fingerprint) {
                         return Err(InputError::Revoked);
                     }
-                    if !ending { last_seen = Instant::now(); }
+                    if !ending {
+                        check_liveness(last_seen)?;
+                        last_seen = Instant::now();
+                    }
                     incoming.as_mut().set(next_frame(recv));
                     if frame == Frame::End {
                         if !ending {
@@ -575,6 +587,7 @@ pub async fn run_session(
                     }
                 }
                 command = commands.recv(), if !ending => {
+                    check_liveness(last_seen)?;
                     if let Some(expired) = routing.expire(Instant::now()) { send_frame(&mut send, &expired).await?; }
                     if command.is_some() && !node.is_peer_trusted(&session.peer_fingerprint) {
                         return Err(InputError::Revoked);

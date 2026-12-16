@@ -1245,3 +1245,31 @@ async fn pending_withdraw_suspend_reconnect_and_require_fresh_consent() {
     ctl.answer("quit").await;
     tokio::join!(ctl.exit(true), dst.exit(true));
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn stalled_input_process_discards_queued_approval_after_liveness_deadline() {
+    // Only pause our test child. A queued local decision and a timer can
+    // both be ready when the session task is allowed to run again.
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("Alice");
+    let bob = dir.path().join("Bob");
+    let (a, b) = pair(&alice, &bob, true).await;
+    let (mut ctl, mut dst) = input_pair(&alice, &bob, &a, &b, &[]).await;
+    ctl.answer("handoff").await;
+    both_state(&mut ctl, &mut dst, "pending 1").await;
+    let pid = dst.child.id().unwrap().to_string();
+    let signal = |name: &str| {
+        assert!(std::process::Command::new("/bin/kill")
+            .args([name, &pid])
+            .status()
+            .unwrap()
+            .success());
+    };
+    signal("-STOP");
+    dst.answer("accept 1").await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    signal("-CONT");
+    both_state(&mut ctl, &mut dst, "local 1").await;
+    tokio::join!(ctl.exit(false), dst.exit(false));
+}
