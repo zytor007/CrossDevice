@@ -1273,3 +1273,111 @@ async fn stalled_input_process_discards_queued_approval_after_liveness_deadline(
     both_state(&mut ctl, &mut dst, "local 1").await;
     tokio::join!(ctl.exit(false), dst.exit(false));
 }
+
+#[tokio::test]
+async fn lost_save_receipt_requires_inbox_check_and_retry_preserves_file() {
+    use cd_proto::collaboration::{FileReply, FileRequest};
+    use cd_sync::TransportLayer;
+    use cd_transport::quic::{read_frame, write_frame};
+
+    let root = tempfile::tempdir().unwrap();
+    let alice = root.path().join("Alice");
+    let bob = root.path().join("Bob");
+    let inbox = root.path().join("inbox");
+    std::fs::create_dir(&inbox).unwrap();
+    let (_, b) = pair(&alice, &bob, true).await;
+    let name = "已落盘.bin";
+    let source = root.path().join(name);
+    let saved = inbox.join(name);
+    let data = b"synthetic-file";
+    std::fs::write(&source, data).unwrap();
+    // A test receiver writes the verified payload but closes its reply stream
+    // without Saved. Exercise the real sender and then the real retry receiver.
+    timeout(LIMIT, async {
+        let server = TransportLayer::open_profile(&bob, "Bob")
+            .unwrap()
+            .bind("127.0.0.1:0".parse().unwrap())
+            .unwrap();
+        let address = server.local_addr().unwrap().to_string();
+        let mut sender = Peer::launch(
+            &alice,
+            &["send", &address, &b, source.to_str().unwrap()],
+            true,
+        )
+        .await;
+        let session = server.accept_trusted().await.unwrap();
+        let (mut tx, mut rx) = session.connection.accept_bi().await.unwrap();
+        let FileRequest::Offer {
+            bytes,
+            name: offered,
+            ..
+        } = read_frame(&mut rx).await.unwrap();
+        assert_eq!(offered, name);
+        assert_eq!(bytes, data.len() as u64);
+        write_frame(&mut tx, &FileReply::Ready).await.unwrap();
+        let packet = rx.read_to_end(data.len() + 32).await.unwrap();
+        assert_eq!(&packet[..data.len()], data);
+        assert_eq!(&packet[data.len()..], blake3::hash(data).as_bytes());
+        let mut file = std::fs::File::create(&saved).unwrap();
+        std::io::Write::write_all(&mut file, data).unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+        tx.finish().unwrap();
+        assert_eq!(sender.json("progress").await["bytes"], 0);
+        assert_eq!(sender.json("progress").await["bytes"], data.len());
+        let error = sender.json("error").await;
+        assert!(error["message"]
+            .as_str()
+            .unwrap()
+            .contains("missing saved receipt"));
+        sender.exit(false).await;
+    })
+    .await
+    .unwrap();
+    std::fs::write(&source, b"second payload").unwrap();
+    let mut receiver =
+        Peer::start(&bob, &["receive", "127.0.0.1:0", inbox.to_str().unwrap()]).await;
+    let addr = receiver.field("LISTENING ").await;
+    let sender = Peer::start(&alice, &["send", &addr, &b, source.to_str().unwrap()]).await;
+    assert!(sender.exit(false).await.contains("already exists"));
+    receiver.exit(false).await;
+    assert_eq!(std::fs::read(saved).unwrap(), data);
+}
+
+#[test]
+fn exchanged_layout_invalidates_picks_on_either_display_change() {
+    use cd_sync::input::preview::{Exchange, Selection};
+    use serde_json::json;
+    let primary = json!({"x":0,"y":0,"width":1440,"height":900,"pixels_w":2880,"pixels_h":1800,"scale":2.0,"rotation":0});
+    let above = json!({"x":-180,"y":-1920,"width":1080,"height":1920,"pixels_w":1350,"pixels_h":2400,"scale":1.25, "rotation":90});
+    let original = json!([primary, above]);
+    let snapshot = |data: &serde_json::Value| serde_json::from_value(data.clone()).unwrap();
+    let baseline = Exchange::new(snapshot(&original), snapshot(&original)).unwrap();
+    let pick: Selection = serde_json::from_value(json!({"revision":baseline.revision,"source":0,"target":0,"side":"bottom","position":50,"dead":10,"offset":0})).unwrap();
+    assert!(baseline.select(&pick).is_some());
+    let mut changes = vec![json!([primary]), json!([above, primary])];
+    for (key, value) in [
+        ("scale", json!(1.5)),
+        ("rotation", json!(270)),
+        ("rotation", json!(null)),
+        ("pixels_h", json!(2160)),
+        ("height", json!(1536)),
+        ("x", json!(-120)),
+    ] {
+        let mut changed = original.clone();
+        changed[1][key] = value;
+        changes.push(changed);
+    }
+    let mut switched = original.clone();
+    switched[1]["x"] = json!(0);
+    switched[1]["y"] = json!(0);
+    switched[0]["x"] = json!(180);
+    switched[0]["y"] = json!(1920);
+    changes.push(switched);
+    for next in &changes {
+        for (local, remote) in [(&original, next), (next, &original)] {
+            let exchange = Exchange::new(snapshot(local), snapshot(remote)).unwrap();
+            assert!(exchange.select(&pick).is_none());
+        }
+    }
+}
