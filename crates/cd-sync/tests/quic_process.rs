@@ -990,7 +990,30 @@ async fn restart_checks_source_prefix_grants_and_corrupt_blocks() {
     let (server, addr) = start().await;
     let mut sender =
         Peer::launch(&alice, &["send", &addr, &b, source.to_str().unwrap()], true).await;
-    assert_eq!(sender.json("progress").await["bytes"], BLOCK);
+    for (phase, total) in [
+        ("scanning", 0),
+        ("hashing", payload.len() as u64),
+        ("connecting", 0),
+        ("negotiating", 0),
+        ("verifying", BLOCK),
+    ] {
+        let mut event = sender.json("preparing").await;
+        assert_eq!(event["bytes"], 0);
+        loop {
+            assert_eq!(event["phase"], phase);
+            assert_eq!(event["total"], total);
+            if event["bytes"] == total {
+                break;
+            }
+            let previous = event["bytes"].as_u64().unwrap();
+            event = sender.json("preparing").await;
+            assert!(event["bytes"].as_u64().unwrap() > previous);
+        }
+    }
+    let progress = sender.json("progress").await;
+    assert_eq!(progress["bytes"], BLOCK);
+    assert_eq!(progress["rate"], 0);
+    assert!(progress["eta"].is_null());
     sender.exit(true).await;
     server.exit(true).await;
     assert_eq!(fs::read(inbox.join(name)).unwrap(), payload);
@@ -1340,6 +1363,9 @@ async fn lost_save_receipt_requires_inbox_check_and_retry_preserves_file() {
         file.sync_all().unwrap();
         drop(file);
         tx.finish().unwrap();
+        for phase in ["scanning", "connecting", "negotiating"] {
+            assert_eq!(sender.json("preparing").await["phase"], phase);
+        }
         assert_eq!(sender.json("progress").await["bytes"], 0);
         assert_eq!(sender.json("progress").await["bytes"], data.len());
         let error = sender.json("error").await;

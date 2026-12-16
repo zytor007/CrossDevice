@@ -86,6 +86,20 @@ pub async fn send_prepared(
     name: &str,
     source: Option<resume::Source>,
     trusted: impl Fn() -> bool,
+    progress: impl FnMut(u64, u64),
+) -> Result<u64> {
+    send_with_verification(session, path, name, source, trusted, |_, _| {}, progress).await
+}
+
+/// Checking a checkpoint can take a while. Its bytes are local reads and
+/// must not contribute to the transfer rate or imply a successful resume.
+pub async fn send_with_verification(
+    session: &TrustedConnection,
+    path: &Path,
+    name: &str,
+    source: Option<resume::Source>,
+    trusted: impl Fn() -> bool,
+    verifying: impl FnMut(u64, u64),
     mut progress: impl FnMut(u64, u64),
 ) -> Result<u64> {
     if !tokio::fs::metadata(path).await?.is_file() {
@@ -131,7 +145,7 @@ pub async fn send_prepared(
             CHUNK
         }
     ];
-    let mut hasher = resume::hash_prefix(&mut file, offset, &mut buf).await?;
+    let mut hasher = resume::hash_prefix(&mut file, offset, &mut buf, verifying).await?;
     if prefix.is_some_and(|p| hasher.finalize().as_bytes() != &p) {
         return Err(TransferError::Invalid("checkpoint checksum mismatch"));
     }

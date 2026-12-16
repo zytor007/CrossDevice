@@ -148,6 +148,16 @@ impl Source {
         path: &Path,
         name: &str,
     ) -> Result<Option<Self>> {
+        Self::prepare_with_progress(profile, peer, path, name, |_, _| {}).await
+    }
+
+    pub async fn prepare_with_progress(
+        profile: &Path,
+        peer: &str,
+        path: &Path,
+        name: &str,
+        progress: impl FnMut(u64, u64),
+    ) -> Result<Option<Self>> {
         let meta = tokio::fs::metadata(path).await?;
         if !meta.is_file() {
             return Err(TransferError::Invalid("expected a regular file"));
@@ -169,7 +179,9 @@ impl Source {
         Read::by_ref(&mut guard).take(49).read_to_end(&mut old)?;
         let mut file = File::open(path).await?;
         let mut buf = vec![0; BLOCK as usize];
-        let digest = hash_prefix(&mut file, bytes, &mut buf).await?.finalize();
+        let digest = hash_prefix(&mut file, bytes, &mut buf, progress)
+            .await?
+            .finalize();
         if file.read(&mut buf[..1]).await? != 0 {
             return Err(TransferError::Invalid(CHANGED));
         }
@@ -209,13 +221,23 @@ pub(super) async fn hash_prefix(
     file: &mut File,
     mut bytes: u64,
     buf: &mut [u8],
+    mut progress: impl FnMut(u64, u64),
 ) -> Result<blake3::Hasher> {
     let mut hash = blake3::Hasher::new();
+    let total = bytes;
+    let mut last_report = std::time::Instant::now();
+    if bytes != 0 {
+        progress(0, total);
+    }
     while bytes != 0 {
         let n = bytes.min(buf.len() as u64) as usize;
         file.read_exact(&mut buf[..n]).await?;
         hash.update(&buf[..n]);
         bytes -= n as u64;
+        if bytes == 0 || last_report.elapsed() >= Duration::from_millis(150) {
+            progress(total - bytes, total);
+            last_report = std::time::Instant::now();
+        }
     }
     Ok(hash)
 }
@@ -280,7 +302,7 @@ impl Partial {
         mut progress: impl FnMut(u64),
     ) -> Result<()> {
         let mut buf = vec![0; BLOCK as usize];
-        let prefix = *hash_prefix(&mut self.file, self.offset, &mut buf)
+        let prefix = *hash_prefix(&mut self.file, self.offset, &mut buf, |_, _| {})
             .await?
             .finalize()
             .as_bytes();

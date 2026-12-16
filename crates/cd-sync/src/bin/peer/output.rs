@@ -8,32 +8,49 @@ pub(super) struct Output {
     pub events: bool,
 }
 
-type LastProgress = std::cell::Cell<Option<(tokio::time::Instant, u64, u64)>>;
+/// One timer observes all stages without restarting the underlying I/O.
+#[derive(Default)]
+pub struct SendWatch(std::cell::RefCell<Option<(tokio::time::Instant, Value)>>);
 
-impl Output {
-    /// Emit a single advisory per stall, only after the first progress report.
-    /// Local hashing and connection setup have no confirmed byte count yet.
-    pub async fn watch_progress(
-        self,
-        last: &LastProgress,
-        task: Option<&str>,
-    ) -> std::convert::Infallible {
+impl SendWatch {
+    pub fn preparing(&self, out: Output, phase: &str, bytes: u64, total: u64) {
+        if out.events {
+            let mut event = json!({"event":"preparing","phase":phase,"bytes":bytes,"total":total});
+            out.event(event.clone());
+            event["delayed"] = json!(true);
+            self.arm(event);
+        }
+    }
+
+    pub fn arm(&self, advisory: Value) {
+        self.0
+            .replace(Some((tokio::time::Instant::now(), advisory)));
+    }
+
+    pub async fn watch(&self, out: Output) -> std::convert::Infallible {
         use tokio::time::{sleep_until, Duration, Instant};
         const QUIET: Duration = Duration::from_secs(5);
         loop {
-            let start = last.get().map_or_else(Instant::now, |(time, _, _)| time);
+            let start = self
+                .0
+                .borrow()
+                .as_ref()
+                .map_or_else(Instant::now, |(time, _)| *time);
             sleep_until(start + QUIET).await;
-            if let Some((time, bytes, total)) = last.get() {
-                if time.elapsed() >= QUIET {
-                    last.set(None);
-                    self.event(
-                        json!({"event":"waiting", "bytes":bytes, "total":total, "task":task}),
-                    );
+            let mut last = self.0.borrow_mut();
+            if last
+                .as_ref()
+                .is_some_and(|(time, _)| time.elapsed() >= QUIET)
+            {
+                if let Some((_, advisory)) = last.take() {
+                    out.event(advisory);
                 }
             }
         }
     }
+}
 
+impl Output {
     pub fn screens(
         self,
         peer: &str,

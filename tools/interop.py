@@ -128,7 +128,7 @@ class Worker:
             if event["event"] in kinds:
                 return event
             check(
-                event["event"] in ("receiving", "progress", "waiting"),
+                event["event"] in ("receiving", "preparing", "progress", "waiting"),
                 f"Expected {kinds}, got {event['event']} {event.get('message', '')}",
             )
 

@@ -34,7 +34,7 @@ def low_space(stack, mount, sender, receiver, a, b, target):
         fixture.truncate(free + 1024**2)
     sender.start("send", b.listen(), b.fp, str(source))
     for helper in (receiver, sender):
-        first = read(helper.events)
+        first = helper.event("error", "progress", "receiving")
         check(
             first.get("event") == "error"
             and "insufficient disk space" in first["message"],
@@ -127,6 +127,65 @@ def late_space(mount, sender, receiver, a, b, target, size):
     print(
         f"PASS · available space dropped to {remaining} B after preflight, {size} B resumed at commit, SHA-256 {expected[1]}"
     )
+
+
+def slow_start(sender, receiver, a, b):
+    """Hold our own inbox before the handshake. No data has been sent yet."""
+    address = b.listen()
+    source = sender.files[LARGE]
+    expected = digest(source)
+    receiver.child.send_signal(signal.SIGSTOP)
+    try:
+        started = monotonic()
+        sender.start("send", address, b.fp, str(source))
+        phases = []
+        hashed = -1
+        connecting = None
+        while True:
+            event = read(sender.events)
+            check(event["event"] == "preparing", "Unexpected transfer before connect")
+            phase = event["phase"]
+            elapsed = monotonic() - started
+            if not phases or phases[-1] != phase:
+                phases.append(phase)
+                print(f"  {phase} at {elapsed:.3f}s", flush=True)
+            if phase == "hashing":
+                check(
+                    hashed < event["bytes"] <= event["total"] == expected[0],
+                    "Invalid hash progress",
+                )
+                hashed = event["bytes"]
+            if event.get("delayed"):
+                check(
+                    phase == "connecting"
+                    and connecting is not None
+                    and 4.8 <= elapsed - connecting < 12,
+                    "Wrong warning",
+                )
+                print(f"  connection warning after {elapsed - connecting:.3f}s")
+                break
+            if phase == "connecting":
+                connecting = elapsed
+        check(
+            phases == ["scanning", "hashing", "connecting"] and hashed == expected[0],
+            "Missing preparation stage",
+        )
+    finally:
+        receiver.child.send_signal(signal.SIGCONT)
+    check(
+        read(sender.events).get("phase") == "negotiating",
+        "Repeated or missing notification",
+    )
+    first = sender.event("progress")
+    check(
+        first["bytes"] == first["rate"] == 0 and first["eta"] is None,
+        "Preparation counted toward transfer",
+    )
+    check(a.call("done", "sent", b.fp) == expected[0], "Sender receipt")
+    check(b.call("done", "received", a.fp) == expected[0], "Receiver receipt")
+    b.saved[LARGE] = expected
+    b.verify()
+    print("PASS · slow start, one warning, fresh meter, both receipts and SHA-256")
 
 
 def crash_receiver(sender, receiver, a, b, roots, mode):
@@ -387,6 +446,11 @@ def main():
         help="Kill the isolated test inbox after 1 MiB and resume on its port",
     )
     mode.add_argument(
+        "--slow-start",
+        action="store_true",
+        help="Pause the Unix inbox before connection and check early progress",
+    )
+    mode.add_argument(
         "--stall-receiver",
         action="store_true",
         help="Pause our Unix inbox until the stall warning, then continue the same connection",
@@ -444,8 +508,8 @@ def main():
         parser.error(
             "Use --batch with nonnegative timing and file options and at least one cycle"
         )
-    if args.stall_receiver and not hasattr(signal, "SIGSTOP"):
-        parser.error("--stall-receiver requires Unix signals")
+    if (args.stall_receiver or args.slow_start) and not hasattr(signal, "SIGSTOP"):
+        parser.error("Pausing the test inbox requires Unix signals")
     if args.resources and (
         not args.batch
         or not sys.platform.startswith("linux")
@@ -482,6 +546,9 @@ def main():
             return
         if args.small_volume:
             low_space(stack, args.small_volume, worker, receiver, a, b, target)
+            return
+        if args.slow_start:
+            slow_start(worker, receiver, a, b)
             return
         if args.crash_receiver or args.stall_receiver or args.cancel_stalled:
             scenario = (

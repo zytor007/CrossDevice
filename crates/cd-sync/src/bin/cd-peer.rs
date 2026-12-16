@@ -1,5 +1,5 @@
 use cd_sync::input::Role;
-use cd_sync::transfer::{receive_file_with_progress, resume, send_prepared};
+use cd_sync::transfer::{receive_file_with_progress, resume, send_with_verification};
 use cd_sync::{PairingPrompt, TransportLayer, TrustedConnection};
 use serde_json::json;
 use std::error::Error;
@@ -346,35 +346,44 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
                     .map(String::as_str)
                     .or_else(|| path.file_name()?.to_str())
                     .ok_or("expected a UTF-8 file name")?;
-                let source =
-                    resume::Source::prepare(Path::new(directory), &rest[1], path, name).await?;
-                let task = source.as_ref().map(|s| s.id().to_owned());
-                let session = node.connect_trusted(address, &rest[1]).await?;
-                let mut meter = output::Meter::default();
-                // Observe the same pinned transfer throughout. A quiet period
-                // must never interrupt a write or restart the receipt timeout.
-                let last = std::cell::Cell::new(None);
-                let transfer = send_prepared(
-                    &session,
-                    path,
-                    name,
-                    source,
-                    || node.is_peer_trusted(&rest[1]),
-                    |bytes, total| {
-                        last.set(Some((tokio::time::Instant::now(), bytes, total)));
-                        let (rate, eta) = meter.sample(bytes, total);
-                        out.event(json!({"event":"progress", "bytes":bytes, "total":total, "task":task, "rate":rate, "eta":eta}));
-                    },
-                );
-                tokio::pin!(transfer);
-                let result = tokio::select! {
-                    result = &mut transfer => result,
-                    never = out.watch_progress(&last, task.as_deref()), if out.events => match never {},
+                let watch = output::SendWatch::default();
+                let transfer = async {
+                    watch.preparing(out, "scanning", 0, 0);
+                    let source = resume::Source::prepare_with_progress(
+                        Path::new(directory),
+                        &rest[1],
+                        path,
+                        name,
+                        |n, total| watch.preparing(out, "hashing", n, total),
+                    )
+                    .await?;
+                    let task = source.as_ref().map(|s| s.id().to_owned());
+                    watch.preparing(out, "connecting", 0, 0);
+                    let session = node.connect_trusted(address, &rest[1]).await?;
+                    watch.preparing(out, "negotiating", 0, 0);
+                    let mut meter = output::Meter::default();
+                    let result = send_with_verification(
+                        &session, path, name, source,
+                        || node.is_peer_trusted(&rest[1]),
+                        |n, total| watch.preparing(out, "verifying", n, total),
+                        |bytes, total| {
+                            if out.events {
+                                watch.arm(json!({"event":"waiting","bytes":bytes,"total":total,"task":task}));
+                                let (rate, eta) = meter.sample(bytes, total);
+                                out.event(json!({"event":"progress","bytes":bytes,"total":total,"task":task,"rate":rate,"eta":eta}));
+                            }
+                        },
+                    ).await;
+                    session
+                        .connection
+                        .close(0u32.into(), b"file transfer finished");
+                    out.file(true, result?, path, &session.peer_fingerprint, false);
+                    Ok::<_, Box<dyn Error>>(())
                 };
-                session
-                    .connection
-                    .close(0u32.into(), b"file transfer finished");
-                out.file(true, result?, path, &session.peer_fingerprint, false);
+                tokio::select! {
+                    result = transfer => result?,
+                    never = watch.watch(out), if out.events => match never {},
+                }
             }
             "receive" | "serve" => loop {
                 let received: Result<(), Box<dyn Error>> = async {
