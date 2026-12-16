@@ -388,14 +388,25 @@ def resource_sample(pid, roots):
         except FileNotFoundError:
             continue
     disk_bytes = temp_files = checkpoints = 0
-    for root in roots:
-        for file in root.rglob("*"):
-            try:
-                disk_bytes += file.stat().st_blocks * 512
-                temp_files += file.name.startswith(".tmp")
-                checkpoints += file.parent.name == "resume-v1"
-            except FileNotFoundError:
-                continue
+    # Walk only the two temporary trees. Reuse DirEntry metadata rather
+    # than rebuilding Path objects for each saved file every second.
+    pending = list(roots)
+    while pending:
+        folder = pending.pop()
+        checkpoint_dir = os.path.basename(folder) == "resume-v1"
+        try:
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    try:
+                        disk_bytes += entry.stat(follow_symlinks=False).st_blocks * 512
+                        temp_files += entry.name.startswith(".tmp")
+                        checkpoints += checkpoint_dir
+                        if entry.is_dir(follow_symlinks=False):
+                            pending.append(entry.path)
+                    except FileNotFoundError:
+                        continue
+        except FileNotFoundError:
+            continue
     return dict(
         rss_kib=int(fields[21]) * os.sysconf("SC_PAGE_SIZE") // 1024,
         cpu_s=round((int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK"), 3),
