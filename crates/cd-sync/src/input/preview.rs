@@ -185,6 +185,28 @@ pub(super) struct PointerMap {
 }
 
 impl PointerMap {
+    /// A grant near a corner can leave too little room to reach an end
+    /// at 2x gain. Once there is room in both directions, anchor that
+    /// axis once at the current mapped point. The other axis is unchanged.
+    pub(super) fn advance(&mut self, x: u16, y: u16) -> InputEvent {
+        let event = self.moved(x, y);
+        let InputEvent::Move { x: u, y: v } = event else {
+            unreachable!()
+        };
+        let vertical = self.side.is_vertical();
+        for (i, value, output, normal) in [(0, x, u, vertical), (1, y, v, !vertical)] {
+            let reachable = |pad: u16, target: u16| {
+                let position = if normal { !pad } else { pad };
+                target <= position.saturating_mul(2) && !target <= (!position).saturating_mul(2)
+            };
+            if !reachable(self.start[i], self.entry[i]) && reachable(value, output) {
+                self.start[i] = value;
+                self.entry[i] = output;
+            }
+        }
+        event
+    }
+
     pub(super) fn moved(self, x: u16, y: u16) -> InputEvent {
         let axis = |i: usize, value: u16, normal: bool| {
             let max = u16::MAX;

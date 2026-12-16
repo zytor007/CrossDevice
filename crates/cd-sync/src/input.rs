@@ -255,8 +255,8 @@ impl Routing {
                 if !event.is_valid() {
                     return Err("invalid input");
                 }
-                let event = match (self.pointer, event) {
-                    (Some(map), InputEvent::Move { x, y }) => map.moved(x, y),
+                let event = match (self.pointer.as_mut(), event) {
+                    (Some(map), InputEvent::Move { x, y }) => map.advance(x, y),
                     (_, event) => event,
                 };
                 // A regular input closes the small window that accepts
@@ -822,6 +822,31 @@ mod tests {
                     x.abs_diff(ex) <= 2 && y.abs_diff(ey) <= 2,
                     "{side:?}: {ex},{ey} -> {x},{y}"
                 );
+                // A grant in a corner leaves too little travel on one side.
+                // Moving back through the middle should recover both ends
+                // without a new grant, including a fast diagonal reversal.
+                let mut prev = (last.map(|v| v ^ 1), [x, y]);
+                for v in [32767, 32768, 32767, 32768, 65535, 0, 65535, 0] {
+                    let input = pos(v, v);
+                    let Some(Frame::Input {
+                        event: InputEvent::Move { x, y },
+                        ..
+                    }) = state.command(motion(input)).unwrap()
+                    else {
+                        panic!()
+                    };
+                    let output = [x, y];
+                    for i in 0..2 {
+                        assert!(
+                            output[i].abs_diff(prev.1[i])
+                                <= input[i].abs_diff(prev.0[i]).saturating_mul(2)
+                        );
+                    }
+                    if v == 0 || v == u16::MAX {
+                        assert_eq!(output, pos(!v, v), "{side:?}, grant at {last:?}");
+                    }
+                    prev = (input, output);
+                }
                 assert!(state.command(Command::PreviewPosition(id, start)).is_err());
                 state.command(Command::Take).unwrap();
             }
