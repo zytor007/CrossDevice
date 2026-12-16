@@ -213,6 +213,9 @@ func errorAdvice(_ raw: String, action: Action?) -> String {
     if message.contains("checksum") { return "文件校验不一致，未保存。请清理损坏的续传任务再试。" }
     if message.contains("already exists") { return "收件箱已有同名文件。请改名后再发送。" }
     if message.contains("address already in use") { return "这个端口正在使用。请更换监听端口，再把新地址告诉对方。" }
+    if action == .send && (message.contains("connection lost") || message.contains("timed out") || message.contains("elapsed")) {
+        return "连接已中断。请核对对方收件箱，确认未保存后再恢复发送。"
+    }
     if message.contains("timed out") || message.contains("elapsed") {
         return action?.flow == .pair ? "配对超时。请在两端重新开始配对，并在 60 秒内核对。" :
             "连接超时。请确认两台设备在同一网络，对方已开启相应功能，地址和端口一致。"

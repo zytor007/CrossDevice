@@ -351,11 +351,26 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
                 let task = source.as_ref().map(|s| s.id().to_owned());
                 let session = node.connect_trusted(address, &rest[1]).await?;
                 let mut meter = output::Meter::default();
-                let result = send_prepared(&session, path, name,source,||node.is_peer_trusted(&rest[1]), |bytes, total| {
-                    let (rate,eta)=meter.sample(bytes,total);
-                    out.event(json!({"event":"progress", "bytes":bytes, "total":total,"task":task,"rate":rate,"eta":eta}));
-                })
-                .await;
+                // Observe the same pinned transfer throughout. A quiet period
+                // must never interrupt a write or restart the receipt timeout.
+                let last = std::cell::Cell::new(None);
+                let transfer = send_prepared(
+                    &session,
+                    path,
+                    name,
+                    source,
+                    || node.is_peer_trusted(&rest[1]),
+                    |bytes, total| {
+                        last.set(Some((tokio::time::Instant::now(), bytes, total)));
+                        let (rate, eta) = meter.sample(bytes, total);
+                        out.event(json!({"event":"progress", "bytes":bytes, "total":total, "task":task, "rate":rate, "eta":eta}));
+                    },
+                );
+                tokio::pin!(transfer);
+                let result = tokio::select! {
+                    result = &mut transfer => result,
+                    never = out.watch_progress(&last, task.as_deref()), if out.events => match never {},
+                };
                 session
                     .connection
                     .close(0u32.into(), b"file transfer finished");

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import sys
 from time import monotonic
 from tempfile import TemporaryDirectory
@@ -67,7 +68,7 @@ def low_space(stack, mount, sender, receiver, a, b, target):
     )
 
 
-def crash_receiver(sender, receiver, a, b, roots):
+def crash_receiver(sender, receiver, a, b, roots, mode):
     """Kill only our isolated inbox after the first durable block, then reuse its port."""
     source = sender.files[LARGE]
     block = 1024**2
@@ -80,15 +81,53 @@ def crash_receiver(sender, receiver, a, b, roots):
     first = sender.event("progress")
     check(first["bytes"] == 0 and first["task"], "Missing new transfer task")
     check(sender.event("progress")["bytes"] == block, "First block not confirmed")
-    receiver.child.kill()
-    receiver.end(False)
+    if mode == "stall":
+        receiver.child.send_signal(signal.SIGSTOP)
+    else:
+        receiver.child.kill()
+        receiver.end(False)
     started = monotonic()
-    error = sender.event("error")
+    try:
+        wait = sender.event("waiting")
+        delay = monotonic() - started
+        check(
+            4 <= delay < 15 and sender.child.poll() is None, "Late or premature warning"
+        )
+        check(
+            wait["task"] == first["task"]
+            and block <= wait["bytes"] <= wait["total"] == expected[0],
+            "Wrong waiting task",
+        )
+        print(f"  waiting after {delay:.2f}s at {wait['bytes']} B", flush=True)
+    finally:
+        if mode == "stall":
+            receiver.child.send_signal(signal.SIGCONT)
+    if mode == "stall":
+        check(
+            a.call("done", "sent", b.fp) == expected[0], "No sender receipt after stall"
+        )
+        check(
+            b.call("done", "received", a.fp) == expected[0],
+            "No receiver receipt after stall",
+        )
+        b.saved[LARGE] = expected
+        b.verify()
+        print(
+            f"PASS · temporary stall recovered without restart, both receipts, SHA-256 {expected[1]}"
+        )
+        return
+    if mode == "cancel":
+        sender.child.stdin.close()
+    error = sender.event("error", "waiting")
+    check(error["event"] == "error", "Repeated warning without progress")
     sender.end(False)
-    print(
-        f"  sender stopped in {monotonic() - started:.2f}s: {error['message']}",
-        flush=True,
-    )
+    elapsed = monotonic() - started
+    if mode == "cancel":
+        check(
+            "workspace closed" in error["message"] and elapsed - delay < 3,
+            "Slow cancellation",
+        )
+    print(f"  sender stopped in {elapsed:.2f}s: {error['message']}", flush=True)
     b.verify()
     a.trust(b)
     b.trust(a)
@@ -239,6 +278,16 @@ def main():
         help="Kill the isolated test inbox after 1 MiB and resume on its port",
     )
     mode.add_argument(
+        "--stall-receiver",
+        action="store_true",
+        help="Pause our Unix inbox until the stall warning, then continue the same connection",
+    )
+    mode.add_argument(
+        "--cancel-stalled",
+        action="store_true",
+        help="Cancel on the first stall warning and retry after a receiver crash",
+    )
+    mode.add_argument(
         "--batch", type=int, help="Send N files through one persistent inbox"
     )
     parser.add_argument(
@@ -247,6 +296,8 @@ def main():
         help="Sample the Linux inbox and test directories during --batch",
     )
     args = parser.parse_args()
+    if args.stall_receiver and not hasattr(signal, "SIGSTOP"):
+        parser.error("--stall-receiver requires Unix signals")
     if args.resources and (
         not args.batch
         or not sys.platform.startswith("linux")
@@ -272,8 +323,15 @@ def main():
         if args.small_volume:
             low_space(stack, args.small_volume, worker, receiver, a, b, target)
             return
-        if args.crash_receiver:
-            crash_receiver(worker, receiver, a, b, (source, target))
+        if args.crash_receiver or args.stall_receiver or args.cancel_stalled:
+            scenario = (
+                "stall"
+                if args.stall_receiver
+                else "cancel"
+                if args.cancel_stalled
+                else "crash"
+            )
+            crash_receiver(worker, receiver, a, b, (source, target), scenario)
             return
         if args.previous:
             transfer(a, b, LARGE)

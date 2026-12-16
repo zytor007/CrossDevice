@@ -8,7 +8,32 @@ pub(super) struct Output {
     pub events: bool,
 }
 
+type LastProgress = std::cell::Cell<Option<(tokio::time::Instant, u64, u64)>>;
+
 impl Output {
+    /// Emit a single advisory per stall, only after the first progress report.
+    /// Local hashing and connection setup have no confirmed byte count yet.
+    pub async fn watch_progress(
+        self,
+        last: &LastProgress,
+        task: Option<&str>,
+    ) -> std::convert::Infallible {
+        use tokio::time::{sleep_until, Duration, Instant};
+        const QUIET: Duration = Duration::from_secs(5);
+        loop {
+            let start = last.get().map_or_else(Instant::now, |(time, _, _)| time);
+            sleep_until(start + QUIET).await;
+            if let Some((time, bytes, total)) = last.get() {
+                if time.elapsed() >= QUIET {
+                    last.set(None);
+                    self.event(
+                        json!({"event":"waiting", "bytes":bytes, "total":total, "task":task}),
+                    );
+                }
+            }
+        }
+    }
+
     pub fn screens(
         self,
         peer: &str,

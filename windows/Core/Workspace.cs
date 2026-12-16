@@ -182,6 +182,8 @@ public sealed class Workspace(Peer peer, Preferences settings)
                     if (!file.Saved)
                         file.Status = Paused ? "已暂停，继续时将重新核对源文件和设备" : cancelled ? "已取消，请核对收件箱" :
                             ex.Message.Contains("missing saved receipt") ? "未收到回执，请先核对对方收件箱。" :
+                            ex.Message.Contains("connection lost") || ex.Message.Contains("timed out") || ex.Message.Contains("elapsed")
+                                ? "连接已中断。请核对对方收件箱，确认未保存后再恢复发送。" :
                             ex.Message.Contains("insufficient disk space") ? "对方磁盘空间不足，请为暂存和最终保存预留空间。" :
                             ex.Message.Contains("source changed") ? "源文件已改变，已阻止续传。请确认后改名发送。" :
                             ex.Message.Contains("checksum") ? "文件校验失败，未保存。请检查续传任务。" :

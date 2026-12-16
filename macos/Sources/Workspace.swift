@@ -509,7 +509,13 @@ final class Workspace: ObservableObject {
                 latest.selectedPeer = peer
             }
             refresh()
-        case "progress":
+        case "waiting" where flow == .send && !run.stopping && !run.receipt:
+            run.title = event.bytes == event.total ? "仍在等待保存回执" : "发送进度暂未更新"
+            run.detail = event.bytes == event.total
+                ? "文件可能正在校验。重试前请先核对对方收件箱。"
+                : "请检查网络和对方收件箱。可以继续等待，或暂停后再继续。"
+        case "progress" where !run.stopping:
+            run.detail = run.current?.name ?? ""
             run.bytes = event.bytes
             run.total = event.total
             run.title = event.bytes == event.total ? "等待对方确认保存" : "正在发送文件"

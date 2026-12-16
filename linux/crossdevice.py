@@ -2664,6 +2664,18 @@ class Workspace(Gtk.ApplicationWindow):
                 self.inbox_status.set_text(tr("Inbox · UDP ", "正在收件 · UDP ") + port)
                 self.bound.set_text(addr)
             status.set_text(tr("Listening on ", "正在监听 ") + addr)
+        elif kind == "waiting" and key == "send":
+            status.set_text(
+                tr(
+                    "Still waiting for a save receipt. Check the inbox before retrying.",
+                    "仍在等待保存回执。重试前请先核对对方收件箱。",
+                )
+                if event["bytes"] == event["total"]
+                else tr(
+                    "No new progress. Check the network and inbox. You can wait or pause and resume later.",
+                    "发送进度暂未更新。请检查网络和对方收件箱。可以继续等待，或暂停后再继续。",
+                )
+            )
         elif kind in ("progress", "receiving"):
             bar = self.progress if key == "send" else self.incoming
             bar.set_fraction(event["bytes"] / max(1, event["total"]))
@@ -2712,6 +2724,14 @@ class Workspace(Gtk.ApplicationWindow):
                 message = tr(
                     "No save receipt. Check the receiver inbox before retrying.",
                     "未收到回执，请先核对对方收件箱。",
+                )
+            elif key == "send" and any(
+                reason in message
+                for reason in ("connection lost", "timed out", "elapsed")
+            ):
+                message = tr(
+                    "Connection interrupted. Check the inbox before resuming.",
+                    "连接已中断。请核对对方收件箱，确认未保存后再恢复发送。",
                 )
             elif "insufficient disk space" in message or "No space left" in message:
                 message = tr(
