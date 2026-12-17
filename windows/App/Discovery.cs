@@ -8,11 +8,21 @@ public partial class MainWindow
 {
     private NearbyDevice[] sightings = [];
     private readonly Dictionary<string, string> publications = [];
-    private bool browsing, manualRoute;
+    private bool browsing;
+    private bool manualRoute
+    {
+        get => RestoreRoute.Visibility == Visibility.Visible;
+        set => RestoreRoute.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RestoreAddress(object sender, RoutedEventArgs e)
+    {
+        if (!desk.Sending) SuggestDestination(Recipient.SelectedItem as Device);
+    }
 
     private void SuggestDestination(Device? d)
     {
-        Destination.Text = DestinationFor(d);
+        Destination.Text = NearbyDevice.Suggest(sightings, d);
         manualRoute = false;
     }
 
@@ -44,10 +54,6 @@ public partial class MainWindow
         InboxRoutes.ContextMenu = menu;
         menu.IsOpen = true;
     }
-
-    private string DestinationFor(Device? device) =>
-        sightings.FirstOrDefault(x => x.Service == "files" && x.Fingerprint == device?.Fingerprint)?.Address
-        ?? device?.Address ?? "";
 
     private void Publish(string kind, string address = "off")
     {
@@ -119,11 +125,17 @@ public partial class MainWindow
                 IsEnabled = item.Service == "pair" || device != null, Margin = new Thickness(0,6,0,0) };
             button.Click += (_, _) =>
             {
+                if (!sightings.Contains(item)) return;
                 if (item.Service == "pair") Target.Text = item.Address;
                 else if (!desk.Sending && Recipient.Items.OfType<Device>().FirstOrDefault(d => d.Fingerprint == item.Fingerprint) is { } selected)
                 {
+                    if (files.Any(f => !f.Saved) && selected != Recipient.SelectedItem as Device)
+                    {
+                        Notice.Text = "请先处理当前设备的发送队列。";
+                        return;
+                    }
                     Recipient.SelectedItem = selected;
-                    Destination.Text = item.Address;
+                    UpdateSuggestion();
                     Nav.SelectedIndex = 1;
                 }
             };

@@ -157,12 +157,22 @@ struct FlowSheet: View {
                     TextField("例如 192.168.1.12:\(flow.port)", text: addressBinding)
                         .focused($editingAddress)
                         .onChange(of: editingAddress) { _ in refreshSuggestion() }
-                        .onChange(of: nearby.inbox(peer)?.address) { _ in refreshSuggestion() }
+                        .onChange(of: Nearby.inboxAddresses(for: peer, in: nearby.devices)) { _ in refreshSuggestion() }
                         .textFieldStyle(.roundedBorder).font(.system(size: 13, design: .monospaced))
                     if flow == .send {
-                        InboxRoutes(nearby: desk.nearby, peer: peer, address: addressBinding)
+                        HStack {
+                            InboxRoutes(nearby: desk.nearby, peer: peer, address: addressBinding)
+                            if manualRoute {
+                                Button("恢复推荐地址") {
+                                    editingAddress = false
+                                    manualRoute = false
+                                    address = desk.suggested(.send, peer: peer)
+                                }.buttonStyle(.link)
+                            }
+                        }
                     }
-                    Text(flow == .send ? "请对方先开启「本机收件箱」，复制显示的地址。" :
+                    Text(flow == .send ? (manualRoute ? "已固定手动地址，附近设备变化时不会覆盖。" :
+                            (nearby.inbox(peer) == nil ? "未发现在线收件服务。请核对地址，并让对方开启收件箱。" : "已按设备身份推荐地址。确认后再发送。")) :
                             (flow == .note ? "请对方先共享便笺，复制显示的会话地址。" : "也可以粘贴另一台设备显示的配对地址。"))
                         .font(.callout).foregroundStyle(Ink.muted)
                 }
@@ -262,6 +272,17 @@ struct FlowSheet: View {
             } else if task.address != nil, task.phase == nil, !task.receipt {
                 addressBox(task)
                 if flow == .pair { DiscoveryHint(nearby: desk.nearby) }
+            }
+            if flow == .send, task.items.count > 1 {
+                let saved = task.items.savedCount
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("已保存 \(saved) / \(task.items.count) 项 · 未保存 \(task.items.count - saved) 项 · 共 \(byteLabel(task.items.totalSize))")
+                        .font(.callout.monospacedDigit())
+                    ProgressView(value: task.fraction ?? 0)
+                    if let seconds = task.queueSeconds {
+                        Text("按当前速度，队列传输还需约 \(seconds) 秒").foregroundStyle(Ink.muted).font(.caption)
+                    }
+                }
             }
             if flow == .send, task.items.count > 1 {
                 let saved = task.items.savedCount

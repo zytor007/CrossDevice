@@ -143,6 +143,7 @@
               <TextBlock x:Name="RecipientId" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
               <TextBlock Style="{StaticResource Caption}" Text="对方收件地址"/>
               <DockPanel>
+                <Button x:Name="RestoreRoute" DockPanel.Dock="Right" Click="RestoreAddress" Content="恢复推荐地址" ToolTip="当前已固定手动地址" Visibility="Collapsed" Margin="8,0,0,0"/>
                 <Button x:Name="InboxRoutes" DockPanel.Dock="Right" Click="PickRoute" Visibility="Collapsed" Margin="8,0,0,0"/>
                 <TextBox x:Name="Destination" AutomationProperties.Name="对方收件地址"/>
               </DockPanel>

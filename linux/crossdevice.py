@@ -207,6 +207,8 @@ class Draft:
     saved: bool = False
     size: int | None = None
     queried: bool = False
+    size: int | None = None
+    queried: bool = False
 
 
 def row(*widgets, vertical=False):
@@ -1116,6 +1118,15 @@ class Workspace(Gtk.ApplicationWindow):
     def suggest_address(self, peer):
         self.destination.set_text(self.inbox_address(peer))
         self.manual_route = False
+        self.auto_route.set_visible(False)
+
+    def manual_address(self, *_):
+        self.manual_route = True
+        self.auto_route.set_visible(True)
+
+    def restore_address(self):
+        if not self.current and not self.pending:
+            self.suggest_address(self.data.get("selected", ""))
 
     def inbox_routes(self, peer):
         return list(
@@ -1149,13 +1160,14 @@ class Workspace(Gtk.ApplicationWindow):
             and route in self.inbox_routes(peer)
         ):
             self.destination.set_text(route)
-            self.manual_route = True
+            self.manual_address()
 
     def inbox_address(self, peer):
-        for device in self.sightings:
-            if peer and device["fingerprint"] == peer and device["service"] == "files":
-                return device["address"]
-        return self.contacts.get(peer, {}).get("address", "")
+        if not peer:
+            return ""
+        previous = self.contacts.get(peer, {}).get("address", "")
+        choices = self.inbox_routes(peer)
+        return previous if not choices or previous in choices else choices[0]
 
     def publish(self, service, value="off"):
         self.services[service] = value
@@ -1350,9 +1362,14 @@ class Workspace(Gtk.ApplicationWindow):
         self.destination_focus.connect("leave", self.update_suggestion)
         self.destination.add_controller(self.destination_focus)
         self.manual_route = False
-        self.destination.connect(
-            "changed", lambda *_: setattr(self, "manual_route", True)
+        self.auto_route = button(
+            tr("Use suggested", "恢复推荐地址"), self.restore_address
         )
+        self.auto_route.set_visible(False)
+        self.auto_route.set_tooltip_text(
+            tr("Manual address pinned", "当前已固定手动地址")
+        )
+        self.destination.connect("changed", self.manual_address)
         self.routes = Gtk.MenuButton(visible=False)
         self.route_rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         route_scroll = scroll(self.route_rows)
@@ -1408,6 +1425,7 @@ class Workspace(Gtk.ApplicationWindow):
             row(
                 Gtk.Label(label=tr("Remote inbox", "对方收件地址")),
                 self.destination,
+                self.auto_route,
                 self.routes,
             ),
         )
@@ -1417,6 +1435,8 @@ class Workspace(Gtk.ApplicationWindow):
             vertical=True,
         )
         self.progress = Gtk.ProgressBar()
+        self.batch_progress = Gtk.ProgressBar()
+        self.batch_summary = text()
         self.batch_progress = Gtk.ProgressBar()
         self.batch_summary = text()
         self.render_queue()
@@ -1537,7 +1557,37 @@ class Workspace(Gtk.ApplicationWindow):
             item.size = info.get_size()
             self.update_batch()
 
+    def update_batch(self, event=None):
+        count = len(self.queue)
+        self.batch_progress.set_visible(count > 1)
+        self.batch_summary.set_visible(count > 1)
+        if count < 2:
+            return
+        saved = sum(item.saved for item in self.queue)
+        self.batch_progress.set_fraction(saved/count)
+        label = tr(f"Saved {saved}/{count} · {count-saved} unsaved",f"已保存 {saved}/{count} 项 · 未保存 {count-saved} 项")
+        if all(item.size is not None for item in self.queue):
+            size = sum(item.size for item in self.queue)
+            label += tr(f" · {size:,} B total",f" · 共 {size:,} B")
+            if event and event.get("rate") and count-saved == len(self.pending)+1:
+                left = sum(item.size for item in self.queue if not item.saved) - event["bytes"]
+                if left > 0:
+                    eta = math.ceil(left/event["rate"])
+                    label += tr(f" · Queue ~{eta}s", f" · 队列传输约剩 {eta} 秒")
+        self.batch_summary.set_text(label)
+
+    def got_size(self, file, result, item):
+        try:
+            info = file.query_info_finish(result)
+        except GLib.Error:
+            return
+        # A delayed metadata read cannot overwrite the peer's exact count.
+        if not self.closed and item.size is None and info.get_file_type() == Gio.FileType.REGULAR:
+            item.size = info.get_size()
+            self.update_batch()
+
     def render_queue(self):
+        self.update_batch()
         self.update_batch()
         self.show_recovery()
         clear(self.file_rows)
@@ -2920,6 +2970,7 @@ class Workspace(Gtk.ApplicationWindow):
             status.set_text(message)
         elif kind == "waiting" and key == "send":
             self.update_batch()
+            self.update_batch()
             self.transfer_status(event)
             status.set_text(
                 tr(
@@ -2969,6 +3020,8 @@ class Workspace(Gtk.ApplicationWindow):
             status.set_text(f"{result} · {name}\n{peer}")
             if sent:
                 self.current.saved = True
+                self.current.size = event["bytes"]
+                self.update_batch()
                 self.current.size = event["bytes"]
                 self.update_batch()
                 self.current.status = result

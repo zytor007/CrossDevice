@@ -122,6 +122,9 @@ try
     var target = a.Trusted.Single();
     string[] routes = ["192.0.2.5:49181", "[fe80::1%3]:49181"];
     var found = new NearbyDevice("1", "Desk", "Linux", "files", target.Fingerprint, routes[0], routes);
+    Check(NearbyDevice.Suggest([found], target with { Address = routes[1] }) == routes[1] &&
+        NearbyDevice.Suggest([found], target with { Address = "[fe80::1%9]:49181" }) == routes[0] &&
+        NearbyDevice.Suggest([found], target with { Fingerprint = a.Fingerprint, Address = "" }) == "", "last working route scoped to online identity");
     Check(NearbyDevice.Inboxes([found, found], target.Fingerprint).SequenceEqual(routes)
         && NearbyDevice.Inboxes([found, found with { Fingerprint = "", Service = "pair" }], "").Length == 0
         && NearbyDevice.Inboxes([found], a.Fingerprint).Length == 0, "Filter nearby addresses by peer");

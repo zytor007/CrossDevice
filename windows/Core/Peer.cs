@@ -7,6 +7,13 @@ namespace CrossDevice;
 
 public record NearbyDevice(string Id, string Name, string Platform, string Service, string Fingerprint, string Address, string[] Addresses)
 {
+    public static string Suggest(IEnumerable<NearbyDevice> devices, Device? device)
+    {
+        if (device == null || string.IsNullOrEmpty(device.Fingerprint)) return "";
+        var options = Inboxes(devices, device.Fingerprint);
+        return options.Length == 0 || options.Contains(device.Address) ? device.Address : options[0];
+    }
+
     public static string[] Inboxes(IEnumerable<NearbyDevice> devices, string? fingerprint) =>
         string.IsNullOrEmpty(fingerprint) ? [] : devices
             .Where(d => d.Service == "files" && d.Fingerprint == fingerprint)

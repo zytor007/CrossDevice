@@ -87,6 +87,8 @@ struct WorkspaceCheck {
         let nearby = Nearby.Candidate(id: "1", name: "Studio", platform: "Linux", service: "files",
                                       fingerprint: b.identity, address: routes[0], addresses: routes)
         try check(Nearby.inboxAddresses(for: b.identity, in: [nearby, nearby]) == routes, "多个地址去重和保序")
+        try check(Nearby.suggestedInbox(for: b.identity, previous: routes[1], in: [nearby]) == routes[1], "仍在广播的上次成功地址优先")
+        try check(Nearby.suggestedInbox(for: b.identity, previous: "[fe80::1%9]:49181", in: [nearby]) == routes[0], "切换网卡后不沿用旧作用域")
         try check(Nearby.inboxAddresses(for: a.identity, in: [nearby]).isEmpty, "仅显示当前设备的地址")
         try check(errorAdvice("insufficient disk space", action: .inbox).contains("本机"), "收件空间提示")
         print("通过 · 合成多网卡地址、指纹筛选和本机空间提示")
