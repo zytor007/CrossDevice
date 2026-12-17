@@ -207,8 +207,6 @@ class Draft:
     saved: bool = False
     size: int | None = None
     queried: bool = False
-    size: int | None = None
-    queried: bool = False
 
 
 def row(*widgets, vertical=False):
@@ -1437,8 +1435,6 @@ class Workspace(Gtk.ApplicationWindow):
         self.progress = Gtk.ProgressBar()
         self.batch_progress = Gtk.ProgressBar()
         self.batch_summary = text()
-        self.batch_progress = Gtk.ProgressBar()
-        self.batch_summary = text()
         self.render_queue()
         return row(
             text(tr("Send files", "发送文件"), "headline"),
@@ -1557,37 +1553,7 @@ class Workspace(Gtk.ApplicationWindow):
             item.size = info.get_size()
             self.update_batch()
 
-    def update_batch(self, event=None):
-        count = len(self.queue)
-        self.batch_progress.set_visible(count > 1)
-        self.batch_summary.set_visible(count > 1)
-        if count < 2:
-            return
-        saved = sum(item.saved for item in self.queue)
-        self.batch_progress.set_fraction(saved/count)
-        label = tr(f"Saved {saved}/{count} · {count-saved} unsaved",f"已保存 {saved}/{count} 项 · 未保存 {count-saved} 项")
-        if all(item.size is not None for item in self.queue):
-            size = sum(item.size for item in self.queue)
-            label += tr(f" · {size:,} B total",f" · 共 {size:,} B")
-            if event and event.get("rate") and count-saved == len(self.pending)+1:
-                left = sum(item.size for item in self.queue if not item.saved) - event["bytes"]
-                if left > 0:
-                    eta = math.ceil(left/event["rate"])
-                    label += tr(f" · Queue ~{eta}s", f" · 队列传输约剩 {eta} 秒")
-        self.batch_summary.set_text(label)
-
-    def got_size(self, file, result, item):
-        try:
-            info = file.query_info_finish(result)
-        except GLib.Error:
-            return
-        # A delayed metadata read cannot overwrite the peer's exact count.
-        if not self.closed and item.size is None and info.get_file_type() == Gio.FileType.REGULAR:
-            item.size = info.get_size()
-            self.update_batch()
-
     def render_queue(self):
-        self.update_batch()
         self.update_batch()
         self.show_recovery()
         clear(self.file_rows)
@@ -2970,7 +2936,6 @@ class Workspace(Gtk.ApplicationWindow):
             status.set_text(message)
         elif kind == "waiting" and key == "send":
             self.update_batch()
-            self.update_batch()
             self.transfer_status(event)
             status.set_text(
                 tr(
@@ -3020,8 +2985,6 @@ class Workspace(Gtk.ApplicationWindow):
             status.set_text(f"{result} · {name}\n{peer}")
             if sent:
                 self.current.saved = True
-                self.current.size = event["bytes"]
-                self.update_batch()
                 self.current.size = event["bytes"]
                 self.update_batch()
                 self.current.status = result

@@ -472,7 +472,6 @@ final class Workspace: ObservableObject {
     private func handle(_ event: PeerEvent, flow: Flow, id: UUID) {
         guard var run = runs[flow], run.id == id else { return }
         run.sendRate = event.event == "progress" ? event.rate : nil
-        run.sendRate = event.event == "progress" ? event.rate : nil
         if let rate = event.rate, rate > 0, let eta = event.eta, eta > 0 {
             run.speed = " · \(byteLabel(rate))/s · 剩余约 \(eta) 秒"
         } else { run.speed = "" }
@@ -534,7 +533,6 @@ final class Workspace: ObservableObject {
             run.bytes = event.bytes
             run.total = event.total
             if let size = event.total, run.current != nil { run.items[run.index].size = size }
-            if let size = event.total, run.current != nil { run.items[run.index].size = size }
             run.title = event.bytes == event.total ? "等待对方确认保存" : "正在发送文件"
         case "receiving":
             guard flow == .inbox, let path = event.path else { return }
@@ -554,7 +552,6 @@ final class Workspace: ObservableObject {
             if flow == .send {
                 run.receipt = true
                 run.title = title
-                run.items[run.index].size = count
                 run.items[run.index].size = count
                 run.items[run.index].status = .success
             } else if flow == .inbox {

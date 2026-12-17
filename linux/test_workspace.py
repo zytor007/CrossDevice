@@ -439,8 +439,6 @@ def check(peer, root):
         a.send.emit("clicked")
         until(lambda: "send" not in a.jobs, a, b)
         assert [d.saved for d in a.queue] == [True, False, True]
-        assert a.batch_progress.get_fraction() == 2/3
-        assert "2/3" in a.batch_summary.get_text() and "16 B" in a.batch_summary.get_text()
         assert a.batch_progress.get_fraction() == 2 / 3
         assert (
             "2/3" in a.batch_summary.get_text() and "16 B" in a.batch_summary.get_text()
@@ -453,7 +451,6 @@ def check(peer, root):
         a.send_file(a.queue[1])
         until(lambda: not a.jobs, a, b)
         assert all(d.saved for d in a.queue) and len(a.history) == 6
-        assert a.batch_progress.get_fraction() == 1
         assert a.batch_progress.get_fraction() == 1
         assert peer_b not in a.unfinished
         assert (b.inbox / a.queue[1].name).read_bytes() == file.read_bytes()
