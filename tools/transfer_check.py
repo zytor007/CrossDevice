@@ -2,6 +2,8 @@
 """Opt-in loopback checks for capacity, persistent inboxes and compatibility."""
 
 import argparse
+import copy
+import math
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, ExitStack
 import json
@@ -126,6 +128,94 @@ def late_space(mount, sender, receiver, a, b, target, size):
     check(not partials[0].exists(), "Retained incoming checkpoint after commit")
     print(
         f"PASS · available space dropped to {remaining} B after preflight, {size} B resumed at commit, SHA-256 {expected[1]}"
+    )
+
+
+def duplex_control(stack, source_a, source_b, a, b):
+    """Use both profiles concurrently for file streams and a separate app grant."""
+
+    def isolated(worker):
+        w = copy.copy(worker)
+        stack.callback(w.close)
+        return w
+
+    send_a, send_b, recv_a, recv_b = map(
+        isolated, (source_a, source_b, source_a, source_b)
+    )
+    sizes = []
+    for side, worker in enumerate((source_a, source_b)):
+        with worker.files[LARGE].open("r+b") as fixture:
+            fixture.truncate(256 * 1024**2 + side)
+        sizes.append(digest(worker.files[LARGE]))
+    a.call("control", b.call("control-listen", "127.0.0.1:0", a.fp), b.fp)
+
+    def phase(name, id):
+        a.call("phase", name, id)
+        b.call("phase", name, id)
+
+    phase("local", 0)
+    a.call("answer", "handoff")
+    phase("pending", 1)
+    b.call("answer", "accept 1")
+    phase("remote", 1)
+    begin = monotonic()
+    for send, recv, peer in ((send_a, recv_b, b), (send_b, recv_a, a)):
+        recv.start("receive", "127.0.0.1:0", str(recv.inbox))
+        addr = recv.event("listening")["address"]
+        send.start("send", addr, peer.fp, str(send.files[LARGE]))
+    for send in (send_a, send_b):
+        while send.event("progress")["bytes"] < 1048576:
+            pass
+    ms = []
+    for i in range(128):
+        t = monotonic()
+        a.call("answer", f"move {i} {65535 - i}")
+        e = source_b.event("input")
+        ms.append(round(1000 * (monotonic() - t), 3))
+        check(
+            e["serial"] == 1 and e["input"] == {"Move": {"x": i, "y": 65535 - i}},
+            "unexpected position",
+        )
+    t = monotonic()
+    b.call("answer", "take")
+    b.call("phase", "local", 1)
+    local = monotonic() - t
+    a.call("phase", "local", 1)
+    both = monotonic() - t
+    for rec in [recv_a, recv_b]:
+        check(not (rec.inbox / LARGE).exists(), "file finished before take")
+    a.call("answer", "move 2 4")
+    source_a.event("ignored")
+    a.call("answer", "quit")
+    for worker in [source_a, source_b]:
+        worker.end(True)
+    for send, recv, sender, peer, expected in (
+        (send_a, recv_b, a, b, sizes[0]),
+        (send_b, recv_a, b, a, sizes[1]),
+    ):
+        check(send.run("done", "sent", peer.fp) == expected[0], "sender")
+        check(recv.run("done", "received", sender.fp) == expected[0], "receiver")
+        peer.saved[LARGE] = expected
+    elapsed = monotonic() - begin
+    a.verify()
+    b.verify()
+    print(
+        json.dumps(
+            {
+                "ms": ms,
+                "bytes": [d[0] for d in sizes],
+                "duration": round(elapsed, 3),
+                **{
+                    f"p{k}": sorted(ms)[math.ceil(len(ms) * k / 100) - 1]
+                    for k in [50, 95, 99, 100]
+                },
+                "take_local_ms": round(local * 1000, 3),
+                "take_both_ms": round(both * 1000, 3),
+            }
+        )
+    )
+    print(
+        "PASS: concurrent bidirectional transfers, both receipts and SHA-256, application-only motion, take-back and delayed input rejection"
     )
 
 
@@ -575,6 +665,11 @@ def main():
         help="Kill the isolated test inbox after 1 MiB and resume on its port",
     )
     mode.add_argument(
+        "--duplex-control",
+        action="store_true",
+        help="Two simultaneous 256 MiB transfers plus 128 acknowledged pointer updates",
+    )
+    mode.add_argument(
         "--busy-control",
         action="store_true",
         help="Request and reclaim app-only input during a 128 MiB session attachment",
@@ -691,6 +786,9 @@ def main():
             return
         if args.slow_start:
             slow_start(worker, receiver, a, b)
+            return
+        if args.duplex_control:
+            duplex_control(stack, worker, receiver, a, b)
             return
         if args.busy_control:
             busy_control(worker, receiver, a, b)
