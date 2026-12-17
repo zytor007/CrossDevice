@@ -7,7 +7,7 @@ import socket
 from tempfile import TemporaryDirectory
 import time
 
-from crossdevice import GLib, Gtk, Gdk, Gio, Workspace, tr, style, LayoutPreview
+from crossdevice import GLib, Gtk, Gdk, Gio, Workspace, tr, style, LayoutPreview, Job
 
 
 def until(condition, *windows):
@@ -52,6 +52,29 @@ def pair(a, b, approve):
             )
         else:
             assert local.devices.get_selected_item() is None
+
+
+def check_reap():
+    # A helper blocked after stdin closure must not delay the GTK thread.
+    ready = []
+    script = (
+        "import signal,time; signal.signal(signal.SIGINT,signal.SIG_IGN); "
+        "print('{}',flush=True); time.sleep(10)"
+    )
+    job = Job([sys.executable, "-c", script], ready.append)
+    try:
+        until(lambda: ready)
+        job.stop()
+        job.stop()
+        assert job.process.returncode is None
+        start = time.monotonic()
+        until(lambda: job.process.returncode is not None)
+        assert time.monotonic() - start < 5 and job.process.returncode < 0
+    finally:
+        if job.process.poll() is None:
+            job.process.kill()
+            job.process.wait()
+    print("GTK: stalled helper reaped without blocking the window")
 
 
 def check(peer, root):
@@ -514,5 +537,6 @@ def check(peer, root):
 
 
 if __name__ == "__main__":
+    check_reap()
     with TemporaryDirectory() as directory:
         check(Path(sys.argv[1]).resolve(), Path(directory))

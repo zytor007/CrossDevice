@@ -63,6 +63,20 @@ class Job:
             pass
         # Older Unix helpers only handle SIGINT.
         self.process.send_signal(signal.SIGINT)
+        # The last window may disappear before our daemon reader reaches
+        # wait(). Keep a bounded waiter alive without blocking the GTK loop.
+        threading.Thread(target=self.reap, daemon=False).start()
+
+    def reap(self):
+        try:
+            self.process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            try:
+                self.process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                # A blocked kernel I/O operation must not hold up shutdown.
+                pass
 
 
 class SessionGuard:
