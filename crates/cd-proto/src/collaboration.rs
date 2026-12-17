@@ -19,14 +19,19 @@ pub enum FileRequest {
         // Version 1 readers ignore this optional extension and answer Ready.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resume_v1: Option<ResumeOffer>,
+        // Independent of block resume so small and empty files work with
+        // older readers (which simply ignore this extension).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        receipt_v1: Option<ResumeOffer>,
     },
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum FileReply {
     Ready,
     ResumeV1 { offset: u64, prefix: [u8; 32] },
     FirstBlockStored,
+    ReconfirmedV1(ResumeOffer),
     Saved,
     Rejected(String),
 }

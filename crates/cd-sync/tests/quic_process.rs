@@ -269,6 +269,7 @@ async fn interrupted_upload_can_be_retried_after_restart_in_both_directions() {
         write_frame(
             &mut tx,
             &FileRequest::Offer {
+                receipt_v1: None,
                 resume_v1: None,
                 version: COLLAB_VERSION,
                 name: name.into(),
@@ -970,6 +971,7 @@ async fn restart_checks_source_prefix_grants_and_corrupt_blocks() {
                 version: COLLAB_VERSION,
                 name: name.into(),
                 bytes: payload.len() as u64,
+                receipt_v1: None,
                 resume_v1: Some(offer.clone()),
             },
         )
@@ -1431,6 +1433,14 @@ async fn lost_save_receipt_requires_inbox_check_and_retry_preserves_file() {
     .await
     .unwrap();
     std::fs::write(&source, b"second payload").unwrap();
+    let changed = Peer::start(
+        &alice,
+        &["send", "127.0.0.1:1", &b, source.to_str().unwrap()],
+    )
+    .await;
+    assert!(changed.exit(false).await.contains("source changed"));
+    std::fs::write(&source, data).unwrap();
+    // Same content but no receiver-side evidence from this older peer.
     let mut receiver =
         Peer::start(&bob, &["receive", "127.0.0.1:0", inbox.to_str().unwrap()]).await;
     let addr = receiver.field("LISTENING ").await;
@@ -1475,5 +1485,91 @@ fn exchanged_layout_invalidates_picks_on_either_display_change() {
             let exchange = Exchange::new(snapshot(local), snapshot(remote)).unwrap();
             assert!(exchange.select(&pick).is_none());
         }
+    }
+}
+
+#[tokio::test]
+async fn saved_task_survives_sender_crash_before_ack_cleanup() {
+    use cd_sync::transfer::resume::{self, Source, BLOCK};
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let alice = root.path().join("Alice");
+    let bob = root.path().join("Bob");
+    let inbox = root.path().join("inbox");
+    let (_, b) = pair(&alice, &bob, true).await;
+    for size in [BLOCK + 37, 12, 0] {
+        let name = format!("确认-{size}.bin");
+        let path = root.path().join(&name);
+        let saved = inbox.join(&name);
+        let data = vec![42; size as usize];
+        fs::write(&path, &data).unwrap();
+        let pending = Source::prepare(&alice, &b, &path, &name)
+            .await
+            .unwrap()
+            .unwrap();
+        let state = alice.join("resume-v1").join(pending.id());
+        let task = fs::read(&state).unwrap();
+        let perms = state.metadata().unwrap().permissions();
+        drop(pending);
+        if !state.exists() {
+            fs::write(&state, &task).unwrap();
+            fs::set_permissions(&state, perms.clone()).unwrap();
+        }
+        let send = async |success| {
+            let mut server = Peer::launch(
+                &bob,
+                &["receive", "127.0.0.1:0", inbox.to_str().unwrap()],
+                true,
+            )
+            .await;
+            let addr = server.json("listening").await;
+            let client = Peer::start(
+                &alice,
+                &[
+                    "send",
+                    addr["address"].as_str().unwrap(),
+                    &b,
+                    path.to_str().unwrap(),
+                ],
+            )
+            .await;
+            let error = client.exit(success).await;
+            if success && saved.exists() {
+                let event: serde_json::Value =
+                    serde_json::from_str(&server.field("").await).unwrap();
+                server.exit(true).await;
+                event["event"].as_str().unwrap().to_owned()
+            } else {
+                server.exit(false).await;
+                error
+            }
+        };
+        assert_eq!(send(true).await, "receiving");
+        let time = saved.metadata().unwrap().modified().unwrap();
+        // A crash before processing Saved leaves precisely the original task.
+        fs::write(&state, &task).unwrap();
+        fs::set_permissions(&state, perms.clone()).unwrap();
+        assert_eq!(send(true).await, "reconfirmed");
+        assert_eq!(saved.metadata().unwrap().modified().unwrap(), time);
+        assert!(!state.exists());
+        assert!(resume::pending(&alice)
+            .unwrap()
+            .iter()
+            .all(|item| !state.ends_with(&item.id)));
+        assert!(
+            send(false).await.contains("already exists"),
+            "new tasks must still conflict"
+        );
+        fs::write(&state, &task).unwrap();
+        fs::set_permissions(&state, perms.clone()).unwrap();
+        fs::rename(&saved, root.path().join(format!("original-{size}"))).unwrap();
+        assert!(send(false).await.contains("moved or removed"));
+        assert!(!saved.exists());
+        fs::write(&saved, &data).unwrap();
+        assert!(
+            send(false).await.contains("already exists"),
+            "replacement with identical bytes"
+        );
+        assert_eq!(fs::read(&saved).unwrap(), data);
     }
 }

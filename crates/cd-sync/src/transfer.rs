@@ -1,5 +1,6 @@
 //! One authenticated file per stream. An inbox entry becomes visible only after verification.
 
+mod receipt;
 pub mod resume;
 mod space;
 
@@ -17,6 +18,10 @@ use tokio::time::timeout;
 
 const IDLE: Duration = Duration::from_secs(30);
 const CHUNK: usize = 64 * 1024;
+pub fn prune_receipts(profile: &Path) {
+    receipt::prune(profile);
+}
+
 pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
@@ -100,8 +105,27 @@ pub async fn send_with_verification(
     source: Option<resume::Source>,
     trusted: impl Fn() -> bool,
     verifying: impl FnMut(u64, u64),
-    mut progress: impl FnMut(u64, u64),
+    progress: impl FnMut(u64, u64),
 ) -> Result<u64> {
+    send_with_status(session, path, name, source, trusted, verifying, progress)
+        .await
+        .map(|s| s.bytes)
+}
+
+pub struct Sent {
+    pub bytes: u64,
+    pub reconfirmed: bool,
+}
+
+pub async fn send_with_status(
+    session: &TrustedConnection,
+    path: &Path,
+    name: &str,
+    mut source: Option<resume::Source>,
+    trusted: impl Fn() -> bool,
+    verifying: impl FnMut(u64, u64),
+    mut progress: impl FnMut(u64, u64),
+) -> Result<Sent> {
     if !tokio::fs::metadata(path).await?.is_file() {
         return Err(TransferError::Invalid("expected a regular file"));
     }
@@ -120,7 +144,11 @@ pub async fn send_with_verification(
         write_frame(
             &mut send,
             &FileRequest::Offer {
-                resume_v1: source.as_ref().map(|s| s.offer.clone()),
+                resume_v1: source
+                    .as_ref()
+                    .filter(|s| s.bytes >= resume::BLOCK)
+                    .map(|s| s.offer.clone()),
+                receipt_v1: source.as_ref().map(|s| s.offer.clone()),
                 version: COLLAB_VERSION,
                 name: name.to_owned(),
                 bytes,
@@ -129,9 +157,33 @@ pub async fn send_with_verification(
     )
     .await??;
     let (offset, prefix) = match reply(&mut recv).await? {
+        FileReply::ReconfirmedV1(proof) => {
+            let Some(source) = source.filter(|s| {
+                s.retry && s.offer.task == proof.task && s.offer.digest == proof.digest
+            }) else {
+                return Err(TransferError::Invalid("unexpected recovery receipt"));
+            };
+            let mut buf = vec![0; bytes.clamp(1, resume::BLOCK) as usize];
+            let hash = resume::hash_prefix(&mut file, bytes, &mut buf, verifying).await?;
+            if *hash.finalize().as_bytes() != proof.digest || file.read(&mut buf[..1]).await? != 0 {
+                return Err(TransferError::Invalid("source changed during transfer"));
+            }
+            if !trusted() {
+                return Err(TransferError::Invalid("peer trust was revoked"));
+            }
+            progress(bytes, bytes);
+            source.complete();
+            return Ok(Sent {
+                bytes,
+                reconfirmed: true,
+            });
+        }
         FileReply::Ready => (0, None),
         FileReply::ResumeV1 { offset, prefix }
-            if source.is_some() && offset <= bytes && offset % resume::BLOCK == 0 =>
+            if bytes >= resume::BLOCK
+                && source.is_some()
+                && offset <= bytes
+                && offset % resume::BLOCK == 0 =>
         {
             (offset, Some(prefix))
         }
@@ -195,6 +247,11 @@ pub async fn send_with_verification(
     if file.read(&mut buf[..1]).await? != 0 {
         return Err(TransferError::Invalid("source file grew during transfer"));
     }
+    // Once the final digest can reach the receiver it may have persisted
+    // the file, even if this process never sees the acknowledgement.
+    if let Some(s) = &mut source {
+        s.retain = true;
+    }
     timeout(IDLE, send.write_all(hasher.finalize().as_bytes()))
         .await?
         .map_err(TransportError::from)?;
@@ -211,7 +268,22 @@ pub async fn send_with_verification(
     if let Some(source) = source {
         source.complete();
     }
-    Ok(bytes)
+    Ok(Sent {
+        bytes,
+        reconfirmed: false,
+    })
+}
+
+#[derive(Debug)]
+pub struct Stored {
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub reconfirmed: bool,
+}
+
+struct StoredFile {
+    file: Stored,
+    response: FileReply,
 }
 
 async fn store_file(
@@ -221,10 +293,11 @@ async fn store_file(
     node: &NetworkNode,
     peer: &str,
     mut progress: impl FnMut(&Path, u64, u64),
-) -> Result<(PathBuf, u64)> {
+) -> Result<StoredFile> {
     let still_trusted = || node.is_peer_trusted(peer);
     let FileRequest::Offer {
         resume_v1,
+        receipt_v1,
         version,
         name,
         bytes,
@@ -234,9 +307,50 @@ async fn store_file(
     }
     check_offer(&name, bytes)?;
     let dest = inbox.join(name);
+    let receipt = match (receipt_v1, node.profile()) {
+        (Some(offer), Some(profile)) => {
+            if resume_v1
+                .as_ref()
+                .is_some_and(|r| r.task != offer.task || r.digest != offer.digest)
+            {
+                return Err(TransferError::Invalid("inconsistent transfer identity"));
+            }
+            receipt::Receipt::new(profile, peer, &dest, bytes, offer).ok()
+        }
+        _ => None,
+    };
     if tokio::fs::try_exists(&dest).await? {
+        if let Some(receipt) = receipt {
+            if still_trusted()
+                && receipt.matches(&dest, bytes).await.unwrap_or(false)
+                && still_trusted()
+            {
+                return Ok(StoredFile {
+                    file: Stored {
+                        path: dest,
+                        bytes,
+                        reconfirmed: true,
+                    },
+                    response: FileReply::ReconfirmedV1(receipt.offer),
+                });
+            }
+        }
         return Err(TransferError::Invalid("file already exists"));
     }
+    // A moved or deliberately deleted file must not silently reappear.
+    if receipt.as_ref().is_some_and(receipt::Receipt::valid) {
+        return Err(TransferError::Invalid(
+            "previously saved file moved or removed",
+        ));
+    }
+    let saved = |path| StoredFile {
+        file: Stored {
+            path,
+            bytes,
+            reconfirmed: false,
+        },
+        response: FileReply::Saved,
+    };
     if let (Some(offer), Some(profile)) = (resume_v1, node.profile()) {
         if bytes < resume::BLOCK {
             return Err(TransferError::Invalid("invalid resumable file size"));
@@ -247,8 +361,10 @@ async fn store_file(
                 progress(&dest, n, bytes)
             })
             .await?;
-        partial.commit(&dest, still_trusted).await?;
-        return Ok((dest, bytes));
+        partial
+            .commit(&dest, receipt.as_ref(), still_trusted)
+            .await?;
+        return Ok(saved(dest));
     }
     space::check(inbox, bytes, None)?;
     let temp = NamedTempFile::new_in(inbox)?;
@@ -277,7 +393,9 @@ async fn store_file(
     timeout(IDLE, recv.read_exact(&mut digest))
         .await?
         .map_err(TransportError::from)?;
-    if hasher.finalize().as_bytes() != &digest {
+    if hasher.finalize().as_bytes() != &digest
+        || receipt.as_ref().is_some_and(|r| r.offer.digest != digest)
+    {
         return Err(TransferError::Invalid("file checksum mismatch"));
     }
     if timeout(IDLE, recv.read(&mut buf[..1]))
@@ -290,11 +408,8 @@ async fn store_file(
     output.flush().await?;
     output.sync_all().await?;
     drop(output);
-    if !still_trusted() {
-        return Err(TransferError::Invalid("peer trust was revoked"));
-    }
-    temp.persist_noclobber(&dest).map_err(|e| e.error)?;
-    Ok((dest, bytes))
+    receipt::publish(temp, &dest, receipt.as_ref(), still_trusted)?;
+    Ok(saved(dest))
 }
 
 pub async fn receive_file(
@@ -312,6 +427,17 @@ pub async fn receive_file_with_progress(
     inbox: &Path,
     progress: impl FnMut(&Path, u64, u64),
 ) -> Result<(PathBuf, u64)> {
+    let file = receive_with_status(node, session, inbox, progress).await?;
+    Ok((file.path, file.bytes))
+}
+
+/// A re-confirmation must not create a second desktop notification or activity.
+pub async fn receive_with_status(
+    node: &NetworkNode,
+    session: &TrustedConnection,
+    inbox: &Path,
+    progress: impl FnMut(&Path, u64, u64),
+) -> Result<Stored> {
     let streams = timeout(IDLE, session.connection.accept_bi())
         .await?
         .map_err(TransportError::from)?;
@@ -334,7 +460,8 @@ pub(crate) async fn receive_in_session(
         .accept_bi()
         .await
         .map_err(TransportError::from)?;
-    receive_stream(node, session, inbox, streams, |_, _, _| {}).await
+    let stored = receive_stream(node, session, inbox, streams, |_, _, _| {}).await?;
+    Ok((stored.path, stored.bytes))
 }
 
 async fn receive_stream(
@@ -343,7 +470,7 @@ async fn receive_stream(
     inbox: &Path,
     (mut send, mut recv): (SendStream, RecvStream),
     progress: impl FnMut(&Path, u64, u64),
-) -> Result<(PathBuf, u64)> {
+) -> Result<Stored> {
     let result = store_file(
         &mut send,
         &mut recv,
@@ -354,7 +481,7 @@ async fn receive_stream(
     )
     .await;
     let reply = match &result {
-        Ok(_) => FileReply::Saved,
+        Ok(saved) => saved.response.clone(),
         Err(TransferError::Invalid(reason)) => FileReply::Rejected((*reason).into()),
         Err(TransferError::Io(e))
             if matches!(
@@ -372,7 +499,7 @@ async fn receive_stream(
     {
         let _ = send.finish();
     }
-    result
+    result.map(|s| s.file)
 }
 
 #[cfg(test)]
@@ -438,6 +565,7 @@ mod tests {
                 write_frame(
                     &mut tx,
                     &FileRequest::Offer {
+                        receipt_v1: None,
                         resume_v1: None,
                         version: COLLAB_VERSION,
                         name: "note".into(),

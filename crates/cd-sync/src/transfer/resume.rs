@@ -7,11 +7,14 @@ use std::io::{Read, Write};
 use tokio::io::AsyncSeekExt;
 
 pub const BLOCK: u64 = 1024 * 1024;
-const EXPIRY: Duration = Duration::from_secs(7 * 86400);
+pub(super) const EXPIRY: Duration = Duration::from_secs(7 * 86400);
 const CHANGED: &str = "source changed since interruption; discard the task or use another name";
 
 fn root(profile: &Path) -> io::Result<PathBuf> {
-    let dir = profile.join("resume-v1");
+    private_dir(profile.join("resume-v1"))
+}
+
+pub(super) fn private_dir(dir: PathBuf) -> io::Result<PathBuf> {
     let builder = &mut fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(builder, 0o700);
@@ -56,7 +59,7 @@ fn locked(path: &Path, create: bool) -> io::Result<fs::File> {
     Ok(file)
 }
 
-fn key(parts: &[&[u8]]) -> String {
+pub(super) fn key(parts: &[&[u8]]) -> String {
     let mut hash = blake3::Hasher::new();
     for part in parts {
         hash.update(&(part.len() as u64).to_le_bytes());
@@ -155,7 +158,19 @@ pub struct Source {
     pub(super) offer: ResumeOffer,
     pub(super) bytes: u64,
     path: PathBuf,
+    pub(super) retry: bool,
+    // New, sub-block offers have no resumable data. A failed connection
+    // must not pin the file to its current contents.
+    pub(super) retain: bool,
     _lock: fs::File,
+}
+
+impl Drop for Source {
+    fn drop(&mut self) {
+        if !self.retain {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
 }
 
 impl Source {
@@ -189,18 +204,20 @@ impl Source {
             name.as_bytes(),
         ]);
         let state = root(profile)?.join(format!("out-{id}"));
-        if bytes < BLOCK && !state.try_exists()? {
-            return Ok(None);
-        }
         let mut guard = locked(&state, true)?;
         let mut old = Vec::new();
         Read::by_ref(&mut guard).take(49).read_to_end(&mut old)?;
         let mut reservation = Reservation(old.is_empty().then_some(state.as_path()));
         let mut file = File::open(path).await?;
-        let mut buf = vec![0; BLOCK as usize];
-        let digest = hash_prefix(&mut file, bytes, &mut buf, progress)
-            .await?
-            .finalize();
+        let mut buf = vec![0; bytes.clamp(1, BLOCK) as usize];
+        let mut progress = progress;
+        let digest = hash_prefix(&mut file, bytes, &mut buf, |n, total| {
+            if bytes >= BLOCK {
+                progress(n, total);
+            }
+        })
+        .await?
+        .finalize();
         if file.read(&mut buf[..1]).await? != 0 {
             return Err(TransferError::Invalid(CHANGED));
         }
@@ -224,6 +241,8 @@ impl Source {
             },
             bytes,
             path: state,
+            retry: !old.is_empty(),
+            retain: bytes >= BLOCK || !old.is_empty(),
             _lock: guard,
         }))
     }
@@ -233,8 +252,8 @@ impl Source {
     pub fn id(&self) -> &str {
         self.path.file_name().unwrap().to_str().unwrap()
     }
-    pub(super) fn complete(self) {
-        let _ = fs::remove_file(&self.path);
+    pub(super) fn complete(mut self) {
+        self.retain = false;
     }
 }
 
@@ -388,7 +407,12 @@ impl Partial {
         Ok(())
     }
 
-    pub async fn commit(mut self, dest: &Path, trusted: impl Fn() -> bool) -> Result<()> {
+    pub async fn commit(
+        mut self,
+        dest: &Path,
+        receipt: Option<&receipt::Receipt>,
+        trusted: impl Fn() -> bool,
+    ) -> Result<()> {
         space::check(dest.parent().unwrap(), self.offset, None)?;
         self.file.rewind().await?;
         let temp = NamedTempFile::new_in(dest.parent().unwrap())?;
@@ -408,10 +432,7 @@ impl Partial {
         output.flush().await?;
         output.sync_all().await?;
         drop(output);
-        if !trusted() {
-            return Err(TransferError::Invalid("peer trust was revoked"));
-        }
-        temp.persist_noclobber(dest).map_err(|e| e.error)?;
+        receipt::publish(temp, dest, receipt, trusted)?;
         let _ = fs::remove_file(&self.path);
         Ok(())
     }

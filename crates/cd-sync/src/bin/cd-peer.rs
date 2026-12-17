@@ -1,5 +1,5 @@
 use cd_sync::input::Role;
-use cd_sync::transfer::{receive_file_with_progress, resume, send_with_verification};
+use cd_sync::transfer::{receive_with_status, resume, send_with_status};
 use cd_sync::{PairingPrompt, TransportLayer, TrustedConnection};
 use serde_json::json;
 use std::error::Error;
@@ -271,7 +271,10 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         std::fs::create_dir_all(inbox)?;
         let profile = Path::new(directory).canonicalize()?;
         let inbox = inbox.canonicalize()?;
-        if inbox == profile || inbox.starts_with(profile.join("resume-v1")) {
+        if inbox == profile
+            || inbox.starts_with(profile.join("resume-v1"))
+            || inbox.starts_with(profile.join("receipts-v1"))
+        {
             return Err("choose an inbox separate from the identity directory".into());
         }
     }
@@ -325,6 +328,7 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         (None, None)
     };
     let in_session = std::cell::Cell::new(false);
+    let mut stored_count = 0u64;
     let operation = async {
         match operation.as_str() {
             "pair-listen" | "pair" => {
@@ -375,7 +379,7 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
                     let session = node.connect_trusted(address, &rest[1]).await?;
                     watch.preparing(out, "negotiating", 0, 0);
                     let mut meter = output::Meter::default();
-                    let result = send_with_verification(
+                    let result = send_with_status(
                         &session, path, name, source,
                         || node.is_peer_trusted(&rest[1]),
                         |n, total| watch.preparing(out, "verifying", n, total),
@@ -390,7 +394,13 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
                     session
                         .connection
                         .close(0u32.into(), b"file transfer finished");
-                    out.file(true, result?, path, &session.peer_fingerprint, false);
+                    let status = result?;
+                    if status.reconfirmed && out.events {
+                        out.event(json!({"event":"sent","bytes":status.bytes,"path":path,
+                            "fingerprint":session.peer_fingerprint,"reconfirmed":true}));
+                    } else {
+                        out.file(true, status.bytes, path, &session.peer_fingerprint, false);
+                    }
                     Ok::<_, Box<dyn Error>>(())
                 };
                 tokio::select! {
@@ -402,7 +412,11 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
                 let received: Result<(), Box<dyn Error>> = async {
                     let session = node.accept_trusted().await?;
                     let mut meter=output::Meter::default();
-                    let (path, bytes) = receive_file_with_progress(
+                    if stored_count.is_multiple_of(256) {
+                        cd_sync::transfer::prune_receipts(Path::new(directory));
+                    }
+                    stored_count+=1;
+                    let stored = receive_with_status(
                         &node,
                         &session,
                         Path::new(&rest[1]),
@@ -413,7 +427,12 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
                         },
                     )
                     .await?;
-                    out.file(false, bytes, &path, &session.peer_fingerprint, false);
+                    if stored.reconfirmed {
+                        out.line(json!({"event":"reconfirmed","bytes":stored.bytes,"fingerprint":session.peer_fingerprint}),
+                            format_args!("RECONFIRMED {} {}",stored.bytes,session.peer_fingerprint));
+                    } else {
+                        out.file(false, stored.bytes, &stored.path, &session.peer_fingerprint, false);
+                    }
                     Ok(())
                 }
                 .await;
