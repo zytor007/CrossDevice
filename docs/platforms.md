@@ -152,7 +152,7 @@ python3 tools/check_release.py --dist dist --tag v0.2.0 --linux-arch aarch64 --m
 | Linux arm64 或 amd64 | `cd-peer-linux-<架构>.tar.gz`、`crossdevice-peer_0.2.0_<Debian 架构>.deb` | 便携版解压后执行 `/usr/bin/python3 install.py`。Debian 用户可按下方命令安装 |
 | Windows x86_64 | `CrossDevice-windows-x86_64.zip`、`cd-peer-windows-x86_64.zip` | 将自包含工作台和 `cd-peer.exe` 解压到同一目录，运行 `CrossDevice.exe`。本地包用 GNU helper，发布工作流目标为 MSVC |
 
-Debian 安装前检查架构与依赖，升级时关闭工作台后使用新版包执行相同安装命令。不要同时安装便携版的用户菜单入口和系统版。卸载包会保留个人资料、信任记录和收件文件。Mac 和 Windows 可在退出后替换应用或整个解压目录。12 月 17 日在 Debian 13 arm64 隔离容器从 21d2c16 的 0.2.0 包覆盖到 64568e5 的同版本包，再重装和卸载。独立身份、GTK 测试设置及标记文件的 SHA-256 均保持一致。仍需两个不同版本号的升级验收。Mac 与 Windows 的跨版本覆盖安装仍需在独立测试账户验收。升级前备份原应用及本机资料，避免新旧版本同时运行。卸载时先从菜单栏或托盘彻底退出，Mac 移除应用，Windows 删除解压目录。个人资料与收件目录独立保留。若要永久移除身份，请先在双方撤销信任并核对目录，删除身份后需要重新配对。
+Debian 安装前检查架构与依赖，升级时关闭工作台后使用新版包执行相同安装命令。不要同时安装便携版的用户菜单入口和系统版。卸载包会保留个人资料、信任记录和收件文件。Mac 和 Windows 可在退出后替换应用或整个解压目录。12 月 17 日在 Debian 13 arm64 隔离容器从 21d2c16 的 0.2.0 包覆盖到 cdfa8d6 的同版本包，再重装和卸载。独立身份、GTK 测试设置及标记文件的 SHA-256 均保持一致。仍需两个不同版本号的升级验收。Mac 与 Windows 的跨版本覆盖安装仍需在独立测试账户验收。升级前备份原应用及本机资料，避免新旧版本同时运行。卸载时先从菜单栏或托盘彻底退出，Mac 移除应用，Windows 删除解压目录。个人资料与收件目录独立保留。若要永久移除身份，请先在双方撤销信任并核对目录，删除身份后需要重新配对。
 
 ```sh
 dpkg --print-architecture

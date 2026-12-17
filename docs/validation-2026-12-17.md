@@ -1,18 +1,20 @@
 # 0.2.0 测试版验证记录 · 2026-12-17
 
-从 [0c2f3b0](https://github.com/zytor007/CrossDevice/commit/0c2f3b0) 继续。[产品源码与 10 份测试归档](https://github.com/zytor007/CrossDevice/commit/64568e58a0e49fbcb0c4e1694643761c24246a53) 为 `64568e5`。后续改动为独立压测工具和文档。尚未发布，未正式签名或公证。[产品提交的 Actions](https://github.com/zytor007/CrossDevice/actions/runs/49956521103) 三个作业都因账户账单锁定未分配运行器，各执行零步。
+从 [0c2f3b0](https://github.com/zytor007/CrossDevice/commit/0c2f3b0) 继续。[产品源码与 10 份测试归档](https://github.com/zytor007/CrossDevice/commit/cdfa8d6ddf51cefc8c1480138500d6245d53ac6b) 为 `cdfa8d6`。后续提交仅更新文档。尚未发布，未正式签名或公证。[产品提交的 Actions](https://github.com/zytor007/CrossDevice/actions/runs/49959274339) 三个作业都因账户账单锁定未分配运行器，各执行零步。
 
 ## 平台验收
 
 | 环境 | 已验证 | 仍缺证据 |
 | --- | --- | --- |
 | Apple Silicon Mac | Rust 工作区 244 项，另测 2 项 AppKit 离屏专项。SwiftUI 工作台在 arm64 和 Rosetta x86_64 各通过 11 组。两架构分别构建 ZIP、DMG 和 CLI 包 | 单块内屏，逻辑 1470 × 956。未测实体 Intel Mac、多屏热插拔、系统权限变化。离屏截图工具编译有 SwiftUI onChange 弃用提示 |
-| Debian 13 arm64 容器 | 默认成员 150 项，另在单独的内网容器运行 3 项发现专项。GTK 在 Xvfb 和 Weston 各 7 组。D-Bus 注册托盘、关窗监听、恢复。旧包 21d2c16 覆盖到同版 64568e5，重装及卸载后身份和设置摘要一致 | Weston 缺部分拖放光标。仍需实体 X11、Wayland 的托盘、通知和拖放验证 |
+| Debian 13 arm64 容器 | 默认成员 150 项，另在单独的内网容器运行 3 项发现专项。GTK 在 Xvfb 和 Weston 各 8 组。D-Bus 注册托盘、关窗监听、恢复。旧包 21d2c16 覆盖到同版 cdfa8d6，重装及卸载后身份和设置摘要一致 | Weston 缺部分拖放光标。仍需实体 X11、Wayland 的托盘、通知和拖放验证 |
 | Windows x64 目标 | Mac 上 .NET 10 交叉构建自包含 WPF，C# 业务层搭配 Mac 辅助程序通过 8 组。Debian 中 GNU 交叉链接辅助程序和 4 个 Rust 测试程序。PowerShell 7.6.11 打包 | 未找到可用 Windows 主机、虚拟机或运行器。未运行任何 Windows EXE，未取得 WPF 截图。MSVC、选择器、原生 DPI、托盘、通知、安装卸载与跨卷空间均待测 |
 
 总 SHA-256 清单含 10 份归档。Mac 的每种架构分别与 Linux arm64、Windows GNU x64 组合，均通过 7 份归档、3 份平台清单以及归档结构与辅助程序检查。Windows ZIP 内 EXE 与打包输入逐字节相同。使用测试身份、合成数据与隔离剪贴板。系统级输入保持关闭。
 
 ## 修复及回归
+
+- GTK 退出后曾观察到 1 条等待回收的辅助进程记录，打开文件数为零。用忽略 SIGINT 的合成子进程重现了窗口退出后工作进程仍在的情况。现在由独立线程等待退出，2 秒后仍不响应才终止该任务并再次等待最多 1 秒。隔离测试中父进程退出时已回收子进程，含启动共 2.38 秒。重新跑同一组 GTK 窗口与后台收件截图后，没有新增已退出未回收的辅助进程。
 
 - 使用 299.7 mm 的边长，偏移 −75% 时，浮点舍入曾把正好 25% 重叠判为无效。横向偏移 25%、死区 8% 时，31% 处也曾落在有效区间外。现在交接和预览共用相同的闭区间。加入四向正负偏移和端点回归。
 - 拖动时直接显示两条对应边、死区、未重叠区及落点。接近中心会吸附，按钮可居中或恢复默认。编辑会停用旧映射。GTK 还会忽略离线试算过程中被新编辑取代的回执。
