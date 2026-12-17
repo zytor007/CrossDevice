@@ -75,15 +75,9 @@ pub struct Preview {
 impl Placement {
     pub fn preview(&self) -> Option<Preview> {
         let (layout, length) = self.layout()?;
-        let usable = layout
-            .pair_edges()
-            .into_iter()
-            .find(|pair| pair.segment_of("a", self.side).is_some())
-            .map(|pair| {
-                let margin = pair.overlap_mm() * f64::from(self.dead) / 100.;
-                [pair.overlap_start_mm + margin, pair.overlap_end_mm - margin]
-                    .map(|mm| 100. * mm / length)
-            });
+        let usable = self
+            .usable_mm(&layout)
+            .map(|span| span.map(|mm| 100. * mm / length));
         let point = self.resolve(layout, length, f64::from(self.position) / 100.)?;
         Some(Preview {
             entry: point.map(|xy| xy.map(|p| p.round() as u32)),
@@ -117,20 +111,34 @@ impl Placement {
         ))
     }
 
+    fn usable_mm(&self, layout: &Layout) -> Option<[f64; 2]> {
+        let pair = layout
+            .pair_edges()
+            .into_iter()
+            .find(|pair| pair.segment_of("a", self.side).is_some())?;
+        let margin = pair.overlap_mm() * f64::from(self.dead) / 100.;
+        Some([pair.overlap_start_mm + margin, pair.overlap_end_mm - margin])
+    }
+
     fn resolve(&self, layout: Layout, length: f64, fraction: f64) -> Option<Option<[f64; 2]>> {
         if !(0.0..=1.).contains(&fraction) {
             return None;
         }
+        let Some([lo, hi]) = self.usable_mm(&layout) else {
+            return Some(None);
+        };
+        // Use the same inclusive endpoints as the preview. Limit tolerance
+        // to floating-point noise, including when the dead zone is zero.
         let along = length * fraction;
+        if along < lo - 1e-9 || along > hi + 1e-9 {
+            return Some(None);
+        }
         let screens = Screens::new(
             layout,
             HashMap::from([("a".into(), "local".into()), ("b".into(), "peer".into())]),
         )?;
         let entry = screens
             .request(1, "local", "peer", "a", self.side, along)
-            .filter(|(_, c)| {
-                (f64::from(self.dead)..=100. - f64::from(self.dead)).contains(&(100. * c.overlap_t))
-            })
             .map(|(_, c)| [c.target_logical.x, c.target_logical.y]);
         Some(entry)
     }
@@ -285,6 +293,67 @@ impl Placement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn fractional_display() -> Placement {
+        Placement {
+            source: Display {
+                x: -1440,
+                y: 0,
+                width: 1440,
+                height: 900,
+                pixels_w: Some(2880),
+                pixels_h: Some(1800),
+                scale: 2.,
+                mm_w: Some(290.5680890213191),
+                mm_h: Some(299.7),
+                rotation: Some(90),
+            },
+            target: None,
+            side: Side::Right,
+            dead: 8,
+            offset: 0,
+            position: 50,
+        }
+    }
+
+    #[test]
+    fn fractional_overlap_includes_exact_quarter() {
+        let mut p = fractional_display();
+        for side in [Side::Right, Side::Left, Side::Bottom, Side::Top] {
+            p.side = side;
+            for offset in [-76, -75, 75, 76] {
+                p.offset = offset;
+                p.position = if offset > 0 { 85 } else { 15 };
+                let preview = p.preview().unwrap();
+                assert_eq!(
+                    preview.usable.is_some(),
+                    offset.abs() == 75,
+                    "{side:?} {offset}"
+                );
+                assert_eq!(preview.entry.is_some(), preview.usable.is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn fractional_dead_zone_boundaries_match_preview() {
+        let mut p = fractional_display();
+        for side in [Side::Top, Side::Bottom, Side::Left, Side::Right] {
+            p.side = side;
+            for (offset, lo, hi) in [(25, 31, 94), (-25, 6, 69), (0, 8, 92)] {
+                p.offset = offset;
+                for pos in [lo - 1, lo, hi, hi + 1] {
+                    p.position = pos;
+                    let preview = p.preview().unwrap();
+                    assert_eq!(
+                        preview.entry.is_some(),
+                        (lo..=hi).contains(&pos),
+                        "{side:?} {offset} {pos}"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn mixed_dpi_pointer_stays_at_entry_and_reaches_both_ends() {
         let a = Display {

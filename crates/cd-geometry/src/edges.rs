@@ -244,7 +244,9 @@ fn try_pair(first: &MonitorInfo, second: &MonitorInfo, first_side: Side) -> Opti
         return None;
     }
     let shorter = a.len().min(b.len());
-    if overlap / shorter < MIN_OVERLAP_RATIO {
+    // Subtracting fractional display origins can put an exact quarter a
+    // few ulps below the threshold. Do not use the physical gap tolerance.
+    if overlap / shorter + 1e-12 < MIN_OVERLAP_RATIO {
         return None;
     }
 
