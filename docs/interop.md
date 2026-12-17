@@ -1,12 +1,25 @@
 # 当前协议互测矩阵
 
-2026-12-16 更新。参见[构建与测试记录](validation-2026-12-16-pm.md)。表中跨系统测试使用 Apple Silicon Mac 与同机 Docker 中的 Debian 13 arm64。两端均使用本轮的 `cd-peer`。三组实体局域网、防火墙弹窗和原生 Windows 运行仍待验收。
+2026-12-17 更新。参见[构建与测试记录](validation-2026-12-17.md)。表中跨系统测试使用 Apple Silicon Mac 与同机 Docker 中的 Debian 13 arm64。两端均使用本轮的 `cd-peer`。三组实体局域网、防火墙弹窗和原生 Windows 运行仍待验收。
 
 | 发送端 ↓ / 接收端 → | macOS | Linux | Windows |
 | --- | --- | --- | --- |
 | macOS | 回环、双资料工作台、便笺与屏幕交换通过 | CLI 文件与交接、内置程序 → GTK 文件与边缘申请通过 | 待 Windows 实机 |
 | Linux | CLI 文件与交接、GTK → Mac 内置程序回传文件通过 | Debian 容器 CLI 与 GTK 双窗口的布局、交接和文件通过 | 待 Windows 实机 |
 | Windows | 待 Windows 实机 | 待 Windows 实机 | 待 MSVC runner 执行 |
+
+## 2026-12-17 测试包复测
+
+产品提交为 `64568e5`。Debian arm64 容器回环 3 轮，Mac 与同机容器 3 轮。GTK 和 Mac 另测双向文件与批准后的布局交接。隔离网络内 3 项发现测试通过。Windows 仅完成交叉构建和业务层验证。
+
+以下专项使用临时身份和合成数据。将 `peer` 设为测试程序路径。脚本不访问真实剪贴板。带抖动的回环中继只接受本地 UDP，单向延迟设为 20 到 35 毫秒并短暂停止转发约 200 毫秒。延迟包括两端进程调度，测试命令按最近秩报告分位数。并发专项需要约 1.5 GiB 临时空间。
+
+```sh
+python3 tools/pointer_check.py --peer "$peer"
+python3 tools/pointer_check.py --peer "$peer" --jitter
+python3 tools/transfer_check.py --peer "$peer" --duplex-control
+python3 tools/transfer_check.py --peer "$peer" --cancel-hash
+```
 
 ## 2026-12-16 下午测试包复测
 
