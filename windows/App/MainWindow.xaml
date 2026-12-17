@@ -274,13 +274,22 @@
               <TextBlock Style="{StaticResource Hint}" x:Name="ScreenMode" Text="未交换布局或对方为旧版，按同尺寸估算。"/>
               <Canvas x:Name="ScreenGrid" Width="420" Height="192" Margin="0,8" ClipToBounds="True">
                 <Border x:Name="LocalTile" CornerRadius="6" Background="#25448187">
-                  <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Text="本机" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="LocalTileName" Text="本机" TextTrimming="CharacterEllipsis"/>
                 </Border>
                 <Border x:Name="RemoteTile" CornerRadius="6" Background="#3152B08C" Cursor="SizeAll"
                         MouseLeftButtonDown="GrabScreen" MouseMove="DragScreen" MouseLeftButtonUp="PositionScreen" LostMouseCapture="ReleaseScreen">
                   <TextBlock x:Name="TileName" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </Border>
+                <Canvas x:Name="EdgeMarks" IsHitTestVisible="False"/>
               </Canvas>
+              <WrapPanel VerticalAlignment="Center">
+                <TextBlock VerticalAlignment="Center" Margin="0,0,10,0">
+                  <Run Foreground="#208654">━ 可交接</Run>　<Run Foreground="#BE641F">━ 死区</Run>　<Run Foreground="#808080">━ 未重叠</Run>　<Run Foreground="#3385EF">● 预计落点</Run>
+                </TextBlock>
+                <Button Click="CenterScreen" Content="居中" Margin="0,0,8,0"/>
+                <Button Click="ResetScreen" Content="恢复默认"/>
+              </WrapPanel>
+              <TextBlock x:Name="PreviewRange" Style="{StaticResource Hint}"/>
               <WrapPanel>
                 <ComboBox x:Name="ScreenSide" MinWidth="88" SelectionChanged="InvalidateSample">
                   <ComboBoxItem Content="左侧"/><ComboBoxItem Content="上方"/><ComboBoxItem Content="右侧"/><ComboBoxItem Content="下方"/>
@@ -289,7 +298,7 @@
                 <Slider x:Name="ScreenOffset" Width="100" Minimum="-100" Maximum="100" IsSnapToTickEnabled="True" AutoToolTipPlacement="TopLeft" ValueChanged="InvalidateSample"/>
                 <TextBlock Margin="12,5" Text="两端死区 %"/>
                 <Slider x:Name="DeadZone" Width="90" Maximum="40" AutoToolTipPlacement="TopLeft" IsSnapToTickEnabled="True" ValueChanged="InvalidateSample"/>
-                <TextBlock Margin="12,5" Text="边缘 %"/>
+                <TextBlock Margin="12,5" Text="试算点 %"/>
                 <Slider x:Name="AlongEdge" Width="110" Maximum="100" Value="50" AutoToolTipPlacement="TopLeft" IsSnapToTickEnabled="True" ValueChanged="InvalidateSample"/>
                 <Button Margin="10,0" Click="PreviewEdge" Content="保存并预览"/>
                 <Button Click="DisableEdge" Content="停用边缘"/>

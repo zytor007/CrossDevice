@@ -70,6 +70,18 @@ struct WorkspaceCheck {
             }
         }
         try check(layout.snap(layout.delta("left", 15), from: "right") == ("left", 15), "拖到另一侧")
+        let equal = LayoutPreview(wide, nil, canvas: CGSize(width: 420, height: 192))
+        for side in ["left", "top", "right", "bottom"] {
+            try check(equal.snap(equal.delta(side, -3), from: side) == (side, 0), "拖到中心附近吸附")
+            func marks(_ offset: Int, _ point: Int) -> EdgePreview {
+                EdgePreview(equal, ScreenRoute(revision: "", side: side, source: 0, target: 0,
+                                              offset: offset, dead: 8, position: point))
+            }
+            let span = marks(25, 31)
+            try check(span.lands && abs(span.usableLo - 0.31) < 1e-9 &&
+                      abs(span.usableHi - 0.94) < 1e-9 && !marks(25, 30).lands, "两端死区和预计落点")
+            try check(marks(-75, 15).valid && !marks(-76, 15).valid && !marks(100, 100).lands, "重叠阈值")
+        }
         print("通过 · 横竖屏预览比例、四向拖动及极限偏移")
         let routes = ["192.0.2.5:49181", "[fe80::1%3]:49181"]
         let nearby = Nearby.Candidate(id: "1", name: "Studio", platform: "Linux", service: "files",

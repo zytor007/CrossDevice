@@ -44,7 +44,29 @@ public sealed class LayoutPreview
         edge % 2 == 0 ? (edge == 0 ? -gapX : gapX, h * offset / 100)
                       : (w * offset / 100, edge == 1 ? -gapY : gapY);
 
-    public (int Side, int Offset) Snap(double dragX, double dragY)
+    public readonly record struct Span(double Lo, double Hi, double UsableLo, double UsableHi,
+        bool Valid, double Point, bool Lands)
+    {
+        public string Hint => !Valid ? "重叠不足短边的 25%，请减小偏移或居中"
+            : $"预计可交接 {UsableLo:P1}–{UsableHi:P1}" + (Lands ? "" : " · 试算点在范围外");
+    }
+
+    public Span Edge(double dead, double position)
+    {
+        var vertical = side % 2 == 0;
+        var length = vertical ? Local.Height : Local.Width;
+        var ratio = (vertical ? Other.Height : Other.Width) / length;
+        var start = (1 - ratio) / 2 + (vertical ? dy : dx) / length;
+        var lo = Math.Max(0, start);
+        var hi = Math.Min(1, start + ratio);
+        var valid = hi - lo + 1e-12 >= .25 * Math.Min(1, ratio);
+        var margin = (hi - lo) * dead / 100;
+        var t = position / 100;
+        return new(lo, hi, lo + margin, hi - margin, valid, t,
+            valid && t >= lo + margin - 1e-12 && t <= hi - margin + 1e-12);
+    }
+
+    public (int Side, int Offset) Snap(double dragX, double dragY, int? current = null)
     {
         var x = dx + dragX;
         var y = dy + dragY;
@@ -55,11 +77,11 @@ public sealed class LayoutPreview
             var shift = Math.Clamp(100 * (edge % 2 == 0 ? y / Local.Height : x / Local.Width), -100, 100);
             var (a, b) = Delta(edge, shift, Local.Width, Local.Height);
             // Retain the current edge when two segments meet within four DIPs.
-            var d = double.Hypot(x - a, y - b) - (edge == side ? 4 : 0);
-            if (d >= distance) continue;
+            var d = double.Hypot(x - a, y - b) - (edge == (current ?? side) ? 4 : 0);
+            if (d > distance || (d == distance && edge != (current ?? side))) continue;
             distance = d;
             best = (edge, (int)Math.Round(shift, MidpointRounding.AwayFromZero));
         }
-        return best;
+        return Math.Abs(best.Item2) <= 3 ? (best.Item1, 0) : best;
     }
 }

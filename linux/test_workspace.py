@@ -67,6 +67,19 @@ def check(peer, root):
             ):
                 assert 0 <= x <= layout.width - w and 0 <= y <= layout.height - h
     assert layout.snap(2, *layout.delta(0, 15)) == (0, 15)
+    equal = LayoutPreview(dict(mm_w=480, mm_h=300), None)
+    for side in range(4):
+        span = equal.edge(side, 25, 8, 31)
+        assert (
+            span.lands
+            and abs(span.usable_lo - 0.31) < 1e-9
+            and abs(span.usable_hi - 0.94) < 1e-9
+        )
+        assert not equal.edge(side, 25, 8, 30).lands
+        assert equal.edge(side, -75, 8, 15).valid
+        assert not equal.edge(side, -76, 8, 15).valid
+        assert not equal.edge(side, 100, 0, 100).lands
+        assert equal.snap(side, *equal.delta(side, -3)) == (side, 0)
     print("GTK: portrait, landscape, four sides and extreme offsets passed")
     app = Gtk.Application()
     app.register()
@@ -325,13 +338,20 @@ def check(peer, root):
             "GTK: discovery toggle, suggested route, manual override and shutdown passed"
         )
         a.go("control")
+        a.reset_screen()
+        a.drag_screen(None, 0, a.preview.local[1] * 0.96)
+        assert "25%" in a.range_hint.get_text() and not a.marks[-1].get_visible()
         a.drag_screen(None, -270, 0)
+        assert a.direction.get_selected() == 0 and a.marks[-1].get_visible()
         a.move_screen(None, -270, 0)
         assert a.direction.get_selected() == 0
         a.preview_screen()
         until(lambda: not a.jobs, a)
         assert "(" in a.status["layout"].get_text(), a.status["layout"].get_text()
+        a.preview_screen()
         a.edge.set_value(1)
+        until(lambda: not a.jobs, a)
+        assert not a.status["layout"].get_text()
         a.preview_screen()
         until(lambda: not a.jobs, a)
         assert (

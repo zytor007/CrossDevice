@@ -13,7 +13,7 @@ struct ScreenLayout: View {
     @State private var shift = 0.0
     @State private var result = ""
     @State private var job: PeerProcess?
-    @State private var drag = CGSize.zero
+    @State private var dragOrigin: CGSize?
     private let directions = ["left", "top", "right", "bottom"]
     private var run: DeskRun? {
         guard let r = desk.runs[.note], r.active, !r.stopping, r.peer == peer else { return nil }
@@ -29,8 +29,9 @@ struct ScreenLayout: View {
         let saved = desk.store.devices[peer]
         source = 0
         target = 0
-        side = saved?.edge ?? "right"
-        dead = saved?.deadZone ?? 8
+        dragOrigin = nil
+        side = "right"
+        dead = 8
         shift = 0
         position = 50
         if let r = saved?.route, r.revision == route.revision, displays.indices.contains(r.source),
@@ -44,9 +45,18 @@ struct ScreenLayout: View {
         }
         result = ""
     }
+    private func resetLayout() {
+        desk.disableRoute(peer)
+        source = 0
+        target = 0
+        side = "right"
+        shift = 0
+        position = 50
+        dead = 8
+    }
     private func caption(_ event: PeerEvent) -> String {
         guard let edge = event.usable, edge.count == 2 else {
-            return "重叠不足，边缘未启用。请减小偏移再保存。"
+            return "重叠不足短边的 25%，边缘未启用。请减小偏移或居中后再保存。"
         }
         let range = String(format: "可交接 %.1f%%–%.1f%%", edge[0], edge[1])
         if let xy = event.entry, xy.count == 2 {
@@ -77,27 +87,32 @@ struct ScreenLayout: View {
             }
         } catch { result = "无法预览此布局" }
     }
+    private func layout(_ size: CGSize) -> LayoutPreview {
+        LayoutPreview(displays.indices.contains(source) ? displays[source] : nil,
+                      remote.indices.contains(target) ? remote[target] : nil, canvas: size)
+    }
+
     private var canvas: some View {
         GeometryReader { geo in
-            let layout = LayoutPreview(displays.indices.contains(source) ? displays[source] : nil,
-                                       remote.indices.contains(target) ? remote[target] : nil, canvas: geo.size)
+            let layout = layout(geo.size)
             let delta = layout.delta(side, shift)
             let origin = layout.origin(delta)
             ZStack {
                 tile("本机 \(source + 1)", Ink.muted, layout.local)
-                tile("\(desk.label(peer)) · \(target + 1)", Ink.green, layout.other)
-                    .offset(drag)
-                    .gesture(DragGesture(coordinateSpace: .global).onChanged { drag = $0.translation }.onEnded { move in
-                        let drop = CGSize(width: delta.width + move.translation.width,
-                                          height: delta.height + move.translation.height)
+                tile("\(target + 1) · \(desk.label(peer))", Ink.green, layout.other)
+                    .gesture(DragGesture(coordinateSpace: .global).onChanged { move in
+                        let base = dragOrigin ?? delta
+                        dragOrigin = base
+                        let drop = CGSize(width: base.width + move.translation.width,
+                                          height: base.height + move.translation.height)
                         let placement = layout.snap(drop, from: side)
                         side = placement.0
                         shift = placement.1
-                        drag = .zero
-                    })
+                    }.onEnded { _ in dragOrigin = nil })
                     .offset(delta)
+                EdgeMarks(layout: layout, route: route).allowsHitTesting(false)
             }.frame(width: geo.size.width, height: geo.size.height).offset(origin)
-        }.frame(height: 206).background(Ink.well, in: RoundedRectangle(cornerRadius: 10)).clipped()
+        }.frame(height: 184).background(Ink.well, in: RoundedRectangle(cornerRadius: 10)).clipped()
     }
     private func selector(_ label: String, _ samples: [ScreenSample], _ choice: Binding<Int>) -> some View {
         HStack {
@@ -140,6 +155,19 @@ struct ScreenLayout: View {
             }
             Group {
                 canvas
+                HStack(spacing: 10) {
+                    Text("━ 可交接").foregroundStyle(Ink.green)
+                    Text("━ 死区").foregroundStyle(Ink.orange)
+                    Text("━ 未重叠").foregroundStyle(Ink.muted)
+                    Text("● 预计落点").foregroundStyle(Color.blue)
+                    Spacer()
+                    Button("居中") { shift = 0 }
+                    Button("恢复默认", action: resetLayout)
+                }.font(.caption)
+                if run?.mappingPending != true && run?.mapping?.valid != true && result.isEmpty {
+                    let edge = EdgePreview(layout(CGSize(width: 420, height: 184)), route)
+                    Text(edge.hint).font(.caption.monospacedDigit()).foregroundStyle(edge.valid ? Ink.text : Ink.orange)
+                }
                 HStack {
                     Picker("方向", selection: $side) {
                         ForEach(Array(directions.enumerated()), id: \.offset) { i, key in
@@ -151,7 +179,7 @@ struct ScreenLayout: View {
                 HStack {
                     Text("偏移 \(Int(shift))%").monospacedDigit()
                     Slider(value: $shift, in: -100...100, step: 1)
-                    Text("边缘 \(Int(position))%").monospacedDigit()
+                    Text("试算点 \(Int(position))%").monospacedDigit()
                     Slider(value: $position, in: 0...100, step: 1)
                 }
                 HStack {
@@ -181,5 +209,45 @@ struct ScreenLayout: View {
             .minimumScaleFactor(0.7).frame(width: size.width, height: size.height).clipped().help(name)
             .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(color, lineWidth: 1.5))
+    }
+}
+
+private struct EdgeMarks: View {
+    let layout: LayoutPreview
+    let route: ScreenRoute
+
+    var body: some View {
+        let edge = EdgePreview(layout, route)
+        let vertical = route.side == "left" || route.side == "right"
+        let sign: Double = route.side == "left" || route.side == "top" ? -1 : 1
+        let length = vertical ? layout.local.height : layout.local.width
+        let normal = vertical ? layout.local.width : layout.local.height
+        return Canvas { context, size in
+            for remote in [false, true] {
+                func point(_ t: Double) -> CGPoint {
+                    let x = sign * (normal / 2 + (remote ? 8 : 0))
+                    let y = (t - 0.5) * length
+                    return CGPoint(x: size.width / 2 + (vertical ? x : y),
+                                   y: size.height / 2 + (vertical ? y : x))
+                }
+                func line(_ a: Double, _ b: Double, _ color: Color) {
+                    guard b > a else { return }
+                    var path = Path()
+                    path.move(to: point(a))
+                    path.addLine(to: point(b))
+                    context.stroke(path, with: .color(color), lineWidth: 4)
+                }
+                let from = remote ? edge.start : 0
+                line(from, from + (remote ? edge.length : 1), Ink.muted)
+                line(edge.lo, edge.hi, Ink.orange)
+                if edge.valid { line(edge.usableLo, edge.usableHi, Ink.green) }
+                if remote && edge.lands {
+                    let p = point(edge.point)
+                    let dot = Path(ellipseIn: CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10))
+                    context.fill(dot, with: .color(.blue))
+                    context.stroke(dot, with: .color(.white), lineWidth: 1.5)
+                }
+            }
+        }
     }
 }

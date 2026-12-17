@@ -45,7 +45,7 @@ public record PeerEvent(string Event, string Fingerprint = "", string Name = "",
 
     public string LayoutCaption()
     {
-        if (Usable is not { Length: 2 } span) return "重叠不足，边缘未启用。请减小偏移再保存。";
+        if (Usable is not { Length: 2 } span) return "重叠不足短边的 25%，边缘未启用。请减小偏移或居中后再保存。";
         var range = $"可交接 {span[0]:F1}%–{span[1]:F1}%";
         return Entry is { Length: 2 } xy
             ? $"{range} · 落点 ({xy[0]}, {xy[1]})" + (Estimated ? " · 估算" : "")

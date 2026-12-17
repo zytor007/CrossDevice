@@ -61,6 +61,15 @@ for (int side = 0; side < 4; side++)
             Check(tile.X >= 0 && tile.Y >= 0 && tile.X + tile.Width <= 420 && tile.Y + tile.Height <= 192, "tile bounds");
         Check(layout.Snap(0, 0) == (side, shift), "stable side and offset on click");
     }
+for (int side = 0; side < 4; side++)
+{
+    LayoutPreview Same(int shift) => new(landscape, null, 420, 192, side, shift);
+    var edge = Same(25).Edge(8, 31);
+    Check(edge.Lands && Math.Abs(edge.UsableLo - .31) < 1e-9 && Math.Abs(edge.UsableHi - .94) < 1e-9, "live span");
+    Check(!Same(25).Edge(8, 30).Lands && Same(-75).Edge(8, 15).Valid &&
+        !Same(-76).Edge(8, 15).Valid && !Same(100).Edge(0, 100).Lands, "dead and non-overlap regions");
+    Check(Same(-3).Snap(0, 0) == (side, 0), "center snap");
+}
 var estimate = new LayoutPreview(landscape with { mm_w = null, mm_h = null }, null, 420, 192, 2, 0);
 Check(estimate.Local.Width == estimate.Other.Width && estimate.Snap(-270, 0) == (0, 0), "drag across estimated layout");
 Console.WriteLine("Desktop: mixed scale layout, portrait, four edges and extreme offsets passed");

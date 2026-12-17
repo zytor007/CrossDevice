@@ -4,6 +4,8 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
 
 namespace CrossDevice;
 
@@ -88,8 +90,8 @@ public partial class MainWindow
         TileName.Text = device.Alias != "" ? device.Alias : device.Name;
         RemoteTile.ToolTip = TileName.Text;
         var route = device.Route?.revision == revision ? device.Route : null;
-        ScreenSide.SelectedIndex = Math.Clamp(device.Side,0,3);
-        DeadZone.Value = device.Dead;
+        ScreenSide.SelectedIndex = route == null ? 2 : Math.Clamp(device.Side,0,3);
+        DeadZone.Value = route?.dead ?? 8;
         ScreenOffset.Value = route?.offset ?? 0;
         AlongEdge.Value = route?.position ?? 50;
         if (MonitorList.Items.Count > 0) MonitorList.SelectedIndex = Math.Clamp(route?.source ?? 0,0,MonitorList.Items.Count-1);
@@ -99,12 +101,12 @@ public partial class MainWindow
 
     private LayoutPreview? preview;
     private Point grab;
+    private LayoutPreview? dragOrigin;
 
     private void PlaceTile()
     {
         if (ScreenSide.SelectedIndex < 0) return;
         ClearEdge();
-        if (RemoteTile.IsMouseCaptured) RemoteTile.ReleaseMouseCapture();
         preview = new(MonitorList.SelectedItem as MonitorSample, RemoteList.SelectedItem as MonitorSample,
             ScreenGrid.Width, ScreenGrid.Height, ScreenSide.SelectedIndex, ScreenOffset.Value);
         static void Place(Border tile, LayoutPreview.Tile rect)
@@ -116,6 +118,56 @@ public partial class MainWindow
         }
         Place(LocalTile, preview.Local);
         Place(RemoteTile, preview.Other);
+        LocalTileName.Text = $"本机 {Math.Max(0, MonitorList.SelectedIndex) + 1}";
+        TileName.Text = $"{Math.Max(0, RemoteList.SelectedIndex) + 1} · {RemoteTile.ToolTip}";
+        DrawMarks(preview);
+    }
+
+    private void DrawMarks(LayoutPreview layout)
+    {
+        EdgeMarks.Children.Clear();
+        var edge = layout.Edge(DeadZone.Value, AlongEdge.Value);
+        PreviewRange.Text = edge.Hint;
+        var local = layout.Local;
+        int side = ScreenSide.SelectedIndex;
+        bool vertical = side % 2 == 0;
+        double Along(double t) => vertical ? local.Y + t * local.Height : local.X + t * local.Width;
+        foreach (var remote in new[] { false, true })
+        {
+            var tile = remote ? layout.Other : local;
+            bool far = (side >= 2) != remote;
+            double normal = vertical ? tile.X + (far ? tile.Width : 0) : tile.Y + (far ? tile.Height : 0);
+            Point At(double t) => vertical ? new(normal, t) : new(t, normal);
+            void Segment(double a, double b, Brush brush)
+            {
+                if (b <= a) return;
+                var start = At(a);
+                var end = At(b);
+                EdgeMarks.Children.Add(new Line { X1 = start.X, Y1 = start.Y, X2 = end.X, Y2 = end.Y,
+                    Stroke = brush, StrokeThickness = 4 });
+            }
+            Segment(vertical ? tile.Y : tile.X, vertical ? tile.Y + tile.Height : tile.X + tile.Width, Brushes.Gray);
+            Segment(Along(edge.Lo), Along(edge.Hi), Brushes.Chocolate);
+            if (edge.Valid) Segment(Along(edge.UsableLo), Along(edge.UsableHi), Brushes.SeaGreen);
+            if (!remote || !edge.Lands) continue;
+            var location = At(Along(edge.Point));
+            var dot = new Ellipse { Width = 11, Height = 11, Fill = Brushes.DodgerBlue, Stroke = Brushes.White, StrokeThickness = 1.5 };
+            Canvas.SetLeft(dot, location.X - 5.5);
+            Canvas.SetTop(dot, location.Y - 5.5);
+            EdgeMarks.Children.Add(dot);
+        }
+    }
+
+    private void CenterScreen(object sender, RoutedEventArgs e) => ScreenOffset.Value = 0;
+    private void ResetScreen(object sender, RoutedEventArgs e)
+    {
+        ClearEdge();
+        if (MonitorList.Items.Count > 0) MonitorList.SelectedIndex = 0;
+        if (RemoteList.Items.Count > 0) RemoteList.SelectedIndex = 0;
+        ScreenSide.SelectedIndex = 2;
+        DeadZone.Value = 8;
+        AlongEdge.Value = 50;
+        ScreenOffset.Value = 0;
     }
 
     private void InvalidateSample(object sender, RoutedEventArgs e)
@@ -125,29 +177,28 @@ public partial class MainWindow
 
     private void GrabScreen(object sender, MouseButtonEventArgs e)
     {
+        dragOrigin = preview;
         grab = e.GetPosition(ScreenGrid);
         RemoteTile.CaptureMouse();
     }
 
     private void DragScreen(object sender, MouseEventArgs e)
     {
-        if (!RemoteTile.IsMouseCaptured) return;
+        if (!RemoteTile.IsMouseCaptured || dragOrigin == null) return;
         var delta = e.GetPosition(ScreenGrid) - grab;
-        RemoteTile.RenderTransform = new System.Windows.Media.TranslateTransform(delta.X, delta.Y);
+        if (delta.Length < 2 && preview == dragOrigin) return;
+        var (side, offset) = dragOrigin.Snap(delta.X, delta.Y, ScreenSide.SelectedIndex);
+        ScreenSide.SelectedIndex = side;
+        ScreenOffset.Value = offset;
     }
 
-    private void ReleaseScreen(object sender, MouseEventArgs e) =>
-        RemoteTile.RenderTransform = System.Windows.Media.Transform.Identity;
+    private void ReleaseScreen(object sender, MouseEventArgs e) => dragOrigin = null;
 
     private void PositionScreen(object sender, MouseButtonEventArgs e)
     {
         if (!RemoteTile.IsMouseCaptured) return;
-        var delta = e.GetPosition(ScreenGrid) - grab;
+        DragScreen(sender, e);
         RemoteTile.ReleaseMouseCapture();
-        if (preview is null) return;
-        var (side, offset) = preview.Snap(delta.X, delta.Y);
-        ScreenSide.SelectedIndex = side;
-        ScreenOffset.Value = offset;
     }
 
     private void DisableEdge(object sender, RoutedEventArgs e) => ClearEdge();
@@ -159,6 +210,7 @@ public partial class MainWindow
         armed = false;
         EdgeHint.Text = "指针区 · Esc 立即收回";
         LayoutHint.Text = "";
+        if (preview != null) PreviewRange.Text = preview.Edge(DeadZone.Value, AlongEdge.Value).Hint;
     }
 
     private void ShowMapping(PeerEvent ev)
@@ -171,6 +223,7 @@ public partial class MainWindow
             string label = mappedSide switch { "left" => "左", "top" => "上", "right" => "右", _ => "下" };
             EdgeHint.Text = $"移到{label}侧边缘申请交接 · Esc 立即收回";
         }
+        PreviewRange.Text = "";
         LayoutHint.Text = ev.LayoutCaption();
     }
 
@@ -199,6 +252,7 @@ public partial class MainWindow
             await peer.Run(ev =>
             {
                 if (ev.Event != "layout" || ev.Fingerprint != d.Fingerprint || (InputDevices.SelectedItem as Device) != d || revision.Length != 0 || MonitorList.SelectedItem as MonitorSample != source) return;
+                PreviewRange.Text = "";
                 LayoutHint.Text = ev.LayoutCaption();
             }, "layout",d.Fingerprint,sample);
         }

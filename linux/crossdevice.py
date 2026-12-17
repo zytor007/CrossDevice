@@ -103,6 +103,36 @@ def save_settings(path, data):
             temp.unlink(missing_ok=True)
 
 
+@dataclass(frozen=True)
+class EdgePreview:
+    lo: float
+    hi: float
+    usable_lo: float
+    usable_hi: float
+    valid: bool
+    point: float
+
+    @property
+    def lands(self):
+        return (
+            self.valid
+            and self.usable_lo - 1e-12 <= self.point <= self.usable_hi + 1e-12
+        )
+
+    def hint(self):
+        if not self.valid:
+            return tr(
+                "Overlap below 25% of shorter edge. Reduce the offset or center.",
+                "重叠不足短边的 25%，请减小偏移或居中",
+            )
+        span = f"{self.usable_lo:.1%}–{self.usable_hi:.1%}"
+        return (
+            tr("Preview ", "预计可交接 ")
+            + span
+            + ("" if self.lands else tr(" · Point outside range", " · 试算点在范围外"))
+        )
+
+
 class LayoutPreview:
     """Scaled screen rectangles, using the same millimetres as Placement.resolve."""
 
@@ -143,6 +173,15 @@ class LayoutPreview:
         y, v = axis(self.height, self.local[1], self.other[1], dy)
         return (x, y), (u, v)
 
+    def edge(self, side, offset, dead, position):
+        axis = 1 if side in (0, 2) else 0
+        ratio = self.other[axis] / self.local[axis]
+        start = (1 - ratio) / 2 + offset / 100
+        lo, hi = max(0, start), min(1, start + ratio)
+        margin = (hi - lo) * dead / 100
+        valid = hi - lo + 1e-12 >= 0.25 * min(1, ratio)
+        return EdgePreview(lo, hi, lo + margin, hi - margin, valid, position / 100)
+
     def snap(self, current, x, y):
         def candidate(side):
             shift = 100 * (y / self.local[1] if side in (0, 2) else x / self.local[0])
@@ -151,12 +190,13 @@ class LayoutPreview:
             # Prefer the current side near a corner.
             return (
                 math.hypot(x - u, y - v) - (4 if side == current else 0),
+                side != current,
                 side,
                 int(shift + math.copysign(0.5, shift)),
             )
 
-        _, side, offset = min(map(candidate, range(4)))
-        return side, offset
+        _, _, side, offset = min(map(candidate, range(4)))
+        return side, 0 if abs(offset) <= 3 else offset
 
 
 @dataclass
@@ -245,6 +285,10 @@ def style():
     .cd-content .drop:drop(active) { background: alpha(#319684,0.2); }
     .cd-content list { background: transparent; }
     .cd-content list > row { padding: 8px 6px; border-radius: 6px; }
+    .cd-content .unpaired-edge { background: #929997; }
+    .cd-content .dead-edge { background: #df7c39; }
+    .cd-content .usable-edge { background: #28ac70; }
+    .cd-content .landing { background: #1479ed; border: 1px solid white; border-radius: 50%; }
     .cd-content .screen-local { border-radius: 6px; background: alpha(currentColor,0.10); }
     .cd-content .screen-remote { border-radius: 6px; color: white; background: #175b58; }
     .cd-content .error { color: @error_color; }
@@ -259,8 +303,8 @@ def layout_caption(event):
     span = event.get("usable")
     if not span:
         return tr(
-            "Not enough overlap. Reduce the offset and save to enable this edge.",
-            "重叠不足，边缘未启用。请减小偏移再保存。",
+            "Overlap below 25% of shorter edge. Reduce the offset or center and save.",
+            "重叠不足短边的 25%，边缘未启用。请减小偏移或居中后再保存。",
         )
     usable = tr("Usable edge ", "可交接 ") + f"{span[0]:.1f}%–{span[1]:.1f}%"
     xy = event.get("entry")
@@ -496,15 +540,25 @@ class Workspace(Gtk.ApplicationWindow):
         self.home_screen.add_css_class("screen-local")
         self.screen_rows.put(self.home_screen, 0, 0)
         self.screen_rows.put(self.remote_screen, 0, 0)
+        # Use the stationary parent so moving the tile cannot change the drag origin.
+        self.drag_origin = None
+        self.offline_preview = False
+        self.range_hint = text("", "dim-label")
+        self.marks = []
+        for style in ["unpaired-edge", "dead-edge", "usable-edge"] * 2 + ["landing"]:
+            mark = Gtk.Box(can_target=False)
+            mark.add_css_class(style)
+            self.screen_rows.put(mark, 0, 0)
+            self.marks.append(mark)
         drag = Gtk.GestureDrag()
+        drag.connect("drag-begin", self.grab_screen)
         drag.connect("drag-update", self.drag_screen)
         drag.connect("drag-end", self.move_screen)
-        self.remote_screen.add_controller(drag)
+        self.screen_rows.add_controller(drag)
         self.status["layout"] = text("", "dim-label")
         self.direction.connect("notify::selected", lambda *_: self.place_screen())
         for widget in [self.edge, self.dead, self.offset]:
-            widget.connect("value-changed", self.clear_mapping)
-        self.offset.connect("value-changed", lambda *_: self.place_screen())
+            widget.connect("value-changed", lambda *_: self.place_screen())
         for widget in [self.choose_screen, self.target_screen]:
             widget.connect("notify::selected", lambda *_: self.place_screen())
         self.refresh_monitors()
@@ -516,6 +570,18 @@ class Workspace(Gtk.ApplicationWindow):
             self.screen_hint,
             self.screen_rows,
             row(
+                text(
+                    tr(
+                        "Green · usable   Orange · dead zone   Gray · no overlap   ● Landing",
+                        "绿线 可交接　橙线 死区\n灰线 未重叠　蓝点 预计落点",
+                    ),
+                    "dim-label",
+                ),
+                button(tr("Center", "居中"), lambda: self.offset.set_value(0)),
+                button(tr("Reset", "恢复默认"), self.reset_screen),
+            ),
+            self.range_hint,
+            row(
                 self.direction,
                 Gtk.Label(label=tr("Offset %", "偏移 %")),
                 self.offset,
@@ -523,7 +589,7 @@ class Workspace(Gtk.ApplicationWindow):
                 self.dead,
             ),
             row(
-                Gtk.Label(label=tr("Edge %", "边缘 %")),
+                Gtk.Label(label=tr("Point %", "试算点 %")),
                 self.edge,
                 button(tr("Save & preview", "保存并预览"), self.preview_screen),
                 button(tr("Disable edge", "停用边缘"), self.clear_mapping),
@@ -532,7 +598,19 @@ class Workspace(Gtk.ApplicationWindow):
         )
         return self.layout_box
 
+    def reset_screen(self):
+        self.choose_screen.set_selected(0)
+        if self.remote_samples:
+            self.target_screen.set_selected(0)
+        self.direction.set_selected(2)
+        self.offset.set_value(0)
+        self.dead.set_value(8)
+        self.edge.set_value(50)
+        self.place_screen()
+
     def clear_mapping(self, *_):
+        self.offline_preview = False
+        self.range_hint.set_visible(True)
         if self.mapped_side or self.map_pending:
             self.map_request += 1
             self.map_pending = False
@@ -688,6 +766,12 @@ class Workspace(Gtk.ApplicationWindow):
             self.direction.get_selected(), self.offset.get_value()
         )
         self.peer_origin = peer
+        self.home_screen.set_label(tr("This device", "本机") + f" {local + 1}")
+        if self.remote_screen.get_tooltip_text():
+            number = remote + 1 if remote < len(self.remote_samples) else 1
+            self.remote_screen.set_label(
+                f"{number} · {self.remote_screen.get_tooltip_text()}"
+            )
         for widget, size, point in [
             (self.home_screen, self.preview.local, home),
             (self.remote_screen, self.preview.other, peer),
@@ -695,22 +779,76 @@ class Workspace(Gtk.ApplicationWindow):
             widget.set_size_request(max(1, round(size[0])), max(1, round(size[1])))
             self.screen_rows.move(widget, *point)
 
-    def drag_screen(self, _, dx, dy):
-        x, y = self.peer_origin
+        side = self.direction.get_selected()
+        edge = self.preview.edge(
+            side,
+            self.offset.get_value(),
+            self.dead.get_value(),
+            int(self.edge.get_value()),
+        )
+        self.range_hint.set_text(edge.hint())
+        axis = 1 if side in (0, 2) else 0
+        length = self.preview.local[axis]
+
+        def along(t):
+            return home[axis] + length * t
+
+        for i, (origin, size) in enumerate(
+            [(home, self.preview.local), (peer, self.preview.other)]
+        ):
+            normal = origin[1 - axis] + (
+                size[1 - axis] if (side >= 2) != bool(i) else 0
+            )
+
+            def segment(mark, lo, hi, normal=normal):
+                mark.set_visible(hi > lo)
+                if hi <= lo:
+                    return
+                pos = (round(normal) - 2, round(lo))
+                dims = (4, max(1, round(hi) - round(lo)))
+                mark.set_size_request(*(dims if axis else dims[::-1]))
+                self.screen_rows.move(mark, *(pos if axis else pos[::-1]))
+
+            gray, orange, green = self.marks[i * 3 : i * 3 + 3]
+            segment(gray, origin[axis], origin[axis] + size[axis])
+            segment(orange, along(edge.lo), along(edge.hi))
+            segment(
+                green,
+                along(edge.usable_lo),
+                along(edge.usable_hi) if edge.valid else along(edge.usable_lo),
+            )
+        dot = self.marks[-1]
+        dot.set_visible(edge.lands)
+        if edge.lands:
+            pos = (round(normal) - 5, round(along(edge.point)) - 5)
+            dot.set_size_request(10, 10)
+            self.screen_rows.move(dot, *(pos if axis else pos[::-1]))
+
+    def grab_screen(self, gesture, x, y):
+        u, v = self.peer_origin
         w, h = self.preview.other
-        self.screen_rows.move(
-            self.remote_screen,
-            max(0, min(self.preview.width - w, x + dx)),
-            max(0, min(self.preview.height - h, y + dy)),
+        self.drag_origin = None
+        if not (u <= x <= u + w and v <= y <= v + h):
+            gesture.set_state(Gtk.EventSequenceState.DENIED)
+            return
+        self.drag_origin = self.preview.delta(
+            self.direction.get_selected(), self.offset.get_value()
         )
 
-    def move_screen(self, _, dx, dy):
+    def drag_screen(self, gesture, dx, dy):
         side = self.direction.get_selected()
-        x, y = self.preview.delta(side, self.offset.get_value())
+        if self.drag_origin is None:
+            if gesture is not None:
+                return
+            self.drag_origin = self.preview.delta(side, self.offset.get_value())
+        x, y = self.drag_origin
         new, offset = self.preview.snap(side, x + dx, y + dy)
         self.direction.set_selected(new)
         self.offset.set_value(offset)
-        self.screen_rows.move(self.remote_screen, *self.peer_origin)
+
+    def move_screen(self, gesture, dx, dy):
+        self.drag_screen(gesture, dx, dy)
+        self.drag_origin = None
 
     def preview_screen(self):
         peer = self.layout_peer()
@@ -747,7 +885,7 @@ class Workspace(Gtk.ApplicationWindow):
         else:
             sample["source"] = self.samples[idx]
             sample.pop("target")
-            self.run_peer("layout", peer, json.dumps(sample))
+            self.offline_preview = self.run_peer("layout", peer, json.dumps(sample))
 
     def checkpoints(self):
         if "partials" in self.jobs or "discard" in self.jobs:
@@ -2642,14 +2780,17 @@ class Workspace(Gtk.ApplicationWindow):
                             f"移到{label}侧边缘申请交接 · Esc 立即收回",
                         )
                     )
+                self.range_hint.set_visible(False)
                 self.status["layout"].set_text(layout_caption(event))
             return
         if (
             kind == "layout"
             and key == "layout"
+            and self.offline_preview
             and event["fingerprint"] == self.layout_peer()
             and not self.remote_samples
         ):
+            self.range_hint.set_visible(False)
             status.set_text(layout_caption(event))
         elif kind == "nearby" and key == "discover":
             self.display_nearby(event["devices"])

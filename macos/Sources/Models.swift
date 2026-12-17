@@ -298,6 +298,31 @@ struct LayoutPreview {
             let (d, v) = candidate(side)
             if d < distance { best = side; distance = d; offset = v }
         }
-        return (best, offset)
+        return (best, abs(offset) <= 3 ? 0 : offset)
+    }
+}
+
+/// Both facing edges in source-edge units. Tile spacing is purely cosmetic.
+struct EdgePreview {
+    let start, length, lo, hi, usableLo, usableHi, point: Double
+    var valid: Bool { hi - lo + 1e-12 >= 0.25 * min(1, length) }
+    var lands: Bool { valid && point >= usableLo - 1e-12 && point <= usableHi + 1e-12 }
+
+    init(_ layout: LayoutPreview, _ route: ScreenRoute) {
+        let vertical = ["left", "right"].contains(route.side)
+        length = vertical ? layout.other.height / layout.local.height : layout.other.width / layout.local.width
+        start = (1 - length) / 2 + Double(route.offset) / 100
+        lo = max(0, start)
+        hi = min(1, start + length)
+        let margin = (hi - lo) * Double(route.dead) / 100
+        usableLo = lo + margin
+        usableHi = hi - margin
+        point = Double(route.position) / 100
+    }
+
+    var hint: String {
+        guard valid else { return "重叠不足短边的 25%，请减小偏移或居中" }
+        let range = String(format: "预计可交接 %.1f%%–%.1f%%", usableLo * 100, usableHi * 100)
+        return lands ? range : range + " · 试算点在范围外"
     }
 }
