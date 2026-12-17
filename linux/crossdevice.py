@@ -350,6 +350,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.contacts = self.data.setdefault("devices", {})
         self.unfinished = self.data.setdefault("pending", {})
         self.history = self.data.setdefault("history", [])[:100]
+        self.history_dirty = True
         self.trusted = []
         self.prompt = None
         self.queue = []
@@ -456,7 +457,6 @@ class Workspace(Gtk.ApplicationWindow):
         self.set_titlebar(Gtk.HeaderBar())
         self.pages.set_sensitive(False)
         self.refresh_addresses()
-        self.show_history()
         self.navigate()
         self.connect(
             "notify::is-active",
@@ -479,6 +479,8 @@ class Workspace(Gtk.ApplicationWindow):
         self.viewport.get_vadjustment().set_value(0)
         if key == "settings":
             self.refresh_addresses()
+        if key == "history" and self.history_dirty:
+            self.show_history()
 
     def refresh_addresses(self):
         self.ips = addresses()
@@ -1062,6 +1064,7 @@ class Workspace(Gtk.ApplicationWindow):
     def rename(self, peer, value):
         self.contacts.setdefault(peer, {})["alias"] = value.strip()[:40]
         self.refresh_devices()
+        self.show_history()
         self.persist()
 
     def ask_forget(self, peer):
@@ -1557,6 +1560,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.update_batch()
         self.show_recovery()
         clear(self.file_rows)
+        self.batch_rows = {}
         self.active_status = None
         self.list_scroll.set_visible(bool(self.queue))
         self.send.set_sensitive(any(not item.saved for item in self.queue))
@@ -1579,12 +1583,11 @@ class Workspace(Gtk.ApplicationWindow):
                     ellipsize=Pango.EllipsizeMode.MIDDLE,
                 )
                 filename.set_tooltip_text(str(item.path))
-                if item is self.current:
-                    icon = Gtk.Image.new_from_icon_name("go-up-symbolic")
-                    self.active_status = label = text(item.status)
-                else:
-                    icon = text("✓", "saved") if item.saved else text("·")
-                    label = text(item.status or tr("Queued", "排队中"))
+                icon = text("✓", "saved") if item.saved else text("·")
+                label = text(item.status or tr("Queued", "排队中"))
+                if self.current:
+                    # A draft may share its name and path with a retry.
+                    self.batch_rows[id(item)] = (icon, label)
                 self.file_rows.append(row(icon, filename, label))
                 continue
             name = Gtk.Entry(text=item.name, hexpand=True)
@@ -1601,6 +1604,15 @@ class Workspace(Gtk.ApplicationWindow):
                 label = text(item.status, "dim-label")
                 line = row(line, label, vertical=True)
             self.file_rows.append(line)
+
+    def update_batch_row(self, item, active):
+        icon, label = self.batch_rows[id(item)]
+        icon.set_text("↑" if active else "✓" if item.saved else "·")
+        if item.saved:
+            icon.add_css_class("saved")
+        label.set_text(item.status)
+        if active:
+            self.active_status = label
 
     def transfer_status(self, event):
         if not self.current or self.current.saved:
@@ -1650,6 +1662,10 @@ class Workspace(Gtk.ApplicationWindow):
         self.next_item()
 
     def next_item(self):
+        # The queue is read-only until this batch ends. Keep the rows and
+        # scroll position while the previous and next statuses change.
+        if self.current and self.batch_rows:
+            self.update_batch_row(self.current, False)
         while self.pending and not self.closed:
             self.current = self.pending.pop(0)
             self.progress.set_fraction(0)
@@ -1663,9 +1679,15 @@ class Workspace(Gtk.ApplicationWindow):
                 "--as",
                 item.name,
             ):
-                self.render_queue()
+                if self.batch_rows:
+                    self.update_batch()
+                else:
+                    self.render_queue()
+                self.update_batch_row(item, True)
                 return
             item.status = self.status["send"].get_text()
+            if self.batch_rows:
+                self.update_batch_row(item, False)
             self.record(item.path, item.name, self.batch_peer, item.status, "send")
         self.current = None
         self.update_suggestion()
@@ -2569,6 +2591,10 @@ class Workspace(Gtk.ApplicationWindow):
         self.show_history()
 
     def show_history(self):
+        # Persist every receipt immediately, but only build visible rows.
+        self.history_dirty = self.pages.get_visible_child_name() != "history"
+        if self.history_dirty:
+            return
         clear(self.history_rows)
         query = self.search.get_text().strip().casefold()
         kind = self.filter.get_selected()

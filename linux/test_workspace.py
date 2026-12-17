@@ -460,7 +460,16 @@ def check(peer, root):
         )
         assert a.drop.emit("drop", dropped, 0.0, 0.0)
         a.send.emit("clicked")
+        first_row = a.file_rows.get_row_at_index(0)
+        until(lambda: a.current is not a.queue[0], a, b)
+        assert a.file_rows.get_row_at_index(0) is first_row
+        assert first_row.get_child().get_last_child().get_text() == a.queue[0].status
+        assert a.history_rows.get_first_child() is None
+        a.go("history")
         until(lambda: "send" not in a.jobs, a, b)
+        assert a.history_rows.get_row_at_index(4) is not None
+        assert a.history_rows.get_row_at_index(5) is None
+        a.go("send")
         assert [d.saved for d in a.queue] == [True, False, True]
         assert a.batch_progress.get_fraction() == 2 / 3
         assert (
@@ -474,6 +483,10 @@ def check(peer, root):
         a.send_file(a.queue[1])
         until(lambda: not a.jobs, a, b)
         assert all(d.saved for d in a.queue) and len(a.history) == 6
+        assert a.history_rows.get_row_at_index(5) is None
+        a.go("history")
+        assert a.history_rows.get_row_at_index(5) is not None
+        a.go("send")
         assert a.batch_progress.get_fraction() == 1
         assert peer_b not in a.unfinished
         assert (b.inbox / a.queue[1].name).read_bytes() == file.read_bytes()
