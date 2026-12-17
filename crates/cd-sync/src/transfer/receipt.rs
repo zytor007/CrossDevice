@@ -180,3 +180,44 @@ pub(super) fn prune(profile: &Path) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn receipts_are_specific_private_and_expire_without_touching_the_inbox() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("copy");
+        let make = |peer: &str, task| {
+            Receipt::new(
+                dir.path(),
+                peer,
+                &dest,
+                3,
+                ResumeOffer {
+                    task: [task; 16],
+                    digest: *blake3::hash(b"abc").as_bytes(),
+                },
+            )
+            .unwrap()
+        };
+        let receipt = make("one", 1);
+        let mut temp = NamedTempFile::new_in(dir.path()).unwrap();
+        temp.write_all(b"abc").unwrap();
+        publish(temp, &dest, Some(&receipt), || true).unwrap();
+        assert!(receipt.matches(&dest, 3).await.unwrap());
+        assert!(!make("two", 1).matches(&dest, 3).await.unwrap());
+        assert!(!make("one", 2).matches(&dest, 3).await.unwrap());
+        let file = fs::File::options().write(true).open(&receipt.path).unwrap();
+        file.set_modified(std::time::SystemTime::now() - resume::EXPIRY - Duration::from_secs(1))
+            .unwrap();
+        drop(file);
+        assert!(!receipt.matches(&dest, 3).await.unwrap());
+        prune(dir.path());
+        assert!(!receipt.path.exists());
+        fs::write(&receipt.path, [0; 129]).unwrap();
+        assert!(!receipt.matches(&dest, 3).await.unwrap());
+        assert_eq!(fs::read(&dest).unwrap(), b"abc");
+    }
+}

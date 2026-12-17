@@ -209,6 +209,7 @@ impl Source {
         Read::by_ref(&mut guard).take(49).read_to_end(&mut old)?;
         let mut reservation = Reservation(old.is_empty().then_some(state.as_path()));
         let mut file = File::open(path).await?;
+        let snapshot = source::Snapshot::capture(&file).await?;
         let mut buf = vec![0; bytes.clamp(1, BLOCK) as usize];
         let mut progress = progress;
         let digest = hash_prefix(&mut file, bytes, &mut buf, |n, total| {
@@ -221,6 +222,7 @@ impl Source {
         if file.read(&mut buf[..1]).await? != 0 {
             return Err(TransferError::Invalid(CHANGED));
         }
+        snapshot.verify(path).await?;
         let task = if old.is_empty() {
             let task = rand::random::<[u8; 16]>();
             guard.write_all(&[task.as_slice(), digest.as_bytes()].concat())?;

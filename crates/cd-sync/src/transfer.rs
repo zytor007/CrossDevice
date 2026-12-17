@@ -2,6 +2,7 @@
 
 mod receipt;
 pub mod resume;
+mod source;
 mod space;
 
 use crate::{NetworkNode, TrustedConnection};
@@ -130,8 +131,8 @@ pub async fn send_with_status(
         return Err(TransferError::Invalid("expected a regular file"));
     }
     let mut file = File::open(path).await?;
-    let meta = file.metadata().await?;
-    let bytes = meta.len();
+    let snapshot = source::Snapshot::capture(&file).await?;
+    let bytes = snapshot.length;
     check_offer(name, bytes)?;
     if source.as_ref().is_some_and(|s| s.bytes != bytes) {
         return Err(TransferError::Invalid("source changed during transfer"));
@@ -168,6 +169,7 @@ pub async fn send_with_status(
             if *hash.finalize().as_bytes() != proof.digest || file.read(&mut buf[..1]).await? != 0 {
                 return Err(TransferError::Invalid("source changed during transfer"));
             }
+            snapshot.verify(path).await?;
             if !trusted() {
                 return Err(TransferError::Invalid("peer trust was revoked"));
             }
@@ -247,6 +249,7 @@ pub async fn send_with_status(
     if file.read(&mut buf[..1]).await? != 0 {
         return Err(TransferError::Invalid("source file grew during transfer"));
     }
+    snapshot.verify(path).await?;
     // Once the final digest can reach the receiver it may have persisted
     // the file, even if this process never sees the acknowledgement.
     if let Some(s) = &mut source {
@@ -530,6 +533,74 @@ mod tests {
         }
         assert!(check_offer("我的笔记 1.txt", MAX_FILE_BYTES).is_ok());
         assert!(check_offer("empty", MAX_FILE_BYTES + 1).is_err());
+    }
+
+    #[tokio::test]
+    async fn changes_to_already_read_bytes_or_source_path_abort_before_commit() {
+        let alice = Identity::generate("Alice");
+        let bob = Identity::generate("Bob");
+        let (a, b) = (alice.fingerprint(), bob.fingerprint());
+        let (sa, sb) = (Store::new(), Store::new());
+        sa.add_whitelisted_peer(&b).unwrap();
+        sb.add_whitelisted_peer(&a).unwrap();
+        let addr = "127.0.0.1:0".parse().unwrap();
+        let client = TransportLayer::new(alice)
+            .with_store(sa)
+            .bind(addr)
+            .unwrap();
+        let server = TransportLayer::new(bob).with_store(sb).bind(addr).unwrap();
+        let (left, right) = tokio::try_join!(
+            client.connect_trusted(server.local_addr().unwrap(), &b),
+            server.accept_trusted()
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let inbox = tempfile::tempdir().unwrap();
+        let src = dir.path().join("source");
+        for replace in [false, true] {
+            std::fs::write(&src, b"original").unwrap();
+            let source = resume::Source::prepare(dir.path(), &b, &src, "copy")
+                .await
+                .unwrap();
+            let sending = send_prepared(
+                &left,
+                &src,
+                "copy",
+                source,
+                || true,
+                |n, total| {
+                    if n != total {
+                        return;
+                    }
+                    if replace {
+                        std::fs::rename(&src, dir.path().join("old")).unwrap();
+                    }
+                    std::fs::write(&src, b"modified").unwrap();
+                    // Exercise coarse timestamp filesystems deterministically.
+                    if !replace {
+                        std::fs::File::options()
+                            .write(true)
+                            .open(&src)
+                            .unwrap()
+                            .set_modified(std::time::SystemTime::now() - Duration::from_secs(10))
+                            .unwrap();
+                    }
+                },
+            );
+            let (sent, stored) = tokio::join!(
+                sending,
+                receive_in_session(&server, &right, Some(inbox.path()))
+            );
+            assert!(
+                matches!(
+                    sent,
+                    Err(TransferError::Invalid("source changed during transfer"))
+                ),
+                "{sent:?}"
+            );
+            assert!(stored.is_err());
+            assert!(!inbox.path().join("copy").exists());
+        }
     }
 
     #[tokio::test]
