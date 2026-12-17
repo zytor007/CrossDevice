@@ -65,7 +65,23 @@ impl TransportLayer {
     }
 
     pub fn bind(self, address: SocketAddr) -> Result<NetworkNode, NetworkError> {
-        let socket = cd_transport::Endpoint::new(self.identity.clone()).bind(address)?;
+        self.bind_with_stream_window(address, None)
+    }
+    /// Use only when the listener accepts attachments alongside app input.
+    pub fn bind_for_control(self, address: SocketAddr) -> Result<NetworkNode, NetworkError> {
+        // Unoptimized QUIC can spend hundreds of milliseconds draining a
+        // backlog on loopback. Bound the burst in debug builds only. In
+        // release, 32 KiB would cap a 50 ms path at about 0.6 MiB/s.
+        self.bind_with_stream_window(address, cfg!(debug_assertions).then_some(32 * 1024))
+    }
+
+    fn bind_with_stream_window(
+        self,
+        address: SocketAddr,
+        window: Option<u32>,
+    ) -> Result<NetworkNode, NetworkError> {
+        let socket = cd_transport::Endpoint::new(self.identity.clone())
+            .bind_with_stream_window(address, window)?;
         Ok(NetworkNode {
             local: self,
             socket,

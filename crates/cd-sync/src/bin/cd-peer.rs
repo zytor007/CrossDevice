@@ -290,7 +290,15 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
             0,
         )
     };
-    let node = std::sync::Arc::new(local.bind(bind)?);
+    // A single attachment must not fill the shared connection with megabytes
+    // ahead of input and heartbeats in debug builds. Only the attachment listener opts
+    // into this smaller *per-stream receive* credit. Standalone sends retain
+    // their normal bandwidth-delay budget.
+    let node = std::sync::Arc::new(if input_options.inbox.is_some() {
+        local.bind_for_control(bind)?
+    } else {
+        local.bind(bind)?
+    });
     if listening {
         let address = node.local_addr()?;
         out.line(

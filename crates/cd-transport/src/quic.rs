@@ -51,8 +51,19 @@ pub struct QuicEndpoint {
 
 impl Endpoint {
     pub fn bind(self, address: SocketAddr) -> Result<QuicEndpoint, TransportError> {
+        self.bind_with_stream_window(address, None)
+    }
+
+    pub fn bind_with_stream_window(
+        self,
+        address: SocketAddr,
+        window: Option<u32>,
+    ) -> Result<QuicEndpoint, TransportError> {
         let (mut server, mut client) = tls::configs(&self.identity)?;
         let mut transport = quinn::TransportConfig::default();
+        if let Some(window) = window {
+            transport.stream_receive_window(window.into());
+        }
         // The pairing dialog can outlast QUIC's default idle timeout.
         transport.keep_alive_interval(Some(Duration::from_secs(5)));
         let transport = std::sync::Arc::new(transport);

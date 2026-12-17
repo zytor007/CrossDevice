@@ -16,6 +16,20 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::{interval, timeout, MissedTickBehavior};
 
+/// Opt-in timing markers for the sequential loopback probe only. Never emit
+/// input, grant identifiers, peer details, file paths or any wire data.
+#[doc(hidden)]
+pub fn trace_move(stage: &'static str) {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ENABLED.get_or_init(|| std::env::var("CROSSDEVICE_TRACE_MOVE").as_deref() == Ok("1")) {
+        let us = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_micros();
+        eprintln!("move_us {stage} {us}");
+    }
+}
+
 const LIVENESS: Duration = Duration::from_millis(DISCONNECTED_THRESHOLD_MS);
 const PULSE: Duration = Duration::from_millis(200);
 
@@ -406,9 +420,22 @@ impl Routing {
 }
 
 async fn send_frame(send: &mut SendStream, frame: &Frame) -> Result<()> {
+    let moving = matches!(
+        frame,
+        Frame::Input {
+            event: InputEvent::Move { .. },
+            ..
+        }
+    );
+    if moving {
+        trace_move("write");
+    }
     timeout(LIVENESS, write_frame(send, frame))
         .await
         .map_err(|_| InputError::Timeout)??;
+    if moving {
+        trace_move("queued");
+    }
     Ok(())
 }
 
@@ -614,6 +641,8 @@ pub async fn run_session(
                 }
                 (recv, message) = &mut incoming => {
                     let frame = message?;
+                    let moving = matches!(&frame, Frame::Input{event:InputEvent::Move{..}, ..});
+                    if moving { trace_move("read"); }
                     if matches!(frame, Frame::Input{..}|Frame::Granted(_)|Frame::Offer(_)) && !node.is_peer_trusted(&session.peer_fingerprint) {
                         return Err(InputError::Revoked);
                     }
@@ -637,7 +666,9 @@ pub async fn run_session(
                     }
                     if ending { None } else {
                         if let Some(expired) = routing.expire(last_seen) { send_frame(&mut send, &expired).await?; }
-                        routing.incoming(frame, &mut notify)?
+                        let reply = routing.incoming(frame, &mut notify)?;
+                        if moving { trace_move("routed"); }
+                        reply
                     }
                 }
                 command = next_command(
@@ -645,6 +676,7 @@ pub async fn run_session(
                     role == Role::Controller && routing.phase() == Phase::Remote,
                     &mut routing.pointer,
                 ), if !ending => {
+                    if matches!(command, Some(Command::Input(InputEvent::Move { .. }))) { trace_move("dispatch"); }
                     check_liveness(last_seen)?;
                     if let Some(expired) = routing.expire(Instant::now()) { send_frame(&mut send, &expired).await?; }
                     if command.is_some() && !node.is_peer_trusted(&session.peer_fingerprint) {

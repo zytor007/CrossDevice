@@ -140,6 +140,9 @@ fn terminal_commands(tx: mpsc::Sender<Command>) -> tokio::sync::oneshot::Receive
             let Ok(line) = line else { break };
             if let Some(cmd) = parse(&line) {
                 let quit = matches!(cmd, Command::Quit);
+                if matches!(cmd, Command::Input(InputEvent::Move { .. })) {
+                    input::trace_move("stdin");
+                }
                 if tx.blocking_send(cmd).is_err() {
                     break;
                 }

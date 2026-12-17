@@ -241,22 +241,27 @@ def busy_control(sender, receiver, a, b):
     phase("remote", 1)
     a.call("answer", f"file {path}")
     start = monotonic()
-    while not any(
-        p.stat().st_size > 0 for p in receiver.inbox.iterdir() if p.name != path.name
-    ):
-        check(
-            monotonic() - start < 5 and not (receiver.inbox / path.name).exists(),
-            "No transfer in progress",
-        )
-        sleep(0.001)
     latencies = []
-    for i in range(8):
+    # Probe the first half of the transfer, including rapid reversals, before take-back.
+    # The receiver stages to a private named file on this local test volume.
+    for i in range(64):
+        target = 1 + i * 1024**2
+        while not any(
+            p.stat().st_size >= target
+            for p in receiver.inbox.iterdir()
+            if p.name != path.name
+        ):
+            check(
+                monotonic() - start < 60 and not (receiver.inbox / path.name).exists(),
+                "No transfer in progress",
+            )
+            sleep(0.001)
+        x = 65535 - i if i % 2 else i
         tick = monotonic()
-        a.call("answer", f"move {1024 * i} {65535 - 1024 * i}")
+        a.call("answer", f"move {x} {65535 - x}")
         event = receiver.event("input")
         check(
-            event["serial"] == 1
-            and event["input"]["Move"] == dict(x=1024 * i, y=65535 - 1024 * i),
+            event["serial"] == 1 and event["input"]["Move"] == dict(x=x, y=65535 - x),
             "Wrong point",
         )
         latencies.append(monotonic() - tick)
@@ -300,7 +305,7 @@ def busy_control(sender, receiver, a, b):
         )
     )
     print(
-        f"PASS · 128 MiB in {duration:.3f}s, 8 moves max {max(latencies) * 1000:.2f} ms, take-back {elapsed * 1000:.2f} ms, old approval ignored, SHA-256 {expected[1]}"
+        f"PASS · 128 MiB in {duration:.3f}s, {len(latencies)} moves max {max(latencies) * 1000:.2f} ms, take-back {elapsed * 1000:.2f} ms, old approval ignored, SHA-256 {expected[1]}"
     )
 
 
