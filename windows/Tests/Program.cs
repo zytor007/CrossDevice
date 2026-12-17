@@ -14,6 +14,13 @@ static async Task Failed(Task job)
 }
 static TaskCompletionSource<string> Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+var interfaces = new[] { "192.0.2.8", "192.0.2.9" };
+Check(Workspace.ListeningAddress("0.0.0.0:51129", interfaces) == "192.0.2.8:51129   ·   192.0.2.9:51129", "all current interfaces");
+Check(Workspace.ListeningAddress("0.0.0.0:51129", []) == "暂无局域网地址 · UDP 51129", "offline listener");
+Check(Workspace.ListeningAddress("0.0.0.0:51129", ["192.0.2.17"]) == "192.0.2.17:51129", "changed interface");
+Check(Workspace.ListeningAddress("127.0.0.1:51200", interfaces) == "127.0.0.1:51200", "fixed endpoint");
+Check(Workspace.ListeningAddress("[fe80::1%3]:51200", []) == "[fe80::1%3]:51200", "specific IPv6 binding");
+
 // Enumeration may start on any monitor. Touching edges must remain adjacent
 // when a neighbour has a different DPI or a negative origin.
 var primary = new MonitorBounds(0, 0, 3840, 2160, 2);

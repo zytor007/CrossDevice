@@ -5,6 +5,7 @@ import sys
 import os
 import socket
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 import time
 
 from crossdevice import GLib, Gtk, Gdk, Gio, Workspace, tr, style, LayoutPreview, Job
@@ -127,6 +128,37 @@ def check(peer, root):
     a = open_window("Studio A")
     b = open_window("工作站 B")
     try:
+        # Replay interface changes while real jobs remain bound to loopback.
+        with patch(
+            "crossdevice.addresses", return_value=["192.0.2.8", "192.0.2.9"]
+        ) as ips:
+            b.receive.emit("clicked")
+            until(lambda: "127.0.0.1:" in b.bound.get_text(), b)
+            fixed = b.bound.get_text()
+            b.handle("serve", {"event": "listening", "address": "0.0.0.0:51129"})
+            assert b.bound.get_text() == "192.0.2.8:51129  ·  192.0.2.9:51129"
+            b.target.set_text("192.0.2.7:51200")
+            ips.return_value = []
+            b.refresh_addresses()
+            assert (
+                "192.0.2." not in b.bound.get_text() and "51129" in b.bound.get_text()
+            )
+            b.status["serve"].set_text("64 / 128 B")
+            ips.return_value = ["192.0.2.17"]
+            b.refresh_addresses()
+            assert b.bound.get_text() == "192.0.2.17:51129"
+            assert b.status["serve"].get_text() == "64 / 128 B"
+            assert b.target.get_text() == "192.0.2.7:51200"
+            b.handle("serve", {"event": "listening", "address": fixed})
+            b.refresh_addresses()
+            assert b.bound.get_text() == fixed
+            b.receive.emit("clicked")
+            until(lambda: not b.jobs, b)
+            b.refresh_addresses()
+            assert not b.bound.get_text()
+        print(
+            "GTK: LAN changes, fixed binding, port, manual address and progress preserved"
+        )
         pair(a, b, False)
         pair(a, b, True)
         if os.environ.get("CD_ISOLATED_DISPLAY") == "1":
@@ -158,7 +190,6 @@ def check(peer, root):
             until(lambda: "127.0.0.1:" in b.status["clipboard"].get_text(), b)
             b.stop_clip()
             until(lambda: not b.jobs, b)
-            from unittest.mock import patch
 
             with patch("cd_desktop.SessionGuard") as guard:
                 guard.return_value.active.return_value = True

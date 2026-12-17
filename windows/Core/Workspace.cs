@@ -87,6 +87,14 @@ public readonly record struct BatchProgress(int Saved, int Count, long? Total)
 
 public sealed class Workspace(Peer peer, Preferences settings)
 {
+    public static string ListeningAddress(string bind, IReadOnlyList<string> addresses)
+    {
+        var endpoint = IPEndPoint.Parse(bind);
+        if (!endpoint.Address.Equals(IPAddress.Any)) return bind;
+        return addresses.Count == 0 ? $"暂无局域网地址 · UDP {endpoint.Port}"
+            : string.Join("   ·   ", addresses.Select(ip => $"{ip}:{endpoint.Port}"));
+    }
+
     public string Fingerprint { get; private set; } = "";
     public string Name { get; private set; } = "";
     public IReadOnlyList<Device> Trusted { get; private set; } = [];

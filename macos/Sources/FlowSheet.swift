@@ -363,19 +363,24 @@ struct FlowSheet: View {
         let value = list.contains(advertised) ? advertised : list.first ?? ""
         return VStack(alignment: .leading, spacing: 8) {
             FieldTitle(title: "交给对方的地址")
-            HStack {
-                if list.count > 1 {
-                    Picker("网络地址", selection: Binding(get: { value }, set: { advertised = $0 })) {
-                        ForEach(list, id: \.self) { Text($0).tag($0) }
-                    }.labelsHidden()
-                } else { Text(value).font(.system(size: 17, weight: .semibold, design: .monospaced)).textSelection(.enabled) }
-                Spacer()
-                CopyButton(value: value, label: "复制地址")
+            if list.isEmpty {
+                Text("暂无局域网地址。连接网络后，这里会自动更新。")
+                    .font(.callout).foregroundStyle(Ink.muted)
+            } else {
+                HStack {
+                    if list.count > 1 {
+                        Picker("网络地址", selection: Binding(get: { value }, set: { advertised = $0 })) {
+                            ForEach(list, id: \.self) { Text($0).tag($0) }
+                        }.labelsHidden()
+                    } else { Text(value).font(.system(size: 17, weight: .semibold, design: .monospaced)).textSelection(.enabled) }
+                    Spacer()
+                    CopyButton(value: value, label: "复制地址")
+                }
+                Text(value.hasPrefix("127.") ? "回环地址仅供同一台 Mac 使用。" :
+                        (flow == .inbox ? "对方在「发送文件」中输入此地址。" :
+                            (flow == .pair ? "对方在「配对设备」中选择「连接对方」。" : "对方在「协作便笺」中选择「加入对方便笺」。")))
+                    .font(.callout).foregroundStyle(Ink.muted)
             }
-            Text(value.hasPrefix("127.") ? "回环地址仅供同一台 Mac 使用。" :
-                    (flow == .inbox ? "对方在「发送文件」中输入此地址。" :
-                        (flow == .pair ? "对方在「配对设备」中选择「连接对方」。" : "对方在「协作便笺」中选择「加入对方便笺」。")))
-                .font(.callout).foregroundStyle(Ink.muted)
         }.padding(15).surface()
     }
 

@@ -83,6 +83,17 @@ struct WorkspaceCheck {
             try check(marks(-75, 15).valid && !marks(-76, 15).valid && !marks(100, 100).lands, "重叠阈值")
         }
         print("通过 · 横竖屏预览比例、四向拖动及极限偏移")
+        var listening = DeskRun(action: .inbox, endpoint: "0.0.0.0:51129", peer: "")
+        listening.address = listening.endpoint
+        a.refreshAddresses(["192.0.2.8", "192.0.2.9"])
+        try check(a.shareAddresses(listening) == ["192.0.2.8:51129", "192.0.2.9:51129"], "展示不同网卡和实际端口")
+        a.refreshAddresses([])
+        try check(a.shareAddresses(listening).isEmpty, "断网不推荐回环地址")
+        a.refreshAddresses(["192.0.2.17"])
+        try check(a.shareAddresses(listening) == ["192.0.2.17:51129"], "换网后撤下旧地址")
+        listening.address = "127.0.0.1:51200"
+        try check(a.shareAddresses(listening) == ["127.0.0.1:51200"], "保留指定绑定")
+        a.refreshAddresses()
         let routes = ["192.0.2.5:49181", "[fe80::1%3]:49181"]
         let nearby = Nearby.Candidate(id: "1", name: "Studio", platform: "Linux", service: "files",
                                       fingerprint: b.identity, address: routes[0], addresses: routes)

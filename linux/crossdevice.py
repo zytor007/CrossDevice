@@ -39,6 +39,9 @@ def addresses():
             for _, name in socket.if_nameindex():
                 try:
                     request = struct.pack("256s", os.fsencode(name)[:15])
+                    flags = fcntl.ioctl(sock.fileno(), 0x8913, request)  # SIOCGIFFLAGS
+                    if not struct.unpack_from("H", flags, 16)[0] & 1:  # IFF_UP
+                        continue
                     raw = fcntl.ioctl(sock.fileno(), 0x8915, request)  # SIOCGIFADDR
                     ip = socket.inet_ntoa(raw[20:24])
                     if not ip.startswith("127.") and ip not in addresses:
@@ -456,7 +459,11 @@ class Workspace(Gtk.ApplicationWindow):
         self.set_child(layout)
         self.set_titlebar(Gtk.HeaderBar())
         self.pages.set_sensitive(False)
+        self.ips = None
+        self.listeners = {}
         self.refresh_addresses()
+        # GNetworkMonitor may miss an address change on the same route.
+        self.address_watch = GLib.timeout_add_seconds(5, self.refresh_addresses)
         self.navigate()
         self.connect(
             "notify::is-active",
@@ -483,11 +490,34 @@ class Workspace(Gtk.ApplicationWindow):
             self.show_history()
 
     def refresh_addresses(self):
-        self.ips = addresses()
+        ips = addresses()
+        if ips == self.ips:
+            return GLib.SOURCE_CONTINUE
+        self.ips = ips
         self.local_ip.set_text(
             self.ips[0] if self.ips else tr("No LAN address", "暂无局域网地址")
         )
         self.lan.set_text("  ·  ".join(self.ips) or self.local_ip.get_text())
+
+        for key, (bind, previous) in self.listeners.items():
+            self.show_listener(key, bind, previous)
+        return GLib.SOURCE_CONTINUE
+
+    def show_listener(self, key, bind, previous=None):
+        addr = bind
+        if bind.startswith("0.0.0.0:"):
+            port = bind.rsplit(":", 1)[1]
+            addr = "  ·  ".join(f"{ip}:{port}" for ip in self.ips) or tr(
+                f"No LAN address · UDP {port}", f"暂无局域网地址 · UDP {port}"
+            )
+        if key == "serve":
+            self.bound.set_text(addr)
+        message = tr("Listening on ", "正在监听 ") + addr
+        # Do not replace progress, comparison prompts or error details.
+        status = self.status[key]
+        if previous is None or status.get_text() == previous:
+            status.set_text(message)
+        self.listeners[key] = (bind, message)
 
     def persist(self):
         if self.loading or self.closed or not self.metadata:
@@ -2725,6 +2755,7 @@ class Workspace(Gtk.ApplicationWindow):
 
     def finish(self, key, code, status):
         job = self.jobs.pop(key)
+        self.listeners.pop(key, None)
         if key in ("discard", "partials"):
             if code:
                 status.set_text(
@@ -2943,14 +2974,9 @@ class Workspace(Gtk.ApplicationWindow):
                 self.publish("files" if key == "serve" else "pair", addr)
             port = addr.rsplit(":", 1)[1]
             self.refresh_addresses()
-            if addr.startswith("0.0.0.0:"):
-                addr = "  ·  ".join(f"{ip}:{port}" for ip in self.ips) or tr(
-                    f"LAN IP + UDP {port}", f"局域网 IP 与 UDP 端口 {port}"
-                )
             if key == "serve":
                 self.inbox_status.set_text(tr("Inbox · UDP ", "正在收件 · UDP ") + port)
-                self.bound.set_text(addr)
-            status.set_text(tr("Listening on ", "正在监听 ") + addr)
+            self.show_listener(key, addr)
         elif kind == "preparing" and key == "send" and self.current:
             self.transfer_status(event)
             message = self.current.status
@@ -3115,6 +3141,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.tray.close()
             self.tray = None
         self.closed = True
+        GLib.source_remove(self.address_watch)
         self.monitors.disconnect(self.monitor_watch)
         for monitor, signal in self.monitor_signals:
             monitor.disconnect(signal)

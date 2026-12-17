@@ -87,6 +87,7 @@ final class Workspace: ObservableObject {
     private var processes: [Flow: PeerProcess] = [:]
     private var reader: PeerProcess?
     private var revoker: PeerProcess?
+    private var addressWatch: AnyCancellable?
     private var refreshAgain = false
     private var shuttingDown = false
 
@@ -97,6 +98,14 @@ final class Workspace: ObservableObject {
         initialName = name
         loadMetadata()
         refresh()
+        // IP changes can leave the default path and reachability unchanged.
+        addressWatch = Timer.publish(every: 5, tolerance: 1, on: .main, in: .common)
+            .autoconnect().sink { [weak self] _ in self?.refreshAddresses() }
+    }
+
+    func refreshAddresses(_ current: [String] = LocalNetwork.addresses()) {
+        guard !shuttingDown, current != addresses else { return }
+        addresses = current
     }
 
     var selected: String? {
@@ -158,7 +167,7 @@ final class Workspace: ObservableObject {
     func shareAddresses(_ run: DeskRun) -> [String] {
         guard let raw = run.address, let endpoint = Endpoint(raw) else { return [] }
         if endpoint.host != "0.0.0.0" { return [raw] }
-        return (addresses.isEmpty ? ["127.0.0.1"] : addresses).map { "\($0):\(endpoint.port)" }
+        return addresses.map { "\($0):\(endpoint.port)" }
     }
     private var metadata: URL { profile.appendingPathComponent("workspace.json") }
     private func readStore() throws -> DeskStorage {
@@ -249,7 +258,7 @@ final class Workspace: ObservableObject {
     func refresh(candidate: URL? = nil, onSuccess: @escaping () -> Void = {}) {
         guard !refreshing else { refreshAgain = true; return }
         refreshing = true
-        addresses = LocalNetwork.addresses()
+        refreshAddresses()
         var found: [String] = []
         var reason = ""
         var fingerprint = ""
@@ -462,6 +471,7 @@ final class Workspace: ObservableObject {
     }
     func shutdown() {
         shuttingDown = true
+        addressWatch?.cancel()
         stopClipboard()
         nearby.stop()
         for process in processes.values { process.stop() }
@@ -477,6 +487,7 @@ final class Workspace: ObservableObject {
         } else { run.speed = "" }
         switch event.event {
         case "listening":
+            refreshAddresses()
             run.address = event.address
             if run.action == .pairHost { nearby.set("pair", event.address) }
             if run.action == .inbox { nearby.set("files", event.address) }

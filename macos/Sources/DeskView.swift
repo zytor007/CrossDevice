@@ -626,7 +626,7 @@ private struct ConnectionStage: View {
                     icon: "laptopcomputer",
                     eyebrow: "本机",
                     title: desk.name,
-                    subtitle: desk.addresses.first ?? "地址读取中",
+                    subtitle: desk.addresses.first ?? "暂无局域网地址",
                     isLocal: true
                 )
                 connection

@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     private readonly TaskCompletionSource started = new();
     private bool receiving, stopping, pairing, closing, stopped;
     private string[] addresses = [];
+    private string? pairBind, inboxBind;
 
     public MainWindow(string profile)
     {
@@ -48,22 +49,32 @@ public partial class MainWindow : Window
         Retry.IsEnabled = OfferedName.IsEnabled = false;
     }
 
+    private void AddressesChanged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(() =>
+    {
+        if (!closing) LocalAddresses();
+    });
+
     private void LocalAddresses()
     {
-        addresses = NetworkInterface.GetAllNetworkInterfaces()
-            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-            .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
-            .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
-            .Select(a => a.ToString()).Distinct().ToArray();
+        try
+        {
+            addresses = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
+                .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
+                .Select(a => a.ToString()).Distinct().ToArray();
+        }
+        catch (NetworkInformationException) { addresses = []; }
         Ip.Text = addresses.FirstOrDefault() ?? "暂无局域网地址";
         Ip.ToolTip = string.Join("\n", addresses);
+        if (pairBind != null) PairState.Text = "等待配对   " + Workspace.ListeningAddress(pairBind, addresses);
+        if (inboxBind != null) Listening.Text = Workspace.ListeningAddress(inboxBind, addresses);
     }
 
     private string LocalEndpoint(string bind)
     {
         LocalAddresses();
-        if (addresses.Length == 0) return "请使用本机局域网地址，UDP " + IPEndPoint.Parse(bind).Port;
-        return string.Join("   ·   ", addresses.Select(ip => bind.Replace("0.0.0.0", ip)));
+        return Workspace.ListeningAddress(bind, addresses);
     }
 
     private async void Start(object sender, RoutedEventArgs args)
@@ -72,6 +83,7 @@ public partial class MainWindow : Window
         {
             await desk.Refresh();
             SystemEvents.DisplaySettingsChanged += DisplaysChanged;
+            NetworkChange.NetworkAddressChanged += AddressesChanged;
             EnumerateScreens();
             LocalAddresses();
             Identity.Text = $"{desk.Name}\n{desk.Fingerprint}";
@@ -267,9 +279,15 @@ public partial class MainWindow : Window
         {
             await desk.Pair(listen, listen ? "0.0.0.0:49180" : Target.Text.Trim(), ev =>
             {
-                if (ev.Event == "listening") { PairState.Text = "等待配对   " + LocalEndpoint(ev.Address); Publish("pair",ev.Address); }
+                if (ev.Event == "listening")
+                {
+                    pairBind = ev.Address;
+                    LocalAddresses();
+                    Publish("pair", ev.Address);
+                }
                 if (ev.Event == "compare")
                 {
+                    pairBind = null;
                     Publish("pair");
                     PairState.Text = $"{ev.Name}   ·   {ev.Address}\n{ev.Fingerprint}";
                     Code.Text = ev.Code;
@@ -286,6 +304,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { PairState.Text = CancelPair.IsEnabled ? ex.Message : "已取消配对"; }
         finally
         {
+            pairBind = null;
             Publish("pair");
             pairing = false;
             ClearCode();
@@ -369,7 +388,8 @@ public partial class MainWindow : Window
                 {
                     case "listening":
                         Publish("files",ev.Address);
-                        Listening.Text = LocalEndpoint(ev.Address);
+                        inboxBind = ev.Address;
+                        LocalAddresses();
                         var endpoint = IPEndPoint.Parse(ev.Address);
                         InboxLight.Text = $"正在收件 · UDP {endpoint.Port}";
                         listening?.Invoke(endpoint);
@@ -397,6 +417,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { InboxState.Text = stopping ? "已停止收件" : InboxError(ex.Message); }
         finally
         {
+            inboxBind = null;
             Publish("files");
             receiving = false;
             InboxLight.Text = "已关闭";
@@ -591,6 +612,7 @@ public partial class MainWindow : Window
         closing = true;
         RemoveTray();
         SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
+        NetworkChange.NetworkAddressChanged -= AddressesChanged;
         FinishInput();
         desk.Cancel(true);
         await peer.DisposeAsync();
