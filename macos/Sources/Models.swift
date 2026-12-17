@@ -104,6 +104,7 @@ struct DeskRun: Identifiable {
     var answered = false
     var paused = false
     var speed = ""
+    var sendRate: Int64?
     var stopping = false
     var receipt = false
     var phase: String?
@@ -123,9 +124,17 @@ struct DeskRun: Identifiable {
     var active: Bool { status == .working }
     var current: SendItem? { items.indices.contains(index) ? items[index] : nil }
     var fraction: Double? {
+        // Transmitted bytes are not a save receipt. A failed item must
+        // still count as outstanding after the final item succeeds.
+        if items.count > 1 { return Double(items.savedCount) / Double(items.count) }
         guard let bytes, let total else { return nil }
-        let part = total == 0 ? 1 : min(1, Double(bytes) / Double(total))
-        return items.isEmpty ? part : (Double(index) + part) / Double(items.count)
+        return total == 0 ? 1 : min(1, Double(bytes) / Double(total))
+    }
+    var queueSeconds: Int64? {
+        guard active, !stopping, !receipt, let bytes, let sendRate, sendRate > 0,
+              !items.contains(where: { $0.status == .failed }) else { return nil }
+        let left = items.filter { $0.status != .success }.totalSize - bytes
+        return left > 0 ? (left - 1) / sendRate + 1 : nil
     }
 }
 enum ActivityKind: String, Codable, CaseIterable {

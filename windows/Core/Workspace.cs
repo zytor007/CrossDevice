@@ -60,7 +60,29 @@ public sealed class Draft(string source, string filename)
     public string Filename { get; set; } = filename;
     public string Status { get; set; } = "待发送";
     public bool Saved { get; set; }
+    public long? Size { get; set; }
+
+    public async Task ReadSize()
+    {
+        try
+        {
+            var bytes = await Task.Run(() => new FileInfo(Source).Length);
+            Size ??= bytes;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
+    }
+
     public override string ToString() => $"{Filename}    ·    {Status}";
+}
+
+public readonly record struct BatchProgress(int Saved, int Count, long? Total)
+{
+    public double Fraction => Count > 0 ? (double)Saved / Count : 0;
+    public static BatchProgress From(IReadOnlyCollection<Draft> files) =>
+        new(files.Count(f => f.Saved), files.Count, files.All(f => f.Size.HasValue) ? files.Sum(f => f.Size) : null);
+
+    public string Caption => $"已保存 {Saved}/{Count} 项 · 未保存 {Count - Saved} 项"
+        + (Total is long size ? $" · 共 {size:N0} B" : "");
 }
 
 public sealed class Workspace(Peer peer, Preferences settings)
@@ -166,6 +188,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
                 {
                     await peer.Run(e =>
                     {
+                        if (!file.Saved && e.Event == "progress") file.Size = e.Total;
                         if (!file.Saved && e.Event == "preparing")
                             file.Status = e.PreparationStatus();
                         if (!file.Saved && e.Event is "progress" or "waiting")
@@ -174,6 +197,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
                         if (e.Event == "sent" && e.Fingerprint == target.Fingerprint && e.Path == file.Source)
                         {
                             file.Saved = true;
+                            file.Size = e.Bytes;
                             file.Status = $"对方已保存 · {e.Bytes:N0} B";
                             var current = settings.Devices.GetValueOrDefault(target.Fingerprint) ?? target;
                             settings.Devices[target.Fingerprint] = current with { Address = address };

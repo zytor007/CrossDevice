@@ -213,6 +213,11 @@ struct WorkspaceCheck {
         try until("队列重名后继续") { a.runs[.send]?.active == false }
         guard let mixed = a.runs[.send] else { throw CheckFailure("缺少批量结果") }
         try check(mixed.status == .failed && mixed.items.savedCount == 1 && mixed.items.last?.status == .success, "正确区分部分成功")
+        try check(mixed.fraction == 0.5, "重名失败后，最后一项完成不能把整批显示为 100%")
+        var waiting = mixed
+        waiting.items[1].status = .working
+        waiting.bytes = waiting.total
+        try check(waiting.fraction == 0, "等待保存回执不算已保存")
         var retry = mixed.items.unsaved
         try check(retry.count == 1 && retry.first?.url == source, "仅重试未保存的文件")
         retry[0].name = "会议素材 修订.txt"

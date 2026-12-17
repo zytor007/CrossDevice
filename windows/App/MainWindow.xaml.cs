@@ -35,7 +35,14 @@ public partial class MainWindow : Window
         Destination.TextChanged += (_, _) => manualRoute = true;
         Destination.LostKeyboardFocus += (_, _) => UpdateSuggestion();
         Queue.ItemsSource = files;
-        files.CollectionChanged += (_, _) => ShowRecovery();
+        files.CollectionChanged += async (_, change) =>
+        {
+            ShowRecovery();
+            ShowBatch();
+            if (change.NewItems == null) return;
+            foreach (Draft item in change.NewItems) await item.ReadSize();
+            if (!closing && !desk.Sending) ShowBatch();
+        };
         History.ItemsSource = settings.History;
         Folder.Text = settings.Inbox;
         Retry.IsEnabled = OfferedName.IsEnabled = false;
@@ -491,6 +498,20 @@ public partial class MainWindow : Window
         if (Queue.SelectedItem is Draft item) await SendFiles([item]);
     }
 
+    private void ShowBatch(PeerEvent? progress = null, bool fullQueue = false)
+    {
+        BatchSummary.Visibility = files.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (files.Count < 2) return;
+        var batch = BatchProgress.From(files);
+        SavedProgress.Value = batch.Fraction;
+        BatchCaption.Text = batch.Caption;
+        if (fullQueue && batch.Total != null && progress is { Event: "progress", Rate: > 0 })
+        {
+            long left = files.Where(f => !f.Saved).Sum(f => f.Size ?? 0) - progress.Bytes;
+            if (left > 0) BatchCaption.Text += $" · 队列传输约剩 {(left - 1) / progress.Rate + 1} 秒";
+        }
+    }
+
     private async Task SendFiles(IEnumerable<Draft> batch)
     {
         if (pairing)
@@ -509,8 +530,13 @@ public partial class MainWindow : Window
         try
         {
             string? shownStatus = null;
+            bool fullQueue = ReferenceEquals(batch, files);
+            Draft? last = null;
             await desk.Send(Destination.Text.Trim(), d, batch, (file, ev) =>
             {
+                if (last != file && last is { Saved: false }) fullQueue = false;
+                last = file;
+                ShowBatch(ev, fullQueue);
                 if (ev?.Event is "preparing" or "waiting" or "progress" && shownStatus != file.Status)
                 {
                     shownStatus = file.Status;
@@ -544,6 +570,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { SendState.Text = ex.Message; }
         finally
         {
+            ShowBatch();
             SendForm.IsEnabled = Devices.IsEnabled = PairForm.IsEnabled = true;
             DeviceInfo.IsEnabled = !pairing;
             Send.Visibility = Visibility.Visible;

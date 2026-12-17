@@ -263,6 +263,17 @@ struct FlowSheet: View {
                 addressBox(task)
                 if flow == .pair { DiscoveryHint(nearby: desk.nearby) }
             }
+            if flow == .send, task.items.count > 1 {
+                let saved = task.items.savedCount
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("已保存 \(saved) / \(task.items.count) 项 · 未保存 \(task.items.count - saved) 项 · 共 \(byteLabel(task.items.totalSize))")
+                        .font(.callout.monospacedDigit())
+                    ProgressView(value: task.fraction ?? 0)
+                    if let seconds = task.queueSeconds {
+                        Text("按当前速度，队列传输还需约 \(seconds) 秒").foregroundStyle(Ink.muted).font(.caption)
+                    }
+                }
+            }
             if let bytes = task.bytes, let total = task.total {
                 VStack(alignment: .leading, spacing: 7) {
                     ProgressView(value: Double(bytes), total: Double(max(total, 1)))

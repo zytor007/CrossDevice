@@ -163,9 +163,14 @@ try
     var second = new Draft(empty, Path.GetFileName(empty));
     await a.Send(addr, target, [conflict, second], (_, _) => { });
     Check(!conflict.Saved && second.Saved && new FileInfo(saved).Length == 1048593, "continue after conflict");
+    await conflict.ReadSize();
+    var partial = BatchProgress.From([conflict, second]);
+    Check(partial.Fraction == .5 && partial.Total == 7 && partial.Saved == 1, "conflict cannot imply full queue saved");
+    Check(BatchProgress.From([new Draft(path, "missing"), second]).Total is null, "unknown file sizes");
     conflict.Filename = "副本 2.bin";
     await a.Send(addr, target, [conflict], (_, _) => { });
     Check(conflict.Saved && File.ReadAllText(Path.Combine(sb.Inbox, conflict.Filename)) == "changed", "rename");
+    Check(BatchProgress.From([conflict, second]).Fraction == 1, "batch receipt after retry");
     var metadata = Path.Combine(alice, "desktop.json");
     sa.Devices[target.Fingerprint] = sa.Devices[target.Fingerprint] with { Alias = "书房" };
     sa.Save(metadata);
