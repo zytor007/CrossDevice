@@ -182,6 +182,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
             foreach (var file in batch)
             {
                 if (cancelled) break;
+                bool canContinue = false;
                 file.Status = "正在检查文件";
                 update(file, null);
                 try
@@ -198,7 +199,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
                         {
                             file.Saved = true;
                             file.Size = e.Bytes;
-                            file.Status = $"对方已保存 · {e.Bytes:N0} B";
+                            file.Status = (e.Reconfirmed ? "已核实上次保存" : "对方已保存") + $" · {e.Bytes:N0} B";
                             var current = settings.Devices.GetValueOrDefault(target.Fingerprint) ?? target;
                             settings.Devices[target.Fingerprint] = current with { Address = address };
                         }
@@ -208,9 +209,14 @@ public sealed class Workspace(Peer peer, Preferences settings)
                 }
                 catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or JsonException)
                 {
+                    canContinue = ex.Message.Contains("already exists") || ex.Message.Contains("invalid file name")
+                        || ex.Message.Contains("previously saved file moved or removed");
                     if (!file.Saved)
                         file.Status = Paused ? "已暂停，继续时将重新核对源文件和设备" : cancelled ? "已取消，请核对收件箱" :
-                            ex.Message.Contains("missing saved receipt") ? "未收到回执，请先核对对方收件箱。" :
+                            ex.Message.Contains("missing saved receipt") ? "未收到回执。请先核对收件箱，保留原名重试。" :
+                            ex.Message.Contains("previously saved file moved or removed") ? "已保存的文件被移动或删除。请核对后再改名发送。" :
+                            ex.Message.Contains("denied") || ex.Message.Contains("trust was revoked") || ex.Message.Contains("pair this peer")
+                                ? "授权已失效，请在两端核对配对状态。" :
                             ex.Message.Contains("connection lost") || ex.Message.Contains("timed out") || ex.Message.Contains("elapsed")
                                 ? "连接已中断。请核对对方收件箱，确认未保存后再恢复发送。" :
                             ex.Message.Contains("insufficient disk space") ? "对方磁盘空间不足，请为暂存和最终保存预留空间。" :
@@ -222,6 +228,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
                     file.Saved, file.Status, DateTimeOffset.Now));
                 Remember();
                 update(file, null);
+                if (!file.Saved && !canContinue) break;
             }
         }
         finally { Sending = false; }

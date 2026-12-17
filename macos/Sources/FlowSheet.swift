@@ -390,6 +390,30 @@ struct FlowSheet: View {
                 }
                 Spacer()
             }.padding(16).surface()
+            if flow == .send, task.items.count > 1, task.items.savedCount < task.items.count {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("未保存的文件").font(.headline)
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 9) {
+                            ForEach(task.items.filter { $0.status != .success }) { item in
+                                HStack(alignment: .top, spacing: 8) {
+                                    Image(systemName: item.status == .failed ? "exclamationmark.circle" : "pause.circle")
+                                        .foregroundStyle(item.status == .failed ? Ink.danger : Ink.muted)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(item.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).help(item.name)
+                                        Text(item.message.isEmpty ? "尚未发送" : item.message)
+                                            .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                            }
+                        }
+                    }.frame(height: min(190, CGFloat(task.items.count - task.items.savedCount) * 61))
+                    if task.items.savedCount > 0 {
+                        Text("已保存的文件不会再次发送。").font(.caption).foregroundStyle(Ink.muted)
+                    }
+                }.padding(14).surface()
+            }
             if task.status == .failed, task.detail != task.diagnostic, !task.diagnostic.isEmpty {
                 DisclosureGroup("技术详情") { Text(task.diagnostic).font(.caption).textSelection(.enabled) }
             }

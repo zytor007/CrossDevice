@@ -12,6 +12,7 @@ struct PeerEvent: Decodable {
     var address: String?
     var phase: String?
     var delayed: Bool?
+    var reconfirmed: Bool?
     var path: String?
     var entry: [Int]?
     var usable: [Double]?

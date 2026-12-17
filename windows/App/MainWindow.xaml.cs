@@ -377,6 +377,9 @@ public partial class MainWindow : Window
                     case "receiving":
                         InboxState.Text = $"{Path.GetFileName(ev.Path)}   ·   {Progress(ev, Incoming)}";
                         break;
+                    case "reconfirmed":
+                        InboxState.Text = "已补发保存回执，未新增文件";
+                        break;
                     case "received":
                         if (NotifyInbox.IsChecked == true)
                             tray?.ShowBalloonTip(3500, "CrossDevice 已收到文件", "文件已校验并保存。打开收件目录查看。", System.Windows.Forms.ToolTipIcon.Info);

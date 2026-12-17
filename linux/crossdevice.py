@@ -2786,6 +2786,13 @@ class Workspace(Gtk.ApplicationWindow):
                     self.current.status,
                     "send",
                 )
+                # A peer or connection failure affects every remaining item.
+                # Keep the persisted drafts, but do not launch more helpers.
+                if not job.can_continue_batch and self.pending:
+                    for draft in self.pending:
+                        draft.status = tr("Not attempted", "尚未发送")
+                    self.pending.clear()
+                    self.send.set_label(tr("Retry unsaved", "重试未保存项"))
             self.next_item()
             return
         self.busy(key, False)
@@ -2994,6 +3001,13 @@ class Workspace(Gtk.ApplicationWindow):
             if event["bytes"] == event["total"]:
                 message += tr(" · Waiting for receipt", " · 等待保存回执")
             status.set_text(message)
+        elif kind == "reconfirmed" and key == "serve":
+            status.set_text(
+                tr(
+                    "Receipt confirmed again · no new file",
+                    "已补发保存回执，未新增文件",
+                )
+            )
         elif kind in ("sent", "received"):
             sent = kind == "sent"
             peer = event["fingerprint"]
@@ -3006,6 +3020,8 @@ class Workspace(Gtk.ApplicationWindow):
                 if sent
                 else tr("Saved locally", "本机已保存")
             )
+            if sent and event.get("reconfirmed"):
+                saved = tr("Previous save confirmed", "已核实上次保存")
             result = f"{saved} · {event['bytes']:,} B"
             name = self.current.name if sent else path.name
             status.set_text(f"{result} · {name}\n{peer}")
@@ -3024,10 +3040,38 @@ class Workspace(Gtk.ApplicationWindow):
         elif kind == "error":
             job.error = event["message"]
             message = job.error
-            if "missing saved receipt" in message:
+            if key == "send":
+                job.can_continue_batch = any(
+                    reason in message
+                    for reason in (
+                        "already exists",
+                        "invalid file name",
+                        "previously saved file moved or removed",
+                    )
+                )
+            if "previously saved file moved or removed" in message:
                 message = tr(
-                    "No save receipt. Check the receiver inbox before retrying.",
-                    "未收到回执，请先核对对方收件箱。",
+                    "Previously saved file moved or removed. Check before renaming.",
+                    "已保存的文件被移动或删除。请核对后再改名发送。",
+                )
+            elif "source changed" in message:
+                message = tr(
+                    "Source changed. Check the file before sending with a new name.",
+                    "源文件已改变。请核对内容后改名发送。",
+                )
+            elif (
+                "denied" in message
+                or "trust was revoked" in message
+                or "pair this peer" in message
+            ):
+                message = tr(
+                    "Authorization lost. Check pairing on both devices.",
+                    "授权已失效，请在两端核对配对状态。",
+                )
+            elif "missing saved receipt" in message:
+                message = tr(
+                    "No receipt. Check the inbox, then retry with the same name.",
+                    "未收到回执。请先核对收件箱，保留原名重试。",
                 )
             elif key == "send" and any(
                 reason in message

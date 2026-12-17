@@ -540,13 +540,16 @@ final class Workspace: ObservableObject {
             run.total = event.total
             run.title = event.bytes == event.total ? "正在校验文件" : "正在接收文件"
             run.detail = "\(URL(fileURLWithPath: path).lastPathComponent) · \(label(event.fingerprint ?? ""))"
+        case "reconfirmed" where flow == .inbox:
+            run.title = "收件箱已开启"
+            run.detail = "已补发保存回执，未新增文件"
         case "received", "sent":
             guard let path = event.path, let count = event.bytes else { return }
             let file = URL(fileURLWithPath: path)
             let sent = event.event == "sent"
             let sender = event.fingerprint ?? run.peer
             let device = label(sender)
-            let title = sent ? "对方已保存文件" : "已收到文件"
+            let title = sent ? (event.reconfirmed == true ? "已核实上次保存" : "对方已保存文件") : "已收到文件"
             let filename = run.current?.name ?? file.lastPathComponent
             run.detail = "\(filename) · \(byteLabel(count))"
             if flow == .send {
@@ -554,6 +557,7 @@ final class Workspace: ObservableObject {
                 run.title = title
                 run.items[run.index].size = count
                 run.items[run.index].status = .success
+                if event.reconfirmed == true { run.items[run.index].message = title }
             } else if flow == .inbox {
                 run.bytes = nil
                 run.total = nil
@@ -621,7 +625,7 @@ final class Workspace: ObservableObject {
         }
         // A rejected name is specific to one file. A lost connection or revoked
         // identity would otherwise incur another timeout for every remaining item.
-        let rejected = run.diagnostic.contains("already exists") || run.diagnostic.contains("invalid file name")
+        let rejected = run.diagnostic.contains("already exists") || run.diagnostic.contains("invalid file name") || run.diagnostic.contains("previously saved file moved or removed")
         if !run.stopping, !shuttingDown, (run.receipt || rejected), i + 1 < run.items.count,
            peers.contains(run.peer), forgetting != run.peer {
             run.index += 1
@@ -632,7 +636,7 @@ final class Workspace: ObservableObject {
         let count = run.items.count
         run.status = saved == count ? .success : (run.stopping ? .cancelled : .failed)
         if count > 1 {
-            run.title = saved == count ? "对方已保存全部文件" : (run.stopping ? "已停止发送" : "部分文件未发送")
+            run.title = saved == count ? "对方已保存全部文件" : (run.stopping ? "已停止发送" : saved == 0 ? "文件未能发送" : "部分文件未保存")
             run.detail = "「\(label(run.peer))」已保存 \(saved) / \(count) 项"
         } else if !run.receipt {
             run.title = run.stopping ? "已取消发送" : "文件未能发送"

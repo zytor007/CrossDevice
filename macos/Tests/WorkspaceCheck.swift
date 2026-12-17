@@ -215,6 +215,7 @@ struct WorkspaceCheck {
         try until("队列重名后继续") { a.runs[.send]?.active == false }
         guard let mixed = a.runs[.send] else { throw CheckFailure("缺少批量结果") }
         try check(mixed.status == .failed && mixed.items.savedCount == 1 && mixed.items.last?.status == .success, "正确区分部分成功")
+        try check(mixed.items.first?.message.contains("同名") == true && mixed.items.last?.message.isEmpty == true, "结果保留失败原因，成功项不继承错误")
         try check(mixed.fraction == 0.5, "重名失败后，最后一项完成不能把整批显示为 100%")
         var waiting = mixed
         waiting.items[1].status = .working

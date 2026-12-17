@@ -516,9 +516,14 @@ def check(peer, root):
         until(lambda: "forget" not in b.jobs, b)
         assert not b.trusted and b.devices.get_selected_item() is None
         a.queue[0].name = "revoked.pdf"
+        a.add_files([file])
+        assert len(a.queue) == 2
+        before = len(a.history)
         a.send.emit("clicked")
         until(lambda: not a.jobs, a, b)
         assert not a.queue[0].saved and not (b.inbox / "revoked.pdf").exists()
+        assert len(a.history) == before + 1, "Stop the batch on loss of trust"
+        assert len(a.unfinished[peer_b]) == 2 and not a.queue[1].saved
         b.receive.emit("clicked")
         until(lambda: not b.jobs, b)
         b.receive.emit("clicked")

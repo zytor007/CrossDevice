@@ -330,7 +330,11 @@ try
     Console.WriteLine("Desktop: temporary text sync and shutdown passed");
     await b.Forget(a.Fingerprint);
     var revoked = new Draft(path, "revoked.bin");
-    await a.Send(addr, target, [revoked], (_, _) => { });
+    var skipped = new Draft(path, "skipped.bin");
+    int attempted = 0;
+    await a.Send(addr, target, [revoked, skipped], (_, e) => { if (e?.Event == "identity") attempted++; });
+    Check(attempted == 1 && !skipped.Saved && a.Restore(target.Fingerprint).Count == 2,
+        "stop the batch on loss of trust and retain unconfirmed files");
     Check(!revoked.Saved && b.Trusted.Count == 0 && !File.Exists(Path.Combine(sb.Inbox, revoked.Filename)), "revoke");
     await pb.DisposeAsync();
     await Failed(listen);

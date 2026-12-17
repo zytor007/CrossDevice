@@ -20,6 +20,7 @@ class Job:
 
     def __init__(self, command, deliver):
         self.deliver = deliver
+        self.can_continue_batch = False
         self.cancelled = False
         self.error = ""
         self.process = subprocess.Popen(

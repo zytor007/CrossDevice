@@ -34,7 +34,7 @@ public record PeerEvent(string Event, string Fingerprint = "", string Name = "",
     long Total = 0, string Message = "", string Text = "", string Digest = "",
     string Phase = "", ulong Serial = 0, JsonElement Input = default, NearbyDevice[]? Devices = null, long Rate = 0, long? Eta = null, bool Applied = false, int[]? Entry = null,
     MonitorSample[]? Screens = null, string Revision = "", string? Side = null, bool Valid = false, bool Estimated = false, string Id = "", ulong Request = 0,
-    double[]? Usable = null, bool Delayed = false)
+    double[]? Usable = null, bool Delayed = false, bool Reconfirmed = false)
 {
     public string PreparationStatus()
     {
