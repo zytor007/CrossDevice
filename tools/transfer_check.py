@@ -202,6 +202,14 @@ def busy_control(sender, receiver, a, b):
     for helper in (sender, receiver):
         helper.end(True)
     print(
+        json.dumps(
+            {
+                "attachment_moves_ms": [round(v * 1000, 3) for v in latencies],
+                "take_ms": round(elapsed * 1000, 3),
+            }
+        )
+    )
+    print(
         f"PASS · 128 MiB in {duration:.3f}s, 8 moves max {max(latencies) * 1000:.2f} ms, take-back {elapsed * 1000:.2f} ms, old approval ignored, SHA-256 {expected[1]}"
     )
 

@@ -491,6 +491,56 @@ async fn next_frame(
     (recv, frame)
 }
 
+/// Only collapse consecutive absolute moves already waiting for this grant.
+/// Never wait for a batch or read past a key, button, or session boundary.
+async fn next_command(
+    commands: &mut mpsc::Receiver<Command>,
+    deferred: &mut Option<Command>,
+    active: bool,
+    pointer: &mut Option<preview::PointerMap>,
+) -> Option<Command> {
+    use Command as C;
+    let first = match deferred.take() {
+        Some(cmd) => cmd,
+        None => commands.recv().await?,
+    };
+    if !active {
+        return Some(first);
+    }
+    let C::Input(InputEvent::Move { mut x, mut y }) = first else {
+        return Some(first);
+    };
+    // A continuously refilled pipe must still yield to incoming revocation,
+    // heartbeats and the trust check after at most one channel capacity.
+    for _ in 1..commands.max_capacity().min(32) {
+        match commands.try_recv() {
+            Ok(C::Input(InputEvent::Move { x: u, y: v })) => {
+                // Moving through the center can re-anchor either axis. Keep
+                // that trajectory even when the network sees only its end.
+                if let Some(map) = pointer {
+                    map.advance(x, y);
+                }
+                (x, y) = (u, v);
+            }
+            Ok(
+                stop @ (C::Take
+                | C::Return
+                | C::Quit
+                | C::Suspend
+                | C::Locked(true)
+                | C::Permission(false)
+                | C::Unmap(_)),
+            ) => return Some(stop),
+            Ok(cmd) => {
+                *deferred = Some(cmd);
+                break;
+            }
+            Err(_) => break,
+        }
+    }
+    Some(C::Input(InputEvent::Move { x, y }))
+}
+
 /// Run until either user quits, the peer disappears, or trust is revoked.
 /// Every exit publishes the final local routing state, including I/O errors.
 pub async fn run_session(
@@ -522,6 +572,7 @@ pub async fn run_session(
             Ok(())
         }
     };
+    let mut deferred = None;
     let mut ending = false;
     let mut reported = (Phase::Local, 0);
     notify(Notice::State(reported.0, 0))?;
@@ -589,7 +640,11 @@ pub async fn run_session(
                         routing.incoming(frame, &mut notify)?
                     }
                 }
-                command = commands.recv(), if !ending => {
+                command = next_command(
+                    &mut commands, &mut deferred,
+                    role == Role::Controller && routing.phase() == Phase::Remote,
+                    &mut routing.pointer,
+                ), if !ending => {
                     check_liveness(last_seen)?;
                     if let Some(expired) = routing.expire(Instant::now()) { send_frame(&mut send, &expired).await?; }
                     if command.is_some() && !node.is_peer_trusted(&session.peer_fingerprint) {
@@ -669,6 +724,51 @@ pub async fn run_session(
 mod tests {
     use super::*;
     use preview::PointerMap;
+
+    #[tokio::test]
+    async fn burst_keeps_landing_reanchor_and_click_order_then_prioritizes_take() {
+        let (tx, mut rx) = mpsc::channel(32);
+        let mut deferred = None;
+        let mut pointer = Some(PointerMap {
+            start: [0, 0],
+            entry: [32768, 32768],
+            side: Side::Right,
+        });
+        let movement = |x| Command::Input(InputEvent::Move { x, y: x });
+        for cmd in [
+            movement(32768),
+            movement(0),
+            Command::Input(InputEvent::Click(Button::Left)),
+            movement(10),
+            movement(20),
+            Command::Take,
+            movement(30),
+            movement(40),
+        ] {
+            tx.try_send(cmd).unwrap();
+        }
+        let last = next_command(&mut rx, &mut deferred, true, &mut pointer).await;
+        assert!(matches!(
+            last,
+            Some(Command::Input(InputEvent::Move { x: 0, y: 0 }))
+        ));
+        assert_eq!(
+            pointer.unwrap().moved(0, 0),
+            InputEvent::Move { x: 65535, y: 0 }
+        );
+        assert!(matches!(
+            next_command(&mut rx, &mut deferred, true, &mut pointer).await,
+            Some(Command::Input(InputEvent::Click(Button::Left)))
+        ));
+        assert!(matches!(
+            next_command(&mut rx, &mut deferred, true, &mut pointer).await,
+            Some(Command::Take)
+        ));
+        assert!(matches!(
+            next_command(&mut rx, &mut deferred, false, &mut pointer).await,
+            Some(Command::Input(InputEvent::Move { x: 30, .. }))
+        ));
+    }
 
     #[test]
     fn expired_grant_and_return_cannot_restart_input() {
