@@ -119,6 +119,12 @@ pub fn pending(profile: &Path) -> io::Result<Vec<Checkpoint>> {
             Err(e) => return Err(e),
         };
         let revision = revision(&meta)?;
+        // A process killed while hashing can only leave an empty reservation.
+        // Never list it as resumable or unlink an active or replaced task.
+        if id.starts_with("out-") && meta.len() == 0 {
+            let _ = discard_if_current(profile, &id, Some(&revision));
+            continue;
+        }
         if meta.modified()?.elapsed().unwrap_or_default() >= EXPIRY
             && discard_if_current(profile, &id, Some(&revision)).is_ok()
         {
@@ -131,6 +137,18 @@ pub fn pending(profile: &Path) -> io::Result<Vec<Checkpoint>> {
         });
     }
     Ok(items)
+}
+
+// Created after acquiring the task lock, so cancellation drops this first.
+// An existing digest always belongs to the previous attempt and must survive.
+struct Reservation<'a>(Option<&'a Path>);
+
+impl Drop for Reservation<'_> {
+    fn drop(&mut self) {
+        if let Some(path) = self.0 {
+            let _ = fs::remove_file(path);
+        }
+    }
 }
 
 pub struct Source {
@@ -177,6 +195,7 @@ impl Source {
         let mut guard = locked(&state, true)?;
         let mut old = Vec::new();
         Read::by_ref(&mut guard).take(49).read_to_end(&mut old)?;
+        let mut reservation = Reservation(old.is_empty().then_some(state.as_path()));
         let mut file = File::open(path).await?;
         let mut buf = vec![0; BLOCK as usize];
         let digest = hash_prefix(&mut file, bytes, &mut buf, progress)
@@ -196,6 +215,8 @@ impl Source {
             }
             old[..16].try_into().unwrap()
         };
+        reservation.0 = None;
+        drop(reservation);
         Ok(Some(Self {
             offer: ResumeOffer {
                 task,
@@ -399,6 +420,62 @@ impl Partial {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interrupted_source_scan_hides_only_empty_outgoing_reservations() {
+        let profile = tempfile::tempdir().unwrap();
+        let path = root(profile.path())
+            .unwrap()
+            .join(format!("out-{}", "a".repeat(64)));
+        let guard = locked(&path, true).unwrap();
+        assert!(pending(profile.path()).unwrap().is_empty());
+        assert!(path.exists(), "must keep active lock");
+        drop(guard);
+        assert!(pending(profile.path()).unwrap().is_empty());
+        assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn cancelling_hash_keeps_prior_digest_only() {
+        let profile = tempfile::tempdir().unwrap();
+        let source = profile.path().join("fixture");
+        fs::File::create(&source)
+            .unwrap()
+            .set_len(4 * BLOCK)
+            .unwrap();
+        for retry in [false, true] {
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            {
+                let prepare = Source::prepare_with_progress(
+                    profile.path(),
+                    "test-peer",
+                    &source,
+                    "file",
+                    |n, _| {
+                        if n == 0 {
+                            tx.send(()).unwrap();
+                        }
+                    },
+                );
+                tokio::pin!(prepare);
+                tokio::select! {
+                    biased;
+                    _ = rx.recv() => {},
+                    _ = &mut prepare => panic!("scan completed before cancellation"),
+                }
+            }
+            let root = root(profile.path()).unwrap();
+            assert_eq!(fs::read_dir(root).unwrap().count(), usize::from(retry));
+            let ready = Source::prepare(profile.path(), "test-peer", &source, "file")
+                .await
+                .unwrap()
+                .unwrap();
+            if retry {
+                ready.complete();
+            }
+        }
+        assert!(pending(profile.path()).unwrap().is_empty());
+    }
+
     #[test]
     fn stale_confirmation_must_not_discard_resumed_bytes() {
         let profile = tempfile::tempdir().unwrap();

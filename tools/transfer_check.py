@@ -214,6 +214,39 @@ def busy_control(sender, receiver, a, b):
     )
 
 
+def cancel_hash(sender, receiver, a, b, source):
+    """A cancelled initial scan must not leave a resumable-looking task."""
+    file = sender.files[LARGE]
+    with file.open("r+b") as fixture:
+        fixture.truncate(256 * 1024**2)
+    addr = b.listen()
+    sender.start("send", addr, b.fp, str(file))
+    while True:
+        ev = read(sender.events)
+        check(ev["event"] == "preparing", "Expected source preparation")
+        if ev["phase"] == "hashing" and ev["bytes"] < ev["total"]:
+            break
+    start = monotonic()
+    sender.child.stdin.close()
+    check("workspace closed" in sender.event("error")["message"], "Not cancelled")
+    sender.end(False)
+    elapsed = monotonic() - start
+    check(
+        not list((source / "profile" / "resume-v1").glob("out-*")),
+        "Empty reservation after cancellation",
+    )
+    check(not list(receiver.inbox.iterdir()), "Premature delivery")
+    sender.start("send", addr, b.fp, str(file))
+    expected = digest(file)
+    check(a.call("done", "sent", b.fp) == expected[0], "Sender receipt")
+    check(b.call("done", "received", a.fp) == expected[0], "Receiver receipt")
+    b.saved[LARGE] = expected
+    b.verify()
+    print(
+        f"PASS · 256 MiB hash cancelled in {elapsed:.4f}s, no reservation, manual retry and both receipts, SHA-256 {expected[1]}"
+    )
+
+
 def slow_start(sender, receiver, a, b):
     """Hold our own inbox before the handshake. No data has been sent yet."""
     address = b.listen()
@@ -547,6 +580,11 @@ def main():
         help="Request and reclaim app-only input during a 128 MiB session attachment",
     )
     mode.add_argument(
+        "--cancel-hash",
+        action="store_true",
+        help="Cancel source hashing before connecting and retry",
+    )
+    mode.add_argument(
         "--slow-start",
         action="store_true",
         help="Pause the Unix inbox before connection and check early progress",
@@ -647,6 +685,9 @@ def main():
             return
         if args.small_volume:
             low_space(stack, args.small_volume, worker, receiver, a, b, target)
+            return
+        if args.cancel_hash:
+            cancel_hash(worker, receiver, a, b, source)
             return
         if args.slow_start:
             slow_start(worker, receiver, a, b)
