@@ -166,7 +166,7 @@ Building the Linux X11 graphical shell also requires WebKitGTK, X11, and indicat
 
 The December 17 test build shows usable screen edges, dead zones and the projected entry point while dragging. Center or reset the layout before saving. The batch counter only advances on save receipts. When an inbox advertises several addresses, the app prefers the last successful one if it is still advertised for that device. Manual choices stay pinned until you restore the suggestion or change recipients.
 
-The [validation report](docs/validation-2026-12-17.md) covers Mac loopback, Debian on the same host, simulated jitter and Windows cross-compilation. Native MSVC and WPF, physical display changes and all three physical LAN combinations still need validation. System-wide input remains disabled. The local Windows ZIP uses a GNU helper. Version 0.2.0 remains unpublished, without production signing or notarization.
+The [validation report](docs/validation-2026-12-17.md) covers Mac loopback, Debian on the same host, two independent six-hour inbox runs, simulated jitter and Windows cross-compilation. Native MSVC and WPF, physical display changes and all three physical LAN combinations still need validation. System-wide input remains disabled. The local Windows ZIP uses a GNU helper. Version 0.2.0 remains unpublished, without production signing or notarization.
 
 ## License
 
