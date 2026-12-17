@@ -492,7 +492,7 @@ def crash_receiver(sender, receiver, a, b, roots, mode):
     )
 
 
-def resource_sample(pid, roots):
+def process_sample(pid):
     """Only inspect our own inbox child and the two temporary profiles."""
     proc = Path("/proc") / str(pid)
     # /proc/<pid>/stat starts with pid, (comm), state. comm may contain spaces.
@@ -518,20 +518,40 @@ def resource_sample(pid, roots):
             children.update(entry.read_text().split())
         except FileNotFoundError:
             continue
-    disk_bytes = temp_files = checkpoints = 0
+    return dict(
+        rss_kib=int(fields[21]) * os.sysconf("SC_PAGE_SIZE") // 1024,
+        cpu_s=round((int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK"), 3),
+        fds=len(fds),
+        udp=udp,
+        children=len(children),
+        open_temp_files=sum(os.path.basename(h).startswith(".tmp") for h in handles),
+    )
+
+
+def storage_sample(roots, full):
+    # The test worker uses a fixed profile. Check active transfers every tick
+    # without walking the growing inbox. Null means unobserved, never zero.
+    checkpoints = 0
+    for root in roots:
+        try:
+            with os.scandir(root / "profile" / "resume-v1") as entries:
+                checkpoints += sum(1 for _ in entries)
+        except FileNotFoundError:
+            pass
+    if not full:
+        return dict(disk_bytes=None, temp_files=None, checkpoint_entries=checkpoints)
+    disk_bytes = temp_files = 0
     # Walk only the two temporary trees. Reuse DirEntry metadata rather
     # than rebuilding Path objects for each saved file every second.
     pending = list(roots)
     while pending:
         folder = pending.pop()
-        checkpoint_dir = os.path.basename(folder) == "resume-v1"
         try:
             with os.scandir(folder) as entries:
                 for entry in entries:
                     try:
                         disk_bytes += entry.stat(follow_symlinks=False).st_blocks * 512
                         temp_files += entry.name.startswith(".tmp")
-                        checkpoints += checkpoint_dir
                         if entry.is_dir(follow_symlinks=False):
                             pending.append(entry.path)
                     except FileNotFoundError:
@@ -539,11 +559,6 @@ def resource_sample(pid, roots):
         except FileNotFoundError:
             continue
     return dict(
-        rss_kib=int(fields[21]) * os.sysconf("SC_PAGE_SIZE") // 1024,
-        cpu_s=round((int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK"), 3),
-        fds=len(fds),
-        udp=udp,
-        children=len(children),
         disk_bytes=disk_bytes,
         temp_files=temp_files,
         checkpoint_entries=checkpoints,
@@ -551,7 +566,7 @@ def resource_sample(pid, roots):
 
 
 @contextmanager
-def sample_inbox(pid, roots, cycle):
+def sample_inbox(pid, roots, cycle, disk_interval):
     """Sample on a monotonic clock even during idle periods or blocked sends."""
     state = dict(completed=0, phase="idle")
     if not roots:
@@ -560,11 +575,18 @@ def sample_inbox(pid, roots, cycle):
     start = monotonic()
     stop = Event()
 
-    def record():
+    next_scan = start
+
+    def record(force=False):
+        nonlocal next_scan
         sampled = monotonic()
         cpu = thread_time()
         row = dict(elapsed_s=round(sampled - start, 3), cycle=cycle, pid=pid, **state)
-        row.update(resource_sample(pid, roots))
+        row.update(process_sample(pid))
+        full = force or sampled >= next_scan
+        row.update(storage_sample(roots, full))
+        if full:
+            next_scan = sampled + disk_interval
         row["sample_ms"] = round((monotonic() - sampled) * 1000, 3)
         row["sample_cpu_ms"] = round((thread_time() - cpu) * 1000, 3)
         print(json.dumps(row), flush=True)
@@ -585,7 +607,7 @@ def sample_inbox(pid, roots, cycle):
         finally:
             stop.set()
         task.result()
-    record()
+    record(force=True)
 
 
 def batch(args, sender, receiver, a, b, roots, cycle, crash):
@@ -596,7 +618,7 @@ def batch(args, sender, receiver, a, b, roots, cycle, crash):
     count = args.batch
     expected = digest(sender.files[SMALL])
     large = digest(sender.files[LARGE]) if args.large_every else None
-    with sample_inbox(receiver.child.pid, roots, cycle) as state:
+    with sample_inbox(receiver.child.pid, roots, cycle, args.disk_interval) as state:
         sleep(args.idle_seconds)
         state["phase"] = "receiving"
         start = monotonic()
@@ -703,6 +725,11 @@ def main():
         help="Sample the Linux inbox and test directories during --batch",
     )
     parser.add_argument(
+        "--disk-interval",
+        type=int,
+        help="Seconds between full test tree scans with --resources (default 30)",
+    )
+    parser.add_argument(
         "--idle-seconds", type=int, default=0, help="Idle before and after each batch"
     )
     parser.add_argument(
@@ -744,6 +771,11 @@ def main():
         )
     if (args.stall_receiver or args.slow_start) and not hasattr(signal, "SIGSTOP"):
         parser.error("Pausing the test inbox requires Unix signals")
+    if args.disk_interval is not None and (
+        not args.resources or args.disk_interval < 1
+    ):
+        parser.error("--disk-interval requires --resources and a positive interval")
+    args.disk_interval = args.disk_interval or 30
     if args.resources and (
         not args.batch
         or not sys.platform.startswith("linux")

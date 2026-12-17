@@ -85,7 +85,7 @@ python3 tools/interop.py --peer target/release/cd-peer --rounds 120
 python3 tools/transfer_check.py --peer target/release/cd-peer --batch 300
 ```
 
-在有 procfs 的 Linux 上追加 `--resources` 可采样收件进程。独立线程用单调时钟每秒尝试采样，收件前和结束时各取一次。样本包括进程号、轮次、阶段、临时文件和检查点条目数。每条 JSON 包括秒数、成功份数、常驻内存 KiB、累计 CPU 秒数、打开的描述符、UDP 套接字、直接子进程和两端临时目录已分配的字节。退出时验证两个临时目录已清理。没有回执时仍可采样。离散采样可能错过瞬间峰值，目录遍历和系统负载会引入延迟。用 `--idle-seconds` 在每批前后空闲，`--cycles` 在批次间交替强制和正常结束监听、撤销信任、确认拒收、重新配对。每批另起进程，累计时间不能视作单进程运行时间。
+在有 procfs 的 Linux 上追加 `--resources` 可采样收件进程。独立线程用单调时钟每秒尝试采样，收件前和结束时各取一次。样本按进程号、轮次和阶段区分。每条 JSON 包括秒数、成功份数、常驻内存 KiB、累计 CPU 秒数、打开的描述符、UDP 套接字、直接子进程、打开的临时文件和检查点条目数。默认每 30 秒及首尾遍历两端临时目录，计算占用字节和临时文件总数，未遍历的样本这两项为 null。可用 `--disk-interval 1` 改为每秒扫描。退出时验证两个临时目录已清理。没有回执时仍可采样。离散采样可能错过瞬间峰值，目录遍历和系统负载会引入延迟。用 `--idle-seconds` 在每批前后空闲，`--cycles` 在批次间交替强制和正常结束监听、撤销信任、确认拒收、重新配对。每批另起进程，累计时间不能视作单进程运行时间。
 
 ```sh
 python3 tools/transfer_check.py --peer target/release/cd-peer --batch 1200 --idle-seconds 30 --resources
