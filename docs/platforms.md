@@ -2,6 +2,8 @@
 
 macOS SwiftUI、Linux GTK 4、Windows WPF 和终端工具共用 `cd-peer` 的 QUIC 双向 TLS、配对和文件传输逻辑。Mac 与同机 Debian 容器已双向传输。Windows 窗口和 GNU 命令行已交叉构建，MSVC 执行和两组 Windows 实机互传待验证。详见[互测矩阵](interop.md)。
 
+本轮提交 `65d0fe6` 继续保持测试版 `0.2.0`。监听通配地址时，三端会在本机接口变化后刷新显示的局域网地址并保留实际 UDP 端口。离线时不会把 `127.0.0.1` 推荐给其他设备，指定网卡地址和手填目标保持不变。发送端在等待回执前会复核源文件的长度、修改时间和文件身份，等长改写或替换路径会中止发送。收件端的保存回执按设备、任务、目标和内容绑定，回执丢失时只会核对原任务，不会新增同名文件。
+
 [GitHub Releases](https://github.com/zytor007/CrossDevice/releases) 中的 `v0.1.0` Debian 包属于[旧版 Linux X11 工作台](linux.md)。它使用 `crossdev` 协议，不能和当前 `cd-peer` 直接配对。当前协议的三平台包尚未发布。现在请从同一提交构建两端。
 
 ## 从源码启动
