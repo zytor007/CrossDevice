@@ -110,7 +110,11 @@ python3 tools/interop.py --peer target/release/cd-peer --rounds 120
 python3 tools/transfer_check.py --peer target/release/cd-peer --batch 300
 ```
 
-在有 procfs 的 Linux 上追加 `--resources` 可采样收件进程。独立线程用单调时钟每秒尝试采样，收件前和结束时各取一次。样本按进程号、轮次和阶段区分。每条 JSON 包括秒数、成功份数、常驻内存 KiB、累计 CPU 秒数、打开的描述符、UDP 套接字、直接子进程、打开的临时文件和检查点条目数。默认每 30 秒及首尾遍历两端临时目录，计算占用字节和临时文件总数，未遍历的样本这两项为 null。可用 `--disk-interval 1` 改为每秒扫描。退出时验证两个临时目录已清理。没有回执时仍可采样。离散采样可能错过瞬间峰值，目录遍历和系统负载会引入延迟。用 `--idle-seconds` 在每批前后空闲，`--cycles` 在批次间交替强制和正常结束监听、撤销信任、确认拒收、重新配对。每批另起进程，累计时间不能视作单进程运行时间。
+在有 procfs 的 Linux 上追加 `--resources` 可采样收件进程。独立线程用单调时钟每秒尝试采样，收件前和结束时各取一次。样本按进程号、轮次和阶段区分。每条 JSON 包括秒数、成功份数、常驻内存 KiB、累计 CPU 秒数、打开的描述符、UDP 套接字、直接子进程、打开的临时文件和检查点条目数。首尾完整扫描两端临时目录。测试期间默认每 30 秒由独立线程遍历目录，使用 `--disk-interval 1` 可改为每秒尝试一次。已有扫描执行时不会排队重复扫描。进程和检查点采样照常进行。
+
+每份目录结果只在完成后报告一次。`disk_start_s` 表示相对于本轮开始的扫描时间，`disk_ms` 和 `disk_cpu_ms` 分别是遍历耗时和该线程的 CPU 时间。没有新结果时 `disk_bytes` 和 `temp_files` 为 null。`sample_ms` 和 `sample_cpu_ms` 对应进程及检查点采样。停止时等待当前扫描并独立复核最终目录。用 `python3 tools/test_transfer_check.py` 验证一次缓慢遍历不会阻塞后续进程采样。
+
+退出时验证两个临时目录已清理。没有回执时仍可采样。离散采样可能错过瞬间峰值，目录遍历和系统负载会引入延迟。用 `--idle-seconds` 在每批前后空闲，`--cycles` 在批次间交替强制和正常结束监听、撤销信任、确认拒收、重新配对。每批另起进程，累计时间不能视作单进程运行时间。
 
 ```sh
 python3 tools/transfer_check.py --peer target/release/cd-peer --batch 1200 --idle-seconds 30 --resources

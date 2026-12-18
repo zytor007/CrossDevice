@@ -533,9 +533,7 @@ def process_sample(pid):
     )
 
 
-def storage_sample(roots, full):
-    # The test worker uses a fixed profile. Check active transfers every tick
-    # without walking the growing inbox. Null means unobserved, never zero.
+def checkpoint_count(roots):
     checkpoints = 0
     for root in roots:
         try:
@@ -543,8 +541,11 @@ def storage_sample(roots, full):
                 checkpoints += sum(1 for _ in entries)
         except FileNotFoundError:
             pass
-    if not full:
-        return dict(disk_bytes=None, temp_files=None, checkpoint_entries=checkpoints)
+    return checkpoints
+
+
+def storage_sample(roots, start):
+    sampled, cpu = monotonic(), thread_time()
     disk_bytes = temp_files = 0
     # Walk only the two temporary trees. Reuse DirEntry metadata rather
     # than rebuilding Path objects for each saved file every second.
@@ -566,7 +567,9 @@ def storage_sample(roots, full):
     return dict(
         disk_bytes=disk_bytes,
         temp_files=temp_files,
-        checkpoint_entries=checkpoints,
+        disk_start_s=round(sampled - start, 3),
+        disk_ms=round((monotonic() - sampled) * 1000, 3),
+        disk_cpu_ms=round((thread_time() - cpu) * 1000, 3),
     )
 
 
@@ -580,31 +583,41 @@ def sample_inbox(pid, roots, cycle, disk_interval):
     start = monotonic()
     stop = Event()
 
-    next_scan = start
-
-    def record(force=False):
-        nonlocal next_scan
+    def record(disk=None):
         sampled = monotonic()
         cpu = thread_time()
         row = dict(elapsed_s=round(sampled - start, 3), cycle=cycle, pid=pid, **state)
         row.update(process_sample(pid))
-        full = force or sampled >= next_scan
-        row.update(storage_sample(roots, full))
-        if full:
-            next_scan = sampled + disk_interval
+        row["checkpoint_entries"] = checkpoint_count(roots)
+        # Only report a completed scan once. It may have started several
+        # samples earlier, so never attribute its cost to this process tick.
+        row.update(disk or dict(disk_bytes=None, temp_files=None))
         row["sample_ms"] = round((monotonic() - sampled) * 1000, 3)
         row["sample_cpu_ms"] = round((thread_time() - cpu) * 1000, 3)
         print(json.dumps(row), flush=True)
 
     def periodic():
         deadline = start + 1
-        while not stop.wait(max(0, deadline - monotonic())):
-            record()
-            deadline += 1
-            if deadline <= monotonic():
-                deadline = monotonic() + 1
+        next_scan = start + disk_interval
+        pending = None
+        with ThreadPoolExecutor(max_workers=1) as scanner:
+            while not stop.wait(max(0, deadline - monotonic())):
+                disk = None
+                if pending is not None and pending.done():
+                    disk = pending.result()
+                    pending = None
+                # Never enqueue a second walk behind a slow filesystem.
+                if pending is None and deadline >= next_scan:
+                    pending = scanner.submit(storage_sample, roots, start)
+                    next_scan = deadline + disk_interval
+                record(disk)
+                deadline += 1
+                if deadline <= monotonic():
+                    deadline = monotonic() + 1
+            if pending is not None:
+                record(pending.result())
 
-    record()
+    record(storage_sample(roots, start))
     with ThreadPoolExecutor(max_workers=1) as executor:
         task = executor.submit(periodic)
         try:
@@ -612,7 +625,7 @@ def sample_inbox(pid, roots, cycle, disk_interval):
         finally:
             stop.set()
         task.result()
-    record(force=True)
+    record(storage_sample(roots, start))
 
 
 def batch(args, sender, receiver, a, b, roots, cycle, crash):
