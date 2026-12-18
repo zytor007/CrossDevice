@@ -22,6 +22,7 @@ class Job:
         self.deliver = deliver
         self.can_continue_batch = False
         self.cancelled = False
+        self.stale_input = False
         self.error = ""
         self.process = subprocess.Popen(
             command,
@@ -40,7 +41,14 @@ class Job:
         with self.process as proc:
             try:
                 for line in proc.stdout:
-                    GLib.idle_add(self.deliver, json.loads(line))
+                    event = json.loads(line)
+                    if event.get("event") == "input" or (
+                        event.get("event") == "state"
+                        and event.get("phase") in ("remote", "pending")
+                    ):
+                        # A responsive helper cannot detect a stalled GTK loop.
+                        event["_queued_at"] = time.monotonic()
+                    GLib.idle_add(self.deliver, event)
             except (OSError, ValueError) as error:
                 self.process.send_signal(signal.SIGINT)
                 GLib.idle_add(self.deliver, dict(event="error", message=str(error)))

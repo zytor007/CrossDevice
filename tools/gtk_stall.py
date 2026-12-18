@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Verify stale input, helper timeout and manual recovery in isolated GTK."""
+
+import argparse
+from contextlib import ExitStack
+import os
+from pathlib import Path
+import signal
+import socket
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event
+from time import sleep
+from unittest.mock import patch
+
+from interop import check
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux"))
+from test_workspace import GLib, Gtk, Workspace, pair, style, tr, until  # noqa: E402
+
+
+def run(peer, root, stack, capture=lambda _name: None):
+    app = Gtk.Application()
+    app.register()
+    style()
+
+    def window(name):
+        w = Workspace(
+            app,
+            peer,
+            root / name,
+            name,
+            root / (name + " inbox"),
+            "127.0.0.1:0",
+            "127.0.0.1:0",
+        )
+        stack.callback(w.quit_workspace)
+        w.present()
+        until(lambda: w.pages.is_sensitive(), w)
+        return w
+
+    a, b = window("A"), window("B")
+    pair(a, b, True)
+    b.go("serve")
+    b.receive.emit("clicked")
+    until(lambda: "127.0.0.1:" in b.bound.get_text(), b)
+    inbox = b.jobs["serve"].process
+
+    def join(delay_grant=False):
+        for w in (a, b):
+            w.go("control")
+            w.exchange.set_active(True)
+        b.input_bind = "127.0.0.1:0"
+        b.start_input(True)
+        until(lambda: "127.0.0.1:" in b.input_status.get_text(), b)
+        address = b.input_status.get_text().split()[-1]
+        a.input_address.set_text(address)
+        a.start_input(False)
+        until(lambda: a.remote_samples and b.remote_samples, a, b)
+        check(
+            not b.control_allowed and a.control_phase == b.control_phase == "local",
+            "Automatic grant on reconnect",
+        )
+        a.input_request.emit("clicked")
+        until(lambda: a.control_phase == b.control_phase == "pending", a, b)
+        check(not b.control_allowed, "Input before approval")
+        b.input_accept.emit("clicked")
+        if not delay_grant:
+            until(lambda: a.control_phase == b.control_phase == "remote", a, b)
+        return int(address.split(":")[-1])
+
+    def check_closed(port):
+        until(lambda: "control" not in a.jobs and "control" not in b.jobs, a, b)
+        for w in (a, b):
+            check(
+                not w.control_peer
+                and not w.control_allowed
+                and not w.remote_samples
+                and not w.marker.get_visible()
+                and w.control_phase == "local",
+                "Grant or mapping survived disconnect",
+            )
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind(("127.0.0.1", port))
+        check(inbox.poll() is None, "Background inbox stopped")
+
+    port = join()
+    b.present()
+    queued = Event()
+    schedule = GLib.idle_add
+
+    def observe(callback, *args, **kwargs):
+        result = schedule(callback, *args, **kwargs)
+        if args and isinstance(args[0], dict) and args[0].get("event") == "input":
+            queued.set()
+        return result
+
+    # Hold the GTK thread after the reader has queued a genuine input notice.
+    # Both helpers can still exchange their normal protocol heartbeats.
+    with patch.object(GLib, "idle_add", observe):
+        a.control_command("text late")
+        check(queued.wait(5), "Missing queued input")
+        sleep(1.0)
+    until(lambda: b.input_buffer.get_char_count() or "control" not in b.jobs, a, b)
+    capture("stale")
+    check(
+        not b.input_buffer.get_char_count(),
+        "GTK applied an expired event after a stalled main loop",
+    )
+    check_closed(port)
+    check(
+        tr("Request", "重新") in b.input_status.get_text(), "Missing recovery guidance"
+    )
+    print("PASS · delayed GTK delivery rejected while helpers were responsive")
+
+    with patch.object(b, "input_event", wraps=b.input_event) as notices:
+        port = join(delay_grant=True)
+        sleep(1.1)
+        check_closed(port)
+        check(
+            not any(c.args[0].get("phase") == "remote" for c in notices.call_args_list),
+            "Expired approval briefly enabled input",
+        )
+        check(
+            tr("Delayed", "已丢弃") in b.input_status.get_text(),
+            "Missing stale grant warning",
+        )
+    print("PASS · expired approval never enabled input")
+
+    port = join()
+    a.control_command("move 100 200")
+    until(lambda: b.marker.get_visible(), a, b)
+    helper = a.jobs["control"].process
+    helper.send_signal(signal.SIGSTOP)
+    try:
+        until(lambda: "control" not in b.jobs, b)
+    finally:
+        helper.send_signal(signal.SIGCONT)
+    check_closed(port)
+    capture("timeout")
+    check(
+        tr("Request", "重新") in b.input_status.get_text(), "Missing timeout guidance"
+    )
+    port = join()
+    a.control_command("text fresh")
+    until(lambda: b.input_buffer.get_char_count(), a, b)
+    check(
+        b.input_buffer.get_text(*b.input_buffer.get_bounds(), False) == "fresh",
+        "Unexpected text after reconnect",
+    )
+    b.take_input()
+    check(not b.control_allowed, "Local take-back waited on network")
+    until(lambda: a.control_phase == b.control_phase == "local", a, b)
+    b.stop_input()
+    check_closed(port)
+    b.receive.emit("clicked")
+    until(lambda: not a.jobs and not b.jobs, a, b)
+    check(inbox.poll() is not None, "Listener survived shutdown")
+    print(
+        "PASS · helper timeout, fresh grants, local take-back, four UDP rebinds, inbox remained available"
+    )
+
+
+if __name__ == "__main__":
+    args = argparse.ArgumentParser(description=__doc__)
+    args.add_argument("--peer", type=Path, required=True)
+    peer = args.parse_args().peer
+    check(
+        os.environ.get("CD_ISOLATED_DISPLAY") == "1"
+        and sys.platform.startswith("linux"),
+        "Requires isolated Linux GTK",
+    )
+    with ExitStack() as stack:
+        root = Path(stack.enter_context(TemporaryDirectory(prefix="gtk-stall-")))
+        run(peer.resolve(), root, stack)
+    check(not root.exists(), "Test profiles survived")

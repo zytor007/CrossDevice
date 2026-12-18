@@ -2860,11 +2860,20 @@ class Workspace(Gtk.ApplicationWindow):
         elif key == "control":
             self.release_guard()
             self.control_peer = ""
+            self.control_phase = "local"
+            self.request_issued = False
             self.remote_monitors([], "")
             self.control_allowed = False
             self.marker.set_visible(False)
             self.input_line.set_text("")
-            if not code and not job.cancelled and not job.error:
+            if job.stale_input:
+                self.input_status.set_text(
+                    tr(
+                        "Delayed input discarded. Request control again after reconnecting.",
+                        "已丢弃延迟的协作事件。请重新连接并申请交接。",
+                    )
+                )
+            elif not code and not job.cancelled and not job.error:
                 self.input_status.set_text(tr("Session ended", "会话已结束"))
             self.control_widgets()
         elif key == "forget" and not code:
@@ -2973,6 +2982,13 @@ class Workspace(Gtk.ApplicationWindow):
             status.set_text(tr("Paired · ", "已配对 · ") + self.label(peer))
             self.clear_code()
         elif kind in ("state", "input") and key == "control":
+            # Match the helper's 750 ms liveness limit. Stale grants and input
+            # must not be replayed when the UI becomes responsive again.
+            queued = event.get("_queued_at")
+            if queued is not None and time.monotonic() - queued >= 0.750:
+                job.stale_input = True
+                self.stop_input()
+                return
             self.input_event(event)
         elif key == "clipboard" and self.sync and kind.startswith("sync_"):
             self.sync.event(event)
@@ -3118,6 +3134,14 @@ class Workspace(Gtk.ApplicationWindow):
                 message = tr(
                     "No receipt. Check the inbox, then retry with the same name.",
                     "未收到回执。请先核对收件箱，保留原名重试。",
+                )
+            elif key == "control" and any(
+                reason in message
+                for reason in ("connection lost", "timed out", "elapsed")
+            ):
+                message = tr(
+                    "Session interrupted. Request control again after reconnecting.",
+                    "协作连接已中断。请重新连接并申请交接。",
                 )
             elif key == "send" and any(
                 reason in message
