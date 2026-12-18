@@ -2818,15 +2818,15 @@ class Workspace(Gtk.ApplicationWindow):
                 )
             else:
                 status.set_text(tr("Stopped", "已停止"))
-        elif code and not job.error:
+        elif code and not job.error and key != "send":
             status.set_text(tr("cd-peer exited unexpectedly", "cd-peer 意外退出"))
         if key == "send":
             if not self.current.saved:
-                if not code and not job.cancelled:
+                if not job.error and not job.cancelled:
                     status.set_text(
                         tr(
-                            "No save receipt. Check the inbox.",
-                            "没有收到保存回执，请核对收件箱。",
+                            "Transfer interrupted. Check the inbox, then retry with the same name.",
+                            "发送中断。请先核对对方收件箱，保留原名重试。",
                         )
                     )
                 self.current.status = status.get_text()
