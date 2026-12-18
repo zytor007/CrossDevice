@@ -46,7 +46,7 @@ CrossDevice 用于在同一网络的可信设备之间传文件、分享纯文�
 | 平台 | 当前协议入口 | 实测范围 |
 | --- | --- | --- |
 | macOS 13 及以上 | SwiftUI 工作台与 <code>cd-peer</code> | Apple Silicon 和 Rosetta 下通过原生便笺、显示器交换、边缘落点和文件收发测试 |
-| Linux | GTK 4 工作台与 <code>cd-peer</code> | Debian 13 arm64 容器内通过 Xvfb 和 Weston 测试。本轮测试包完成 10 轮容器内回环、3 轮与同机 Mac 双向互测及 Debian 覆盖安装和卸载 |
+| Linux | GTK 4 工作台与 <code>cd-peer</code> | Debian 13 arm64 容器内通过 Xvfb 和 Weston 测试。测试包完成与同机 Mac 的双向互测、回执恢复、便携版升级与 Debian 同版覆盖安装和卸载 |
 | Windows x86_64 | WPF 工作台与 <code>cd-peer.exe</code> | 已用本机 .NET 10.0.405 交叉发布自包含 WPF 单文件 ZIP，并在 Mac 上通过 C# 业务层真实进程测试。GNU 程序与测试程序已交叉链接。Windows 原生运行仍待验收，GitHub runner 目前受账单锁定阻塞 |
 
 [跨平台安装与互传](docs/platforms.md) · [互测矩阵与待验收项](docs/interop.md) · [下个版本的发布说明](docs/RELEASE_NOTES.md)
@@ -152,9 +152,9 @@ Linux X11 图形壳的构建还需要 WebKitGTK、X11 与指示器开发包。CI
 
 ## 路线图
 
-12 月 17 日的 0.2.0 测试版支持直接拖动屏幕图块查看两侧的交接范围和预计落点，可一键居中或恢复默认布局。文件队列按对方的保存回执统计完成项。换网后可从手填地址切回推荐地址。发送结束前会复核源文件身份，收件端补回执不会重复写入。详见[用户指南](docs/guide.md)和[应用内交接说明](docs/input.md)。
+12 月 18 日的 0.2.0 测试版支持直接拖动屏幕图块查看两侧的交接范围和预计落点，可一键居中或恢复默认布局。文件队列按对方的保存回执统计完成项。换网后可从手填地址切回推荐地址。发送结束前会复核源文件身份，收件端补回执不会重复写入。详见[用户指南](docs/guide.md)和[应用内交接说明](docs/input.md)。
 
-[本轮验证记录](docs/validation-2026-12-17.md)覆盖 Mac 回环、同机 Debian 容器、两组各 6 小时的独立收件、抖动模拟与 Windows 交叉构建。仍需 Windows MSVC、WPF 原生双窗口、实体多屏及三组实体局域网互测。系统级输入保持关闭。
+[本轮验证记录](docs/validation-2026-12-18.md)覆盖 Mac 回环、同机 Debian 容器、补回执、换网、抖动模拟与 Windows 交叉构建。仍需 Windows MSVC、WPF 原生双窗口、实体多屏及三组实体局域网互测。系统级输入保持关闭。
 
 ## 许可证
 

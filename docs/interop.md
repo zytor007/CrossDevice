@@ -1,12 +1,33 @@
 # 当前协议互测矩阵
 
-2026-12-17 更新。参见[构建与测试记录](validation-2026-12-17.md)。表中跨系统测试使用 Apple Silicon Mac 与同机 Docker 中的 Debian 13 arm64。两端均使用本轮的 `cd-peer`。三组实体局域网、防火墙弹窗和原生 Windows 运行仍待验收。
+2026-12-18 更新。参见[构建与测试记录](validation-2026-12-18.md)。表中跨系统测试使用 Apple Silicon Mac 与同机 Docker 中的 Debian 13 arm64。两端均使用本轮的 `cd-peer`。三组实体局域网、防火墙弹窗和原生 Windows 运行仍待验收。
 
 | 发送端 ↓ / 接收端 → | macOS | Linux | Windows |
 | --- | --- | --- | --- |
 | macOS | 回环、双资料工作台、便笺与屏幕交换通过 | CLI 文件与交接、内置程序 → GTK 文件与边缘申请通过 | 待 Windows 实机 |
 | Linux | CLI 文件与交接、GTK → Mac 内置程序回传文件通过 | Debian 容器 CLI 与 GTK 双窗口的布局、交接和文件通过 | 待 Windows 实机 |
 | Windows | 待 Windows 实机 | 待 Windows 实机 | 待 MSVC runner 执行 |
+
+## 控制与回执专项
+
+`e357458` 工作台和 `65d0fe6` 的辅助程序搭配验证。Mac 与同机 Debian 双向互测共 76 次辅助进程退出、24 次 UDP 重绑。GTK 使用实际测试窗口，包含回程丢包后终止发送进程、原名重试、单次收件历史和通知调用。Xvfb 内通过 RandR 更换分辨率后，双方结束协作，恢复原尺寸不会自动重新批准。
+
+以下命令在仓库根目录执行。回环代理仅丢弃测试收件目录中出现目标文件后的返回报文。控制测试在同一会话传 128 MiB 附件并连续反向 64 次，另测收回和旧授权。分段统计要求两进程使用同一时钟。
+
+```sh
+cargo build --locked -p cd-sync --bin cd-peer
+CROSSDEVICE_TRACE_MOVE=1 python3 tools/transfer_check.py --peer target/debug/cd-peer --busy-control > moves.log 2>&1
+python3 tools/control_timing.py moves.log
+python3 tools/receipt_check.py --peer target/debug/cd-peer
+```
+
+以下 GTK 命令仅用于隔离的 Linux 测试桌面，传入同版本的辅助程序。每轮分别在关窗收件、应用内授权和空闲阶段采样，历史保留不超过 100 条，两次授权之间必须结束上个会话。
+
+```sh
+export CD_ISOLATED_DISPLAY=1 GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo
+dbus-run-session -- xvfb-run -a python3 tools/gtk_receipt.py --peer "$peer"
+dbus-run-session -- xvfb-run -a python3 tools/gtk_soak.py --peer "$peer" --cycles 360 --interval 60
+```
 
 ## 2026-12-17 测试包复测
 

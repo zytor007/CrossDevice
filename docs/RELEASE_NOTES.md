@@ -4,6 +4,9 @@
 
 ## 本轮稳定性更新
 
+- GTK 打开历史页时只创建新增或变更的行。撤销信任后撤下重发按钮。发送进程中断时提示先核对收件箱，再按原名重试。
+- Mac 批量结果列出未保存和未发送项目及原因。GTK 和 Windows 遇到授权失效时停止队列，保留未完成项。
+
 - 拖动屏幕时实时标出两侧的交接区、死区、未重叠区与预计落点。支持居中和恢复默认布局。修复分数毫米屏幕在临界重叠和死区端点误判的问题。
 - 合并同一次授权内积压的指针移动，保留点击前的最终位置和经过中心时的重定位。
 - 多文件队列按保存回执显示已保存和未保存项。首次校验中断后清理空占位记录，已有任务保留源摘要。
@@ -32,7 +35,7 @@
 - 双方授权后可在本次会话交换显示器布局。选择两块屏幕，拖动调整方位和偏移，设置死区并预览落点。加入方可在应用内移到指定边缘申请交接。每次都需批准，指针从落点连续移动。失焦或按 Esc 可撤回等待中的申请并立即停止输入。加入方挂起后需重新保存边缘。未授权或旧版对端仍可手动申请。
 - 换网后刷新附近设备。在「本机资料」查看并清理单项续传检查点。清理前复核进度，保留源文件和已经保存的文件。
 - 监听通配地址时，macOS、Linux 和 Windows 会定期或在网络通知后刷新显示的局域网地址，保留绑定端口。没有局域网地址时不再向其他设备推荐本机回环地址。
-- 发送端在最终摘要和补回执路径复核源文件长度、修改时间和文件身份。等长改写、路径替换或不一致的续传源文件会中止。收件端回执绑定原任务和已保存文件，确认只会发送一次补回执。
+- 发送端在最终摘要和补回执路径复核源文件长度、修改时间和文件身份。等长改写、路径替换或不一致的续传源文件会中止。收件端回执绑定原任务和已保存文件，同一任务核实成功后不会再次保存、通知或增加收件历史。
 - 可选隐藏文件名的收件通知和本次运行的后台收发。Mac 使用菜单栏，Windows 使用系统托盘，Linux 支持托盘和应用菜单。默认关窗退出，隐藏时停止配对、剪贴板与协作。
 
 ## 安装与验收
@@ -45,12 +48,14 @@
 | Linux | 便携 tar.gz 含 GTK 启动器和 CLI，另有 `crossdevice-peer` Debian 包。已测 Debian arm64 容器 |
 | Windows x86_64 | 自包含工作台 ZIP 需保留两个 EXE，另有独立 CLI ZIP。本地使用 GNU helper，等待 MSVC 和原生窗口验证 |
 
-[验证记录](validation-2026-12-17.md)区分 Mac 回环、Debian 容器互测、交叉编译和实体设备验证。尚未完成三组实体局域网互测。系统级跨屏控制保持关闭。
+[验证记录](validation-2026-12-18.md)区分 Mac 回环、Debian 容器互测、交叉编译和实体设备验证。尚未完成三组实体局域网互测。系统级跨屏控制保持关闭。
 
 ## English
 
 This is an unpublished 0.2.0 test build. All three desktops share the Rust `cd-peer` helper. Use separate identities, check the six digits on both devices and verify the SHA-256 manifest for your platform. The original `v0.1.0` X11 package uses an incompatible protocol.
 
+- If an ordinary file was saved but its receipt was lost, check the inbox and retry the original task with the same source and destination name. Compatible peers recheck the file and confirm the save without another copy, history entry or notification. Old peers and missing records require a manual check. The app also checks for changes to the source before sending the final digest.
+- Pairing and inbox addresses follow network changes. GTK keeps unchanged history rows in place and removes retry actions when trust is revoked.
 - File preparation now shows separate stages for source verification, connection, negotiation and resume checks. A five-second gap prompts you to check the disk or network. The transfer stays active. Check the destination before retrying a missing receipt. Pending motion into a corner keeps the last valid landing point.
 - The preview marks the usable edge range and disables edges with too little overlap. Return to the center of the pad after approval near a corner to reach both ends. Windows uses stable tie-breaking for mixed-DPI monitor grids. It keeps the current edge near corners and ignores replies to superseded edits. Pending handoffs retain the latest valid point, even after moving through a dead zone. Control frames take priority over attachments. Explicit workspace shutdown now completes the session handshake.
 - Enable nearby discovery when needed. Select an advertised inbox address for the current device or enter one manually. Each connection still checks the paired certificate. Refreshing or renaming the same recipient preserves the selected address.

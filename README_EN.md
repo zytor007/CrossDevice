@@ -46,7 +46,7 @@ CrossDevice connects trusted devices on the same network. The macOS SwiftUI, Lin
 | Platform | Current protocol | Tested scope |
 | --- | --- | --- |
 | macOS 13 or later | SwiftUI app and <code>cd-peer</code> | Apple Silicon and Rosetta tests covered transfers, native notes, display exchange and pointer placement after approval |
-| Linux | GTK 4 workspace and <code>cd-peer</code> | Xvfb and headless Weston tests passed in a Debian 13 arm64 container. The packaged helper passed 10 loopback rounds and three two-way rounds with the Mac host. Debian install, reinstall and removal were tested |
+| Linux | GTK 4 workspace and <code>cd-peer</code> | Xvfb and headless Weston tests passed in a Debian 13 arm64 container. Tests covered two-way transfers with the Mac host, recovery after receipt loss, portable upgrades and Debian reinstall and removal |
 | Windows x86_64 | WPF and <code>cd-peer.exe</code> | Cross-published a self-contained WPF single-file ZIP with .NET 10.0.405 and passed C# core process tests on macOS. The GNU peer and test executable were cross-linked. Native Windows execution remains unverified because the GitHub runner is blocked by an account billing lock |
 
 [Setup and firewall ports](docs/platforms.md) · [Test matrix](docs/interop.md) · [Upcoming release notes](docs/RELEASE_NOTES.md)
@@ -164,9 +164,9 @@ Building the Linux X11 graphical shell also requires WebKitGTK, X11, and indicat
 
 ## Roadmap
 
-The December 17 test build shows usable screen edges, dead zones and the projected entry point while dragging. Center or reset the layout before saving. The batch counter only advances on save receipts. When an inbox advertises several addresses, the app prefers the last successful one if it is still advertised for that device. Manual choices stay pinned until you restore the suggestion or change recipients.
+The December 18 test build shows usable screen edges, dead zones and the projected entry point while dragging. Center or reset the layout before saving. The batch counter only advances on save receipts. When an inbox advertises several addresses, the app prefers the last successful one if it is still advertised for that device. Manual choices stay pinned until you restore the suggestion or change recipients.
 
-Before reporting a send as complete, the helper rechecks the source file identity, length and modification time. An equal-size rewrite or path replacement aborts the send. If the save receipt is lost, the receiver confirms the same task and saved content without creating a duplicate file. The [validation report](docs/validation-2026-12-17.md) covers Mac loopback, Debian on the same host, two independent six-hour inbox runs, simulated jitter and Windows cross-compilation. Native MSVC and WPF, physical display changes and all three physical LAN combinations still need validation. System-wide input remains disabled. The local Windows ZIP uses a GNU helper. Version 0.2.0 remains unpublished, without production signing or notarization.
+Before reporting a send as complete, the helper rechecks the source file identity, length and modification time. An equal-size rewrite or path replacement aborts the send. If a save receipt is lost, check the inbox and retry with the same name. Compatible peers can confirm the original save when the record is still valid and the file matches. The [validation report](docs/validation-2026-12-18.md) covers Mac loopback, Debian on the same host, receipt loss, simulated jitter and Windows cross-compilation. Native MSVC and WPF, physical display changes and all three physical LAN combinations still need validation. System-wide input remains disabled. The local Windows ZIP uses a GNU helper. Version 0.2.0 remains unpublished, without production signing or notarization.
 
 ## License
 
