@@ -499,6 +499,7 @@ def check(peer, root):
         a.go("history")
         until(lambda: "send" not in a.jobs, a, b)
         assert a.history_rows.get_row_at_index(4) is not None
+        previous_history_row = a.history_rows.get_row_at_index(0)
         assert a.history_rows.get_row_at_index(5) is None
         a.go("send")
         assert [d.saved for d in a.queue] == [True, False, True]
@@ -516,6 +517,17 @@ def check(peer, root):
         assert all(d.saved for d in a.queue) and len(a.history) == 6
         assert a.history_rows.get_row_at_index(5) is None
         a.go("history")
+        assert a.history_rows.get_row_at_index(5) is not None
+        assert a.history_rows.get_row_at_index(1) is previous_history_row
+        a.filter.set_selected(2)
+        assert a.history_rows.get_row_at_index(0) is None
+        a.filter.set_selected(0)
+        a.search.set_text("新文件")
+        a.show_history()
+        assert a.history_rows.get_row_at_index(0) is not None
+        assert a.history_rows.get_row_at_index(1) is None
+        a.search.set_text("")
+        a.show_history()
         assert a.history_rows.get_row_at_index(5) is not None
         a.go("send")
         assert a.batch_progress.get_fraction() == 1
@@ -574,8 +586,22 @@ def check(peer, root):
         until(lambda: listener.poll() is not None, b)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
             udp.bind(("127.0.0.1", port))
+        a.go("history")
+        for i in range(101):
+            a.record(file, f"fixture-{i}", peer_b, "saved", "send")
+        assert len(a.history) == 100
+        assert a.history_rows.get_row_at_index(100) is None
+        assert a.history_rows.get_row_at_index(99) is not None
+
+        def history_header(index):
+            return a.history_rows.get_row_at_index(index).get_child().get_first_child()
+
+        assert history_header(0).get_first_child().get_text() == "fixture-100"
+        assert history_header(99).get_first_child().get_text() == "fixture-1"
+        assert isinstance(history_header(0).get_last_child(), Gtk.Button)
         a.forget(peer_b)
         until(lambda: not a.jobs, a)
+        assert not isinstance(history_header(0).get_last_child(), Gtk.Button)
         assert not a.trusted and peer_b not in a.contacts
         print(
             "GTK: pairing, settings, restart, queue, drop, receipts, rename, cancel, revoke, stop and close passed"

@@ -2587,6 +2587,7 @@ class Workspace(Gtk.ApplicationWindow):
         )
         self.filter.connect("notify::selected", lambda *_: self.show_history())
         self.history_rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.visible_history = {}
         self.no_history = text(tr("No transfers yet", "暂无收发记录"), "dim-label")
         return row(
             text(tr("Activity", "活动记录"), "headline"),
@@ -2625,7 +2626,6 @@ class Workspace(Gtk.ApplicationWindow):
         self.history_dirty = self.pages.get_visible_child_name() != "history"
         if self.history_dirty:
             return
-        clear(self.history_rows)
         query = self.search.get_text().strip().casefold()
         kind = self.filter.get_selected()
         filtered = [
@@ -2640,19 +2640,39 @@ class Workspace(Gtk.ApplicationWindow):
             ).casefold()
         ]
         self.no_history.set_visible(not filtered)
-        for item in filtered:
+        # Records are immutable and ordered newest first. Filtering and newly
+        # received files preserve the relative order of all unchanged rows.
+        # Alias or trust changes must replace the label and retry action.
+        keys = [
+            (
+                id(item),
+                self.label(item["peer"]),
+                item["direction"] == "send" and item["peer"] in self.trusted,
+            )
+            for item in filtered
+        ]
+        for key in self.visible_history.keys() - set(keys):
+            _, old = self.visible_history.pop(key)
+            self.history_rows.remove(old)
+        for index, (key, item) in enumerate(zip(keys, filtered, strict=True)):
+            if key in self.visible_history:
+                continue
+            _, name, retry = key
             title = text(item["file"], "title-3")
             title.set_hexpand(True)
             title.set_tooltip_text(item["path"])
             top = row(title)
-            if item["direction"] == "send" and item["peer"] in self.trusted:
+            if retry:
                 top.append(
                     button(tr("Send again", "再次发送"), lambda i=item: self.retry(i))
                 )
-            meta = f"{item['time']}   ·   {self.label(item['peer'])}"
-            self.history_rows.append(
-                section(top, text(item["status"]), text(meta, "dim-label"))
+            meta = f"{item['time']}   ·   {name}"
+            widget = Gtk.ListBoxRow(
+                child=section(top, text(item["status"]), text(meta, "dim-label"))
             )
+            self.history_rows.insert(widget, index)
+            # Retain the record while its id is used, including hidden pages.
+            self.visible_history[key] = (item, widget)
 
     def retry(self, item):
         peer = item["peer"]
