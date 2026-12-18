@@ -10,7 +10,7 @@ import socket
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
-from time import sleep
+from time import monotonic, sleep
 from unittest.mock import patch
 
 from interop import check
@@ -83,6 +83,32 @@ def run(peer, root, stack, capture=lambda _name: None):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             probe.bind(("127.0.0.1", port))
         check(inbox.poll() is None, "Background inbox stopped")
+
+    # Simulate a continuously ready redraw. The GTK loop is still running,
+    # so approval, input and take-back must not depend on an idle period.
+    port = join(delay_grant=True)
+    start = monotonic()
+    busy = GLib.idle_add(lambda: True, priority=GLib.PRIORITY_HIGH_IDLE)
+    try:
+        while monotonic() - start < 1.1:
+            GLib.MainContext.default().iteration(False)
+            if a.control_phase == b.control_phase == "remote":
+                break
+            sleep(0.002)
+        check(
+            a.control_phase == b.control_phase == "remote", "Approval starved by redraw"
+        )
+        a.control_command("move 10 20")
+        until(lambda: b.marker.get_visible(), a, b)
+        b.take_input()
+        until(lambda: a.control_phase == b.control_phase == "local", a, b)
+        print(
+            f"PASS · busy GTK approval, motion and take-back in {monotonic() - start:.3f}s"
+        )
+    finally:
+        GLib.source_remove(busy)
+    b.stop_input()
+    check_closed(port)
 
     port = join()
     b.present()
@@ -157,7 +183,7 @@ def run(peer, root, stack, capture=lambda _name: None):
     until(lambda: not a.jobs and not b.jobs, a, b)
     check(inbox.poll() is not None, "Listener survived shutdown")
     print(
-        "PASS · helper timeout, fresh grants, local take-back, four UDP rebinds, inbox remained available"
+        "PASS · helper timeout, fresh grants, local take-back, five UDP rebinds, inbox remained available"
     )
 
 

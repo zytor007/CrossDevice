@@ -18,8 +18,11 @@ def tr(en, zh):
 class Job:
     """Keep pipe reads and process waits off the GTK main thread."""
 
-    def __init__(self, command, deliver):
+    def __init__(self, command, deliver, *, control=False):
         self.deliver = deliver
+        # Redraw work can keep default-idle callbacks waiting indefinitely.
+        # Preserve ordering across one control pipe, including errors and exit.
+        self.priority = GLib.PRIORITY_DEFAULT if control else GLib.PRIORITY_DEFAULT_IDLE
         self.can_continue_batch = False
         self.cancelled = False
         self.stale_input = False
@@ -37,6 +40,9 @@ class Job:
         )
         threading.Thread(target=self.read, daemon=True).start()
 
+    def post(self, event):
+        GLib.idle_add(self.deliver, event, priority=self.priority)
+
     def read(self):
         with self.process as proc:
             try:
@@ -48,11 +54,11 @@ class Job:
                     ):
                         # A responsive helper cannot detect a stalled GTK loop.
                         event["_queued_at"] = time.monotonic()
-                    GLib.idle_add(self.deliver, event)
+                    self.post(event)
             except (OSError, ValueError) as error:
                 self.process.send_signal(signal.SIGINT)
-                GLib.idle_add(self.deliver, dict(event="error", message=str(error)))
-        GLib.idle_add(self.deliver, dict(event="exit", status=proc.returncode))
+                self.post(dict(event="error", message=str(error)))
+        self.post(dict(event="exit", status=proc.returncode))
 
     def answer(self, digits):
         try:

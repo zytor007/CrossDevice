@@ -2759,7 +2759,9 @@ class Workspace(Gtk.ApplicationWindow):
         status = self.status.get("pair" if key == "forget" else key, self.problem)
         try:
             self.jobs[key] = Job(
-                [*self.command, operation, *args], lambda event: self.handle(key, event)
+                [*self.command, operation, *args],
+                lambda event: self.handle(key, event),
+                control=key == "control",
             )
         except (OSError, ValueError) as error:
             status.set_text(str(error))
