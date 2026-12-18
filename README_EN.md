@@ -76,6 +76,8 @@ The workspace includes multi-file sending, save receipts, an inbox, shared notes
 
 ## Linux GTK workspace
 
+If the GTK event loop stalls, the workspace discards input, requests or grants queued for 750 ms or longer and ends the control session. Reconnect and request fresh approval. A running file inbox stays available.
+
 On Debian or Ubuntu, run these commands from the repository root to install the launcher for your user account.
 
 <pre><code>sudo apt-get install python3-gi gir1.2-gtk-4.0 librsvg2-common

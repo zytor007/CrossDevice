@@ -74,6 +74,8 @@ open target/macos/CrossDevice.app</code></pre>
 
 ## Linux GTK 工作台
 
+如果界面卡顿，GTK 会丢弃在界面队列中等待达到 750 毫秒的输入、交接申请或批准，并停止本次协作。恢复后请重新连接，由对方再次批准。已开启的文件收件可以继续运行。
+
 在 Debian 或 Ubuntu 的仓库根目录运行以下命令，安装当前用户的应用菜单入口。
 
 <pre><code>sudo apt-get install python3-gi gir1.2-gtk-4.0 librsvg2-common

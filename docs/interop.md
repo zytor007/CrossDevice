@@ -10,7 +10,7 @@
 
 ## 控制与回执专项
 
-`e357458` 工作台和 `65d0fe6` 的辅助程序搭配验证。Mac 与同机 Debian 双向互测共 76 次辅助进程退出、24 次 UDP 重绑。GTK 使用实际测试窗口，包含回程丢包后终止发送进程、原名重试、单次收件历史和通知调用。Xvfb 内通过 RandR 更换分辨率后，双方结束协作，恢复原尺寸不会自动重新批准。
+`dc2ba13` 工作台和 `65d0fe6` 的辅助程序搭配验证。Mac 与同机 Debian 双向互测共 76 次辅助进程退出、24 次 UDP 重绑。GTK 使用实际测试窗口，包含回程丢包后终止发送进程、原名重试、单次收件历史和通知调用。Xvfb 内通过 RandR 更换分辨率后，双方结束协作，恢复原尺寸不会自动重新批准。
 
 以下命令在仓库根目录执行。回环代理仅丢弃测试收件目录中出现目标文件后的返回报文。控制测试在同一会话传 128 MiB 附件并连续反向 64 次，另测收回和旧授权。分段统计要求两进程使用同一时钟。
 
@@ -29,9 +29,12 @@ python3 tools/receipt_check.py --peer target/debug/cd-peer
 
 ```sh
 export CD_ISOLATED_DISPLAY=1 GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo
+dbus-run-session -- xvfb-run -a python3 tools/gtk_stall.py --peer "$peer"
 dbus-run-session -- xvfb-run -a python3 tools/gtk_receipt.py --peer "$peer"
 dbus-run-session -- xvfb-run -a python3 tools/gtk_soak.py --peer "$peer" --cycles 360 --interval 60
 ```
+
+在 `gtk_stall.py` 中，先阻塞测试窗口的事件处理，再暂停测试端自己创建的控制进程。确认旧输入和批准均未生效，每次断开后都需要新的交接申请，另行开启的收件进程仍在运行。三套测试均只在隔离显示环境中运行。
 
 ## 2026-12-17 测试包复测
 
