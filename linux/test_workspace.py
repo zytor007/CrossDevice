@@ -211,6 +211,24 @@ def check(peer, root):
         ) as ips:
             b.receive.emit("clicked")
             until(lambda: "127.0.0.1:" in b.bound.get_text(), b)
+            # Feed a synthetic progress event on the loopback listener.
+            b.handle(
+                "serve",
+                {
+                    "event": "receiving",
+                    "bytes": 1 << 20,
+                    "total": 1 << 32,
+                    "rate": 1572864,
+                    "eta": 2730,
+                },
+            )
+            shown = b.status["serve"].get_text()
+            assert shown.startswith("1,048,576 / 4,294,967,296 B")
+            assert i18n.tr("ui.mib_s_s_left", "1.5", 2730) in shown
+            b.incoming_item = None
+            b.incoming.set_fraction(0)
+            b.status["serve"].set_text("")
+            print("GTK: 4 GiB progress, decimal rate and ETA passed")
             fixed = b.bound.get_text()
             b.handle("serve", {"event": "listening", "address": "0.0.0.0:51129"})
             assert b.bound.get_text() == "192.0.2.8:51129  ·  192.0.2.9:51129"

@@ -24,6 +24,13 @@ try
         Check(I18n.Advice("wrapped: Permission denied (os error 13)") == I18n.T("ui.cannot_access_this_file_or_folder"), "error chain");
         Check(!I18n.Advice("unknown: /private/fixture").Contains("fixture"), "hide diagnostics");
         Check(I18n.Language == language, "Profile language");
+        var when = new DateTimeOffset(2026, 12, 19, 12, 34, 56, TimeSpan.Zero);
+        var filename = "résumé-{1}-中文🦀.txt";
+        var row = new Transfer("fixture", filename, "peer", true, true, I18n.T("ui.saved_locally_b_2", "4,294,967,296"), when);
+        Check(row.ToString().StartsWith(when.LocalDateTime.ToString("g", I18n.Culture)) &&
+            row.ToString().Contains(filename) && row.ToString().Contains("4,294,967,296"), "History timestamp and size");
+        var localizedEstimate = I18n.T("ui.mib_s_about_s_left", "1.5", "3600");
+        Check(localizedEstimate.Contains("1.5") && localizedEstimate.Contains("3600"), "Transfer rate and ETA");
         Check(I18n.T("ui.items","2","{0} 文件 🦀").Contains("{0} 文件 🦀"), "Literal values");
         Check(I18n.T("ui.devices").StartsWith('⟦') == (language == "qps-ploc"), "Pseudo expansion");
         Check(I18n.T("control.expired").Length > 10 && I18n.T("ui.session_ended").Length > 2, "Control labels");
@@ -35,7 +42,7 @@ try
     foreach (var ev in new [] {new PeerEvent("input"), new PeerEvent("state",Phase:"remote"), new PeerEvent("state",Phase:"pending")})
         Check(!ev.ExpiresAfter(TimeSpan.FromMilliseconds(749)) && ev.ExpiresAfter(TimeSpan.FromMilliseconds(750)), "Stale input");
     Check(!new PeerEvent("state",Phase:"local").ExpiresAfter(TimeSpan.FromSeconds(4)), "Always take back");
-    Console.WriteLine("Desktop: localized resources, isolated profile, fallback and stale control guard passed");
+    Console.WriteLine("Desktop: localized resources, dates, bytes, ETA, isolated profile, fallback and stale control guard passed");
 }
 finally { languages.Delete(true); }
 

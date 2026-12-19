@@ -59,11 +59,18 @@ struct WorkspaceCheck {
             try check(stored == code + "\n" && L10n.language == code && a.identity == initialIdentity, "语言资料")
             try check(L("ui.items", "2", "Résumé-{0} 🦀").contains("Résumé-{0} 🦀"), "格式化文件名")
             try check(L("ui.devices").hasPrefix("⟦") == (code == "qps-ploc"), "伪本地化")
+            try check(byteLabel(0) == "0 B" && byteLabel(1 << 10) == "1 KiB"
+                && byteLabel(1_572_864) == "1.5 MiB" && byteLabel(1 << 32) == "4 GiB", "字节单位")
+            let date = Date(timeIntervalSince1970: 1_797_657_600)
+            let stamp = date.formatted(.dateTime.locale(L10n.locale).year().month().day().hour().minute())
+            try check(stamp.contains("2026") && stamp.contains(":"), "活动时间")
+            let chain = errorAdvice("context: missing saved receipt: /fixture", action: .send)
+            try check(chain == L("ui.no_receipt_check_the_inbox_then"), "回执错误链")
             if code == "en-US" {
                 try check(L("ui.results","1") == "1 result" && L("ui.results","2") == "2 results", "单复数")
             }
         }
-        print("PASS: languages, profile, Unicode, plural, stale grant")
+        print("PASS: languages, profile, Unicode, units, timestamps, receipt error, plural, stale grant")
         let b = Workspace(profile: root.appendingPathComponent("b"), name: "工作室 Mac", executable: executable)
         defer { a.shutdown(); b.shutdown() }
         try until("读取身份") { !a.refreshing && !b.refreshing }
