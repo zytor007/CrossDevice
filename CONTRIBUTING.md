@@ -2,6 +2,10 @@
 
 [English](#english) · [使用指南](docs/guide.md) · [验收矩阵](docs/validation-2026-12-19.md)
 
+## 参与边界
+
+请先阅读[行为准则](CODE_OF_CONDUCT.md)和[安全反馈说明](SECURITY.md)。公开反馈使用合成资料，安全细节通过私下渠道传递。
+
 ## 反馈问题
 
 - 安装、配对和使用疑问可到[讨论区](https://github.com/zytor007/CrossDevice/discussions)。故障、翻译和功能建议可用[对应表单](https://github.com/zytor007/CrossDevice/issues/new/choose)。
@@ -35,6 +39,8 @@ cargo test --locked -p cd-sync
 描述使用场景、改动及受影响的平台。列出执行的命令、结果和仍待验证的部分。注明原生、容器、模拟或交叉构建环境。若改动会影响使用方法、语言或升级流程，请同步更新[中文首页](README.md)、[英文首页](README_EN.md)和相关指南。
 
 ## English
+
+Read the [Code of Conduct](CODE_OF_CONDUCT.md#english) and [security policy](SECURITY.md#english) first. Use disposable data in public reports and keep security details private.
 
 Use [Discussions](https://github.com/zytor007/CrossDevice/discussions) for setup questions and the [issue forms](https://github.com/zytor007/CrossDevice/issues/new/choose) for bugs, translations and feature ideas. Include both builds, systems, architectures, direction and reproduction steps. For file transfers, distinguish progress, the saved file and the receipt. Read the [security policy](SECURITY.md#english) before sharing sensitive information.
 

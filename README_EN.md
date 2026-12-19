@@ -153,7 +153,7 @@ Current pairing uses a six-digit code verified by both users and a pinned device
 
 ## Development and validation
 
-[Contributing](CONTRIBUTING.md#english) · [Discussions](https://github.com/zytor007/CrossDevice/discussions) · [Security reports](SECURITY.md#english)
+[Contributing](CONTRIBUTING.md#english) · [Code of Conduct](CODE_OF_CONDUCT.md#english) · [Discussions](https://github.com/zytor007/CrossDevice/discussions) · [Security reports](SECURITY.md#english)
 
 Run these checks from the repository root. The final command requires macOS.
 

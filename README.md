@@ -153,7 +153,7 @@ name="Studio Mac"
 
 ## 开发与验证
 
-[参与开发](CONTRIBUTING.md) · [使用讨论](https://github.com/zytor007/CrossDevice/discussions) · [安全反馈](SECURITY.md)
+[参与开发](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md) · [使用讨论](https://github.com/zytor007/CrossDevice/discussions) · [安全反馈](SECURITY.md)
 
 在仓库根目录执行检查。最后一条命令仅适用于 macOS。
 
