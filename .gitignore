@@ -45,6 +45,7 @@ identity.key.der
 identity.cert.der
 whitelist.json
 workspace.json
+language.txt
 gtk.json
 desktop.json
 desktop.json.*

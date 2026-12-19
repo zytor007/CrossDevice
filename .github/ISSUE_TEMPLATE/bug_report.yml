@@ -1,0 +1,50 @@
+name: 故障反馈 · Bug report
+description: 报告安装、配对、文件传输或协作问题。Report a reproducible problem.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        内容将公开。请用合成文件复现，移除配对码、指纹、地址、路径和剪贴板内容。安全问题请先看[安全说明](https://github.com/zytor007/CrossDevice/security/policy)。
+
+        Reports are public. Use test files and remove codes, fingerprints, addresses, paths and clipboard content. See the [security policy](https://github.com/zytor007/CrossDevice/security/policy) for sensitive issues.
+  - type: dropdown
+    id: area
+    attributes:
+      label: 场景 · Area
+      options:
+        - 安装、升级或启动 · Install, upgrade or launch
+        - 发现与配对 · Discovery and pairing
+        - 文件、队列与回执 · Files, queue and receipts
+        - 协作与屏幕布局 · Collaboration and displays
+        - 文本分享 · Text sharing
+        - 托盘、通知与退出 · Tray, notifications and shutdown
+        - 其他 · Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 设备与版本 · Devices and builds
+      description: 填写系统、架构、客户端和版本或提交号。For two devices, include both builds and the direction.
+      placeholder: macOS arm64 SwiftUI 0.2.0 → Debian 13 arm64 GTK 0.2.0
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 · Steps to reproduce
+      description: 简述两端操作、出现频率及首次出现的版本。Describe the steps, frequency and first affected build.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期与实际结果 · Expected and actual results
+      description: 传输问题请注明大小、是否已保存和是否有回执。For transfers, include size, save status and receipt status.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 脱敏证据 · Redacted evidence
+      description: 可附最小错误片段或截图。Only share the relevant error or a sanitized screenshot.

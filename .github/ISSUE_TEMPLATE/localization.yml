@@ -1,0 +1,40 @@
+name: 翻译与界面 · Localization and layout
+description: 反馈错译、混用语言、截断或换行异常。Report translation or layout problems.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请选择出问题的界面语言。截图请使用测试资料，并遮盖地址、设备标识、配对码和私有内容。
+
+        Select the affected UI language. Use test profiles and hide addresses, device identifiers, pairing codes and private content.
+  - type: dropdown
+    id: language
+    attributes:
+      label: 语言 · Language
+      options:
+        - 跟随系统 · System default
+        - 简体中文 · zh-CN
+        - English · en-US
+        - 伪本地化 · qps-ploc
+    validations:
+      required: true
+  - type: input
+    id: surface
+    attributes:
+      label: 版本与位置 · Version and location
+      description: 系统语言、应用版本、页面或命令。Give the OS language, build and affected page or command.
+      placeholder: Windows 11 / en-US / 0.2.0 / WPF / Activity / 150%
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 当前表现 · Current behavior
+      description: 说明显示的文字、窗口尺寸或缩放比例，以及是否刚切换了语言。Include the text, window size or scale and whether you just switched languages.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期效果或建议翻译 · Expected result or suggested wording
+      description: 若已知，可附消息键。Include the message key if known.

@@ -1,0 +1,22 @@
+name: 功能建议 · Feature request
+description: 描述你想在设备间完成的任务。Describe what you want to do across devices.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景 · Use case
+      description: 哪些系统之间的哪一步不方便？Which devices and steps are involved?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 期望的行为 · Desired behavior
+      description: 描述一个具体操作，以及双方会看到什么。Describe one example and what each person would see.
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: 授权与兼容性 · Consent and compatibility
+      description: 如涉及分享，请说明授权、取消和断线时的预期。For sharing, describe consent, cancellation and disconnect behavior.

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 使用与配置 · Questions and setup
+    url: https://github.com/zytor007/CrossDevice/discussions
+    about: 在讨论区交流安装、配对和使用方法。Ask about installation, pairing and usage.
+  - name: 安全问题 · Security concerns
+    url: https://github.com/zytor007/CrossDevice/security/policy
+    about: 请先阅读安全说明，避免公开敏感细节。Read the policy before sharing details.

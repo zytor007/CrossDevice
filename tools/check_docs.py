@@ -9,7 +9,11 @@ from urllib.parse import unquote, urlsplit
 def check():
     errors = []
     count = 0
-    for file in [Path("README.md"), Path("README_EN.md"), *Path("docs").glob("*.md")]:
+    for file in [
+        *Path(".").glob("*.md"),
+        *Path("docs").glob("*.md"),
+        *Path(".github").glob("*.md"),
+    ]:
         body = file.read_text(encoding="utf-8")
         for ref in re.findall(r'(?:\]\(|(?:src|srcset|href)=")([^"\s)]+)', body):
             url = urlsplit(html.unescape(ref))
