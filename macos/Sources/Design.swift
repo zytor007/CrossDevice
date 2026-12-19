@@ -182,7 +182,8 @@ struct StatusDot: View {
         HStack(spacing: 7) {
             Circle().fill(color).frame(width: 7, height: 7)
                 .background(Circle().fill(color.opacity(0.13)).padding(-4))
-            Text(text).font(.system(size: 11, weight: .medium)).lineLimit(1)
+            Text(text).font(.system(size: 11, weight: .medium))
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }.foregroundStyle(color).accessibilityElement(children: .combine)
     }
 }

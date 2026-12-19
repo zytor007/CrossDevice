@@ -85,6 +85,57 @@ def check_reap():
     print("GTK: stalled helper reaped without blocking the window")
 
 
+def check_localized_layout(window):
+    """Measure Pango's final allocations, after navigation and live relabeling."""
+
+    def labels(widget):
+        if not widget.get_mapped():
+            return
+        if isinstance(widget, Gtk.Label) and widget.get_text().strip():
+            yield widget
+        child = widget.get_first_child()
+        while child:
+            yield from labels(child)
+            child = child.get_next_sibling()
+
+    transition = window.pages.get_transition_type()
+    window.pages.set_transition_type(Gtk.StackTransitionType.NONE)
+    for size in [(800, 550), (1040, 720)]:
+        window.set_default_size(*size)
+        measured = 0
+        for key in window.nav:
+            window.go(key)
+            # Two completed frame cycles include any queued resize.
+            ticks = []
+
+            def frame(*_):
+                ticks.append(True)
+                return len(ticks) < 3
+
+            window.add_tick_callback(frame)
+            until(lambda: len(ticks) == 3, window)
+            for label in labels(window):
+                text = label.get_text()
+                if "⟦" not in text:
+                    continue
+                layout = label.get_layout()
+                width, height = layout.get_pixel_size()
+                measured += 1
+                assert not layout.is_ellipsized(), key
+                # Pango rounds to whole pixels.
+                assert width <= label.get_width() + 1, (key, width, label.get_width())
+                assert height <= label.get_height() + 1, (
+                    key,
+                    height,
+                    label.get_height(),
+                )
+        assert measured >= len(window.nav)
+        print("GTK: pseudo layout", window.get_width(), window.get_height(), measured)
+    window.set_default_size(800, 550)
+    window.go("pair")
+    window.pages.set_transition_type(transition)
+
+
 def check(peer, root):
     layout = LayoutPreview(dict(mm_w=480, mm_h=300), dict(mm_w=270, mm_h=480))
     assert layout.local[0] == layout.other[1]
@@ -147,6 +198,10 @@ def check(peer, root):
             assert a.target.get_text() == "192.0.2.7:51200"
             assert token == a.identity.get_text() and not a.jobs
             assert i18n.read_choice(b.profile_dir) == "system"
+            if idx == 3 and i18n.language != original:
+                check_localized_layout(a)
+        if original == "qps-ploc":
+            check_localized_layout(a)
         print(
             "GTK: live languages, identity, manual address and independent preferences passed"
         )
@@ -191,7 +246,7 @@ def check(peer, root):
             assert board.set_content(Gdk.ContentProvider.new_for_value(content))
             b.start_clip(a.identity.get_text(), True, "127.0.0.1:0")
             until(lambda: "127.0.0.1:" in b.status["clipboard"].get_text(), b)
-            a.clip_address.set_text(b.status["clipboard"].get_text().split()[-1])
+            a.clip_address.set_text(b.listeners["clipboard"][0])
             a.start_clip(b.identity.get_text(), False)
             until(lambda: not a.clip_peer and not b.clip_peer, a, b)
             assert a.clip_tag and a.clip_tag == b.clip_tag, [
@@ -217,7 +272,7 @@ def check(peer, root):
                 guard.return_value.active.return_value = True
                 b.start_sync(a.identity.get_text(), True, False, "127.0.0.1:0")
                 until(lambda: "127.0.0.1:" in b.status["clipboard"].get_text(), b)
-                a.clip_address.set_text(b.status["clipboard"].get_text().split()[-1])
+                a.clip_address.set_text(b.listeners["clipboard"][0])
                 a.start_sync(b.identity.get_text(), False, False)
                 until(
                     lambda: (
@@ -270,7 +325,7 @@ def check(peer, root):
         b.exchange.set_active(True)
         b.start_input(True)
         until(lambda: "127.0.0.1:" in b.input_status.get_text(), b)
-        bind = b.input_status.get_text().split()[-1]
+        bind = b.listeners["control"][0]
         a.input_address.set_text(bind)
         a.start_input(False)
 

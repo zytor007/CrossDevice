@@ -48,7 +48,7 @@ def run(peer, root, stack, cycles, interval):
         w.background.set_active(True)
         w.receive.emit("clicked")
         until(lambda: "127.0.0.1:" in w.status["serve"].get_text(), w)
-        binding[w] = w.status["serve"].get_text().split()[-1]
+        binding[w] = w.listeners["serve"][0]
         listeners.append(w.jobs["serve"].process)
     started = monotonic()
 
@@ -104,7 +104,7 @@ def run(peer, root, stack, cycles, interval):
         b.input_bind = "127.0.0.1:0"
         b.start_input(True)
         until(lambda: "127.0.0.1:" in b.input_status.get_text(), b)
-        a.input_address.set_text(b.input_status.get_text().split()[-1])
+        a.input_address.set_text(b.listeners["control"][0])
         a.start_input(False)
         until(lambda: a.remote_samples and b.remote_samples, a, b)
         a.input_request.emit("clicked")
