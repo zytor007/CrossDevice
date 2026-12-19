@@ -11,7 +11,7 @@ def check():
     count = 0
     for file in [Path("README.md"), Path("README_EN.md"), *Path("docs").glob("*.md")]:
         body = file.read_text(encoding="utf-8")
-        for ref in re.findall(r'(?:\]\(|(?:src|href)=")([^"\s)]+)', body):
+        for ref in re.findall(r'(?:\]\(|(?:src|srcset|href)=")([^"\s)]+)', body):
             url = urlsplit(html.unescape(ref))
             if url.scheme or url.netloc:
                 continue

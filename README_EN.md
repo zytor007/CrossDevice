@@ -1,57 +1,61 @@
 <p align="center">
-  <a href="https://github.com/zytor007/CrossDevice">
-    <img src="docs/images/crossdevice.svg" width="410" alt="CrossDevice">
-  </a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/crossdevice-dark.svg">
+    <img src="docs/images/crossdevice.svg" width="370" alt="CrossDevice">
+  </picture>
 </p>
 
-<p align="center"><strong>Connect trusted devices. Let files and collaboration flow.</strong></p>
+<p align="center"><strong>Send files, share text and collaborate on a local network.</strong></p>
 
 <p align="center">
   <a href="README.md">简体中文</a> ·
-  <a href="https://github.com/zytor007/CrossDevice/releases">Releases</a> ·
-  <a href="docs/platforms.md">Cross-platform setup</a> ·
-  <a href="#macos-workspace">macOS workspace</a> ·
-  <a href="#linux-gtk-workspace">Linux GTK workspace</a> ·
-  <a href="#windows-wpf-workspace">Windows workspace</a> ·
-  <a href="#cross-platform-cli">Cross-platform CLI</a> ·
-  <a href="#linux-x11-workspace">Legacy Linux X11</a> ·
-  <a href="#development-and-validation">Development</a>
+  <a href="#platform-status">Quick start</a> ·
+  <a href="docs/localization-en.md">Language and upgrades</a> ·
+  <a href="docs/validation-2026-12-19.md#english">Test matrix</a> ·
+  <a href="https://github.com/zytor007/CrossDevice/issues/new/choose">Report an issue</a>
 </p>
+
+> **0.2.0 is an unpublished test build.** Build both devices from the same commit. The [v0.1.0 Debian package](https://github.com/zytor007/CrossDevice/releases/tag/v0.1.0) uses the legacy Linux X11 protocol and cannot pair with current clients.
 
 <p align="center">
-  <img src="docs/images/hero.webp#gh-light-mode-only" alt="CrossDevice macOS workspace in light mode">
-  <img src="docs/images/hero-dark.webp#gh-dark-mode-only" alt="CrossDevice macOS workspace in dark mode">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark-en.webp">
+    <img src="docs/images/hero-en.webp" width="920" alt="CrossDevice on macOS with the pairing and shared note controls">
+  </picture>
 </p>
-
-<p align="center">
-  <img alt="Rust stable" src="https://img.shields.io/badge/Rust-stable-DEA584?logo=rust&logoColor=white">
-  <img alt="macOS 13 or later" src="https://img.shields.io/badge/macOS-13%2B-1D2928?logo=apple&logoColor=white">
-  <img alt="QUIC transport" src="https://img.shields.io/badge/Transport-QUIC-277E73">
-  <img alt="MIT license" src="https://img.shields.io/badge/License-MIT-BBE46A?labelColor=1D2928">
-</p>
-
-CrossDevice connects trusted devices on the same network. The macOS SwiftUI, Linux GTK 4 and Windows WPF workspaces share `cd-peer`. **0.2.0 is an unpublished test build.**
-
-Choose Simplified Chinese, English or System default under **This device**. Each device profile keeps its own language. See [language and upgrade instructions](docs/localization-en.md) and the [acceptance matrix](docs/validation-2026-12-19.md#english).
-
-- Opt in to nearby discovery on both devices or enter an IP and port. DNS-SD advertises active pairing and inbox services. Choose among a paired device’s advertised addresses on the send page. Manual choices survive discovery refreshes and alias edits for the same recipient. Listening addresses refresh after an interface change, and an offline device does not recommend loopback to another device. Verify the address again when changing recipients. Check the six digits on both screens before trusting a device.
-- Drop files on a device, pause a batch or restore unfinished items after a restart. Review the destination before sending again. Keep the same peer, source path, target name and inbox. Compatible clients verify the source and the received prefix before resuming in 1 MiB blocks. The receiver checks staging and destination space when available. The queue distinguishes source verification, connection setup, inbox negotiation, resume checks and delivery. A five-second pause in progress prompts you to check the source drive or the network. A full progress bar still requires a save receipt. If it is missing, check the recipient’s inbox before retrying.
-- Share text once or authorize automatic sharing of new text for up to 60 seconds with one peer. Both sides must agree on the direction. Sharing starts disabled, requires fresh consent after disconnect and is limited to 4096 UTF-8 bytes per item. Avoid sensitive data. Filtering cannot detect every secret.
-- Both users can opt in to [display layout exchange](docs/input.md) for one session. The preview uses reported display sizes or estimates them from logical dimensions. Select a monitor on each device, drag to adjust placement and offset, set dead zones and save. The preview marks the usable part of the edge. Reduce the offset if the overlap is too small. Moving to the chosen edge inside the app requests a handoff. After approval, motion continues from the landing point. Press Esc or switch away to withdraw a request or take back control.
-- The requester can keep moving while consent is pending. The first approved point uses the latest valid position. Moving through a dead zone preserves the last valid point. After approval near a corner, move back through the center of the pad to regain access to both ends. A stale layout reply cannot re-enable an edge after editing, disabling or saving again.
-- Inspect and discard individual transfer checkpoints under **This device**. Receipt notifications and background transfers are optional for the current run. By default, closing the workspace exits the app.
-
-> **Before downloading** — Build both devices from the same revision for now. The current three-platform packages have not been published. The <code>v0.1.0</code> Debian package on Releases uses the legacy Linux X11 <code>crossdev</code> protocol and cannot pair with current clients.
 
 ## Platform status
 
-| Platform | Current protocol | Tested scope |
-| --- | --- | --- |
-| macOS 13 or later | SwiftUI app and <code>cd-peer</code> | Apple Silicon and Rosetta tests covered transfers, native notes, display exchange and pointer placement after approval |
-| Linux | GTK 4 workspace and <code>cd-peer</code> | Xvfb and headless Weston tests passed in a Debian 13 arm64 container. Tests covered two-way transfers with the Mac host, recovery after receipt loss, portable upgrades and Debian reinstall and removal |
-| Windows x86_64 | WPF and <code>cd-peer.exe</code> | Cross-published a self-contained WPF single-file ZIP with .NET 10.0.405 and passed C# core process tests on macOS. The GNU peer and test executable were cross-linked. Native Windows execution remains unverified because the GitHub runner is blocked by an account billing lock |
+All three apps use the Rust `cd-peer` helper over QUIC with mutual TLS. Each device creates a separate identity. Both users verify a six-digit code before trusting a peer. Choose Simplified Chinese, English or System default under **This device**.
 
-[Setup and firewall ports](docs/platforms.md) · [Test matrix](docs/interop.md) · [Upcoming release notes](docs/RELEASE_NOTES.md)
+| Build from source | Desktop | Verified scope |
+| --- | --- | --- |
+| [macOS 13+](#macos-workspace) | SwiftUI | Apple Silicon and Rosetta builds and integration tests, pairing across profiles, files, notes and in-app handoff |
+| [Linux](#linux-gtk-workspace) | GTK 4 | Xvfb, Weston, upgrades and rollback in Debian 13 arm64, with two-way transfers to the Mac host |
+| [Windows x64](#windows-wpf-workspace) | WPF | Self-contained cross-build and C# core tests. Native execution and mixed DPI are pending |
+| [Command line](#cross-platform-cli) | cd-peer | Pairing, receiving, sending and JSON events. The Mac app bundles the matching helper |
+
+[Installation and upgrades](docs/localization-en.md) · [Firewall ports](docs/platforms.md#端口与防火墙) · [Test build notes](docs/RELEASE_NOTES.md#english) · [Legacy X11](#linux-x11-workspace)
+
+Install [stable Rust](https://rustup.rs/) and the prerequisites for your platform below. Run the build commands from the repository root on each device.
+
+```sh
+git clone https://github.com/zytor007/CrossDevice.git
+cd CrossDevice
+git rev-parse --short HEAD
+```
+
+## Send your first file
+
+1. **Pair the devices.** Wait on one device and connect from the other using discovery or a manual address. Check the six digits on both screens and enter the code shown on the other device.
+2. **Open the inbox.** Choose a folder on the receiver and enable receiving. On the sender, select the paired device, confirm the address and drop files into the queue. Check the destination names. Each file can be up to 4 GiB. Existing files are preserved.
+3. **Check the receipt.** Wait for **Saved by receiver**. If the progress bar reaches 100% without a receipt, check the inbox before retrying the same task with the original name. After a disconnect or restart, restore unfinished items and review the queue.
+
+## Consent and privacy
+
+- Text sharing starts disabled. Authorize one peer at a time for a single transfer or up to 60 seconds of automatic sharing. Each item is limited to 4096 UTF-8 bytes. Avoid sharing secrets.
+- Both users must opt in to exchange display layouts. Each handoff needs fresh approval and stays inside the app. Press Esc or switch away to withdraw a request or take back control. System-wide input stays disabled.
+- Closing the workspace quits by default. With background transfers enabled, hiding the window ends pairing, clipboard sharing and collaboration while file transfers continue. Quit from the menu bar or tray.
 
 ## macOS workspace
 
@@ -62,19 +66,7 @@ You need Rust stable and the Xcode Command Line Tools. The build script creates 
 open target/macos/CrossDevice.app
 ```
 
-For first-time pairing, one device selects **Wait on this Mac** and the other selects **Connect to a device**. Verify the same six-digit code on both devices to establish trust. If nearby-device discovery is unavailable, enter the peer's IP address and port manually.
-
 The workspace includes multi-file sending, save receipts, an inbox, shared notes, device labels, activity history, and retry after failure. The receiving address is shown on the receiver's screen. See the [user guide](docs/guide.md) for setup steps, a two-Mac walkthrough, and CLI commands.
-
-### Screenshots
-
-| Paired devices | Pairing flow |
-| --- | --- |
-| ![CrossDevice paired devices](docs/images/devices.png) | ![CrossDevice pairing screen](docs/images/pairing.png) |
-
-| File activity and save receipts | Dark workspace |
-| --- | --- |
-| ![CrossDevice file activity](docs/images/activity.png) | ![CrossDevice workspace in dark mode](docs/images/workspace-dark.png) |
 
 ## Linux GTK workspace
 
@@ -82,11 +74,15 @@ If the GTK event loop stalls, the workspace discards input, requests or grants q
 
 On Debian or Ubuntu, run these commands from the repository root to install the launcher for your user account.
 
-<pre><code>sudo apt-get install python3-gi gir1.2-gtk-4.0 librsvg2-common
+```sh
+sudo apt-get install python3-gi gir1.2-gtk-4.0 librsvg2-common
 cargo build --locked --release -p cd-sync --bin cd-peer
-/usr/bin/python3 linux/install.py target/release/cd-peer</code></pre>
+/usr/bin/python3 linux/install.py target/release/cd-peer
+```
 
 Open **CrossDevice (cd-peer)** and compare the six digits on both screens in **Devices**. Choose a receiving folder in **Inbox**. On the sender, verify the fingerprint and address, then select or drop multiple files. Wait for **Saved by receiver** on each item. You can rename and retry a single file. The workspace remembers device aliases, addresses, the inbox, the theme and the last 100 activities.
+
+![Pairing in the Linux GTK workspace](docs/images/gtk-first-en.webp)
 
 ## Windows WPF workspace
 
@@ -105,6 +101,7 @@ The app follows the system theme and uses native pickers, drag and drop, a send 
 
 ```sh
 cargo build --locked --release -p cd-sync --bin cd-peer
+./target/release/cd-peer --lang en-US --help
 ```
 
 Wait for pairing on the receiver. Once both sides confirm, start the inbox in the same terminal.
@@ -149,15 +146,18 @@ The workspace keeps two deliberate product paths.
 | `windows/` | WPF app, C# event adapter, tests, MSVC build and packaging scripts |
 | `linux/` | Current GTK workspace, user installer and two-window integration test |
 | `macos/` | SwiftUI workspace, native notes, build scripts, and desktop integration tests |
+| [`locales/messages.json`](locales/messages.json) | Shared Simplified Chinese and English messages for all three apps and CLI |
 | `docs/` | User guide, platform notes, test results, and screenshots |
 
 Current pairing uses a six-digit code verified by both users and a pinned device certificate. QUIC connections use mutual TLS. Device details and activity records are stored locally. Files are written to the inbox only after integrity and trust checks pass. The legacy X11 application maintains separate device records.
 
 ## Development and validation
 
-Run the Rust checks on a development machine and the app test on macOS.
+Run these checks from the repository root. The final command requires macOS.
 
 ```sh
+python3 tools/check_docs.py
+python3 tools/check_locales.py
 cargo fmt --all -- --check
 cargo test --locked --workspace --exclude cd-ui
 cargo clippy --locked --workspace --exclude cd-ui --all-targets -- -D warnings
@@ -168,9 +168,9 @@ Building the Linux X11 graphical shell also requires WebKitGTK, X11, and indicat
 
 ## Roadmap
 
-The December 18 test build shows usable screen edges, dead zones and the projected entry point while dragging. Center or reset the layout before saving. The batch counter only advances on save receipts. When an inbox advertises several addresses, the app prefers the last successful one if it is still advertised for that device. Manual choices stay pinned until you restore the suggestion or change recipients.
+The [December 19 matrix](docs/validation-2026-12-19.md#english) covers the three language modes, a resumed 4 GiB transfer and GTK stress tests. Two GTK runs stopped early. A separate 660-cycle run passed, with memory growth and tail latency still under investigation.
 
-Before reporting a send as complete, the helper rechecks the source file identity, length and modification time. An equal-size rewrite or path replacement aborts the send. If a save receipt is lost, check the inbox and retry with the same name. Compatible peers can confirm the original save when the record is still valid and the file matches. The [validation report](docs/validation-2026-12-18.md) covers Mac loopback, Debian on the same host, receipt loss, simulated jitter and Windows cross-compilation. Native MSVC and WPF, physical display changes and all three physical LAN combinations still need validation. System-wide input remains disabled. The local Windows ZIP uses a GNU helper. Version 0.2.0 remains unpublished, without production signing or notarization.
+Next steps include native Windows tests, physical device pairs on a LAN, monitor and Wi-Fi changes, slow external storage and longer GTK runs. See [interoperability tests](docs/interop.md) for the scenarios and commands.
 
 ## License
 
