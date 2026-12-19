@@ -51,8 +51,17 @@ fn check_offer(name: &str, bytes: u64) -> Result<()> {
     Ok(())
 }
 
-async fn reply(recv: &mut RecvStream) -> Result<FileReply> {
-    match timeout(IDLE, read_frame::<FileReply>(recv)).await?? {
+// The receiver rereads and verifies a checkpoint, then syncs a new file
+// before acknowledging it. Budget one second per 64 MiB for that full pass.
+// Keep normal stream I/O, the first block and control liveness independent.
+fn verification_budget(bytes: u64) -> Duration {
+    IDLE.max(Duration::from_secs(
+        bytes.min(MAX_FILE_BYTES).div_ceil(64 * 1024 * 1024),
+    ))
+}
+
+async fn reply(recv: &mut RecvStream, budget: Duration) -> Result<FileReply> {
+    match timeout(budget, read_frame::<FileReply>(recv)).await?? {
         FileReply::Rejected(reason) => Err(TransferError::Rejected(reason)),
         other => Ok(other),
     }
@@ -157,7 +166,13 @@ pub async fn send_with_status(
         ),
     )
     .await??;
-    let (offset, prefix) = match reply(&mut recv).await? {
+    // A retry can require a full rehash of an already saved original.
+    let offer_budget = if source.as_ref().is_some_and(|s| s.retry) {
+        verification_budget(bytes)
+    } else {
+        IDLE
+    };
+    let (offset, prefix) = match reply(&mut recv, offer_budget).await? {
         FileReply::ReconfirmedV1(proof) => {
             let Some(source) = source.filter(|s| {
                 s.retry && s.offer.task == proof.task && s.offer.digest == proof.digest
@@ -225,7 +240,7 @@ pub async fn send_with_status(
         remaining -= n as u64;
         if prefix.is_some()
             && bytes - remaining == resume::BLOCK
-            && !matches!(reply(&mut recv).await?, FileReply::FirstBlockStored)
+            && !matches!(reply(&mut recv, IDLE).await?, FileReply::FirstBlockStored)
         {
             return Err(TransferError::Invalid("first block was not confirmed"));
         }
@@ -259,7 +274,7 @@ pub async fn send_with_status(
         .await?
         .map_err(TransportError::from)?;
     send.finish().map_err(TransportError::from)?;
-    match reply(&mut recv).await {
+    match reply(&mut recv, verification_budget(bytes)).await {
         Ok(FileReply::Saved) => {}
         Err(e @ TransferError::Rejected(_)) => return Err(e),
         _ => {
@@ -507,6 +522,14 @@ async fn receive_stream(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn full_file_verification_has_a_bounded_size_budget() {
+        assert_eq!(super::verification_budget(0), super::IDLE);
+        assert_eq!(super::verification_budget(1 << 30), super::IDLE);
+        assert_eq!(super::verification_budget(1 << 32).as_secs(), 64);
+        assert_eq!(super::verification_budget(u64::MAX).as_secs(), 64);
+    }
+
     use super::*;
     use crate::{Identity, Store, TransportLayer};
 
