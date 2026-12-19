@@ -78,7 +78,7 @@ public partial class MainWindow
         revision = ev?.Revision ?? "";
         RemoteList.ItemsSource = ev?.Screens;
         RemoteList.Visibility = revision == "" ? Visibility.Collapsed : Visibility.Visible;
-        ScreenMode.Text = revision == "" ? "未交换布局或对方为旧版，按同尺寸估算。" : "拖动对方屏幕调整方向与偏移。保存后启用加入方指针区边缘。";
+        ScreenMode.Text = revision == "" ? I18n.T("ui.assuming_equal_sizes_layout_unavailable_or") : I18n.T("ui.drag_the_peer_display_to_adjust");
         LoadPlacement(InputDevices.SelectedItem as Device);
     }
 
@@ -118,7 +118,7 @@ public partial class MainWindow
         }
         Place(LocalTile, preview.Local);
         Place(RemoteTile, preview.Other);
-        LocalTileName.Text = $"本机 {Math.Max(0, MonitorList.SelectedIndex) + 1}";
+        LocalTileName.Text = I18n.T("ui.local_2", $"{Math.Max(0, MonitorList.SelectedIndex) + 1}");
         TileName.Text = $"{Math.Max(0, RemoteList.SelectedIndex) + 1} · {RemoteTile.ToolTip}";
         DrawMarks(preview);
     }
@@ -208,7 +208,7 @@ public partial class MainWindow
         InputAction(s => s.DisableEdge());
         mappedSide = null;
         armed = false;
-        EdgeHint.Text = "指针区 · Esc 立即收回";
+        EdgeHint.Text = I18n.T("ui.pointer_area_esc_takes_back_control");
         LayoutHint.Text = "";
         if (preview != null) PreviewRange.Text = preview.Edge(DeadZone.Value, AlongEdge.Value).Hint;
     }
@@ -220,8 +220,8 @@ public partial class MainWindow
         if (!ev.Valid) { ClearEdge(); return; }
         if (mappedSide != null)
         {
-            string label = mappedSide switch { "left" => "左", "top" => "上", "right" => "右", _ => "下" };
-            EdgeHint.Text = $"移到{label}侧边缘申请交接 · Esc 立即收回";
+            string label = mappedSide switch { "left" => I18n.T("ui.left_2"), "top" => I18n.T("ui.above_2"), "right" => I18n.T("ui.right_2"), _ => I18n.T("ui.below_2") };
+            EdgeHint.Text = I18n.T("ui.move_to_the_edge_to_request", $"{label}");
         }
         PreviewRange.Text = "";
         LayoutHint.Text = ev.LayoutCaption();
@@ -240,8 +240,8 @@ public partial class MainWindow
         {
             mappedSide = null;
             armed = false;
-            EdgeHint.Text = "指针区 · Esc 立即收回";
-            LayoutHint.Text = "正在确认布局…";
+            EdgeHint.Text = I18n.T("ui.pointer_area_esc_takes_back_control");
+            LayoutHint.Text = I18n.T("ui.checking_layout");
             InputAction(s => s.Map(route));
             return;
         }

@@ -25,7 +25,9 @@ public partial class MainWindow : Window
 
     public MainWindow(string profile)
     {
+        I18n.Load(profile);
         InitializeComponent();
+        ApplyLanguage();
         metadata = Path.Combine(profile, "desktop.json");
         settings = Preferences.Load(metadata);
         if (settings.Inbox == "")
@@ -49,6 +51,42 @@ public partial class MainWindow : Window
         Retry.IsEnabled = OfferedName.IsEnabled = false;
     }
 
+    private bool applyingLanguage;
+
+    private void ApplyLanguage()
+    {
+        applyingLanguage = true;
+        try
+        {
+            foreach (var key in I18n.Keys) Resources[key] = I18n.T(key);
+            Language = System.Windows.Markup.XmlLanguage.GetLanguage(I18n.Culture.Name);
+            LanguagePicker.ItemsSource = I18n.Choices.Select(I18n.Name).ToArray();
+            LanguagePicker.SelectedIndex = Array.IndexOf(I18n.Choices, I18n.Choice);
+        }
+        finally { applyingLanguage = false; }
+    }
+
+    private void ChangeLanguage(object sender, SelectionChangedEventArgs e)
+    {
+        if (applyingLanguage || LanguagePicker.SelectedIndex < 0 || !IsLoaded) return;
+        try
+        {
+            I18n.Save(Path.GetDirectoryName(metadata)!, I18n.Choices[LanguagePicker.SelectedIndex]);
+            ApplyLanguage();
+            RemoveTray();
+            RefreshTray(this, new RoutedEventArgs());
+            LocalAddresses();
+            if (!desk.Sending) ShowBatch();
+            History.Items.Refresh();
+            Queue.Items.Refresh();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ApplyLanguage();
+            Notice.Text = I18n.T("language.write_failed");
+        }
+    }
+
     private void AddressesChanged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(() =>
     {
         if (!closing) LocalAddresses();
@@ -65,9 +103,9 @@ public partial class MainWindow : Window
                 .Select(a => a.ToString()).Distinct().ToArray();
         }
         catch (NetworkInformationException) { addresses = []; }
-        Ip.Text = addresses.FirstOrDefault() ?? "暂无局域网地址";
+        Ip.Text = addresses.FirstOrDefault() ?? I18n.T("ui.no_lan_address");
         Ip.ToolTip = string.Join("\n", addresses);
-        if (pairBind != null) PairState.Text = "等待配对   " + Workspace.ListeningAddress(pairBind, addresses);
+        if (pairBind != null) PairState.Text = I18n.T("ui.waiting_to_pair") + Workspace.ListeningAddress(pairBind, addresses);
         if (inboxBind != null) Listening.Text = Workspace.ListeningAddress(inboxBind, addresses);
     }
 
@@ -103,7 +141,7 @@ public partial class MainWindow : Window
     {
         History.Items.Refresh();
         try { settings.Save(metadata); }
-        catch (Exception ex) { Notice.Text = "无法保存本机设置。 " + ex.Message; }
+        catch (Exception ex) { Notice.Text = I18n.T("ui.could_not_save_local_settings") + ex.Message; }
     }
 
     private void Navigate(object sender, SelectionChangedEventArgs args)
@@ -123,7 +161,7 @@ public partial class MainWindow : Window
             var stored = settings.Devices.GetValueOrDefault(d.Fingerprint);
             return stored?.Fingerprint == d.Fingerprint ? stored : d;
         }).ToList();
-        Count.Text = list.Count == 0 ? "尚未配对设备" : $"已配对设备   {list.Count}";
+        Count.Text = list.Count == 0 ? I18n.T("ui.no_paired_devices") : I18n.T("ui.paired_devices", $"{list.Count}");
         if (session == null)
         {
             InputDevices.ItemsSource = list;
@@ -163,7 +201,7 @@ public partial class MainWindow : Window
         var d = Recipient.SelectedItem as Device;
         SuggestDestination(d);
         RefreshRoutes(d);
-        RecipientId.Text = d?.Fingerprint ?? "请先配对设备";
+        RecipientId.Text = d?.Fingerprint ?? I18n.T("ui.pair_a_device_first");
         ShowRecovery();
     }
 
@@ -178,7 +216,7 @@ public partial class MainWindow : Window
         if (files.Count != 0 || Recipient.SelectedItem is not Device device) return;
         foreach (var draft in desk.Restore(device.Fingerprint)) files.Add(draft);
         Queue.SelectedItem = files.FirstOrDefault();
-        SendState.Text = "请核对设备、地址和文件后发送。";
+        SendState.Text = I18n.T("ui.review_before_sending");
     }
 
     private void DismissQueue(object sender, RoutedEventArgs args)
@@ -194,7 +232,7 @@ public partial class MainWindow : Window
     private async void DiscardCheckpoint(object sender, RoutedEventArgs e)
     {
         if (CheckpointList.SelectedItem is not Checkpoint selected || checking) return;
-        if (MessageBox.Show(this, $"清理 {selected.Label}？这部分进度将无法恢复。", "清理检查点",
+        if (MessageBox.Show(this, I18n.T("ui.clear_this_progress_cannot_be_recovered", $"{selected.Label}"), I18n.T("ui.clear_checkpoint"),
             MessageBoxButton.YesNo, MessageBoxImage.Warning,MessageBoxResult.No) == MessageBoxResult.Yes)
             await Checkpoints(selected);
     }
@@ -211,13 +249,13 @@ public partial class MainWindow : Window
             await peer.Run(ev =>
             {
                 if (ev.Event != "partial" || ev.Id.Length != 68 || ev.Revision.Length == 0) return;
-                var kind = ev.Id.StartsWith("inc-") ? "接收暂存" : "发送记录";
+                var kind = ev.Id.StartsWith("inc-") ? I18n.T("ui.incoming") : I18n.T("ui.outgoing_record");
                 CheckpointList.Items.Add(new Checkpoint($"{kind} · {ev.Id[4..14]} · {ev.Bytes:N0} B",ev.Id,ev.Revision));
             }, "partials");
-            if (CheckpointList.Items.Count == 0) CheckpointHint.Text = "暂无检查点";
+            if (CheckpointList.Items.Count == 0) CheckpointHint.Text = I18n.T("ui.no_checkpoints");
             else CheckpointList.SelectedIndex = 0;
         }
-        catch (Exception) { CheckpointHint.Text = "检查点正在使用、已变化或不可用，请刷新。"; }
+        catch (Exception) { CheckpointHint.Text = I18n.T("ui.in_use_or_changed_refresh_and"); }
         finally { checking = false; }
     }
 
@@ -225,7 +263,7 @@ public partial class MainWindow : Window
     {
         settings.LocalLabel = LocalName.Text.Trim();
         MyName.Text = settings.LocalLabel == "" ? desk.Name : settings.LocalLabel;
-        Notice.Text = "已更新本机显示名";
+        Notice.Text = I18n.T("ui.local_display_name_updated");
         Save();
     }
 
@@ -234,22 +272,22 @@ public partial class MainWindow : Window
         if (Devices.SelectedItem is not Device d) return;
         settings.Devices[d.Fingerprint] = d with { Alias = Alias.Text.Trim() };
         RefreshDevices(d.Fingerprint);
-        Notice.Text = "已更新设备备注";
+        Notice.Text = I18n.T("ui.alias_updated");
         Save();
     }
 
     private async void Forget(object sender, RoutedEventArgs e)
     {
         if (Devices.SelectedItem is not Device d || pairing) return;
-        if (MessageBox.Show(this, $"撤销 {d} 的信任？\n{d.Fingerprint}\n再次连接前需要重新配对。",
-            "撤销信任", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(this, I18n.T("ui.revoke_trust_for_pair_again_before", $"{d}", $"{d.Fingerprint}"),
+            I18n.T("ui.revoke"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         DeviceInfo.IsEnabled = PairForm.IsEnabled = false;
         try
         {
             if (desk.Sending && d == Recipient.SelectedItem as Device) desk.Cancel();
             await desk.Forget(d.Fingerprint);
             RefreshDevices();
-            Notice.Text = "已撤销信任";
+            Notice.Text = I18n.T("ui.trust_revoked");
             Save();
         }
         catch (Exception ex) { Notice.Text = ex.Message; }
@@ -274,7 +312,7 @@ public partial class MainWindow : Window
         CancelPair.Visibility = Visibility.Visible;
         CancelPair.IsEnabled = true;
         DeviceInfo.IsEnabled = false;
-        PairState.Text = "正在连接…";
+        PairState.Text = I18n.T("ui.connecting");
         try
         {
             await desk.Pair(listen, listen ? "0.0.0.0:49180" : Target.Text.Trim(), ev =>
@@ -297,11 +335,11 @@ public partial class MainWindow : Window
                 }
                 if (ev.Event == "paired") current = ev.Fingerprint;
             });
-            PairState.Text = "已配对，可在「发送文件」中选择此设备。";
+            PairState.Text = I18n.T("ui.paired_choose_this_device_under_send");
             RefreshDevices(current);
             Save();
         }
-        catch (Exception ex) { PairState.Text = CancelPair.IsEnabled ? ex.Message : "已取消配对"; }
+        catch (Exception ex) { PairState.Text = CancelPair.IsEnabled ? ex.Message : I18n.T("ui.pairing_cancelled"); }
         finally
         {
             pairBind = null;
@@ -317,7 +355,7 @@ public partial class MainWindow : Window
     private void CheckCode(object sender, TextChangedEventArgs e) => Approve.IsEnabled = Peer.SixDigits(Digits.Text);
     private void Confirm(object sender, RoutedEventArgs e)
     {
-        try { peer.Confirm(Digits.Text); PairState.Text = "等待对方确认…"; }
+        try { peer.Confirm(Digits.Text); PairState.Text = I18n.T("ui.waiting_for_confirmation"); }
         catch (Exception ex) { PairState.Text = ex.Message; }
         ClearCode();
     }
@@ -329,8 +367,8 @@ public partial class MainWindow : Window
         peer.Stop("pair");
     }
 
-    private static OpenFolderDialog FolderPicker() => new() { Title = "收件目录" };
-    private static OpenFileDialog FilePicker() => new() { Multiselect = true, Title = "选择发送文件" };
+    private static OpenFolderDialog FolderPicker() => new() { Title = I18n.T("ui.inbox_folder") };
+    private static OpenFileDialog FilePicker() => new() { Multiselect = true, Title = I18n.T("ui.choose_files_3") };
 
     private void PickFolder(object sender, RoutedEventArgs e)
     {
@@ -353,9 +391,9 @@ public partial class MainWindow : Window
     private static string Progress(PeerEvent ev, ProgressBar bar)
     {
         bar.Value = ev.Total > 0 ? (double)ev.Bytes / ev.Total : 0;
-        var rate = ev.Rate > 0 && ev.Eta > 0 ? $"   ·   {ev.Rate / 1048576.0:F1} MiB/s   ·   剩余约 {ev.Eta} 秒" : "";
+        var rate = ev.Rate > 0 && ev.Eta > 0 ? I18n.T("ui.mib_s_about_s_left", $"{ev.Rate / 1048576.0:F1}", $"{ev.Eta}") : "";
         return $"{ev.Bytes:N0} / {ev.Total:N0} B" + rate +
-            (ev.Total == ev.Bytes ? "   ·   等待保存回执" : "");
+            (ev.Total == ev.Bytes ? I18n.T("ui.waiting_for_save_receipt_3") : "");
     }
 
     private async void ToggleInbox(object sender, RoutedEventArgs e)
@@ -371,13 +409,13 @@ public partial class MainWindow : Window
     }
 
     private static string InboxError(string message) => message.Contains("insufficient disk space")
-        ? "本机空间不足，请检查资料目录和收件目录所在磁盘。" : message;
+        ? I18n.T("ui.free_space_for_the_checkpoint_and") : message;
 
     private async Task ReceiveInbox(string bind, Action<IPEndPoint>? listening = null)
     {
         receiving = true;
         stopping = Browse.IsEnabled = false;
-        Receive.Content = "停止收件";
+        Receive.Content = I18n.T("ui.stop_receiving");
         InboxState.Text = "";
         Incoming.Value = 0;
         try
@@ -391,20 +429,20 @@ public partial class MainWindow : Window
                         inboxBind = ev.Address;
                         LocalAddresses();
                         var endpoint = IPEndPoint.Parse(ev.Address);
-                        InboxLight.Text = $"正在收件 · UDP {endpoint.Port}";
+                        InboxLight.Text = I18n.T("ui.receiving_udp", $"{endpoint.Port}");
                         listening?.Invoke(endpoint);
                         break;
                     case "receiving":
                         InboxState.Text = $"{Path.GetFileName(ev.Path)}   ·   {Progress(ev, Incoming)}";
                         break;
                     case "reconfirmed":
-                        InboxState.Text = "已补发保存回执，未新增文件";
+                        InboxState.Text = I18n.T("ui.receipt_confirmed_again_no_new_file");
                         break;
                     case "received":
                         if (NotifyInbox.IsChecked == true)
-                            tray?.ShowBalloonTip(3500, "CrossDevice 已收到文件", "文件已校验并保存。打开收件目录查看。", System.Windows.Forms.ToolTipIcon.Info);
+                            tray?.ShowBalloonTip(3500, I18n.T("ui.crossdevice_received_a_file"), I18n.T("ui.verified_and_saved_open_the_inbox"), System.Windows.Forms.ToolTipIcon.Info);
                         Incoming.Value = 1;
-                        Notice.Text = $"本机已保存   ·   {Path.GetFileName(ev.Path)}   ·   {ev.Bytes:N0} B";
+                        Notice.Text = I18n.T("ui.saved_locally_b", $"{Path.GetFileName(ev.Path)}", $"{ev.Bytes:N0}");
                         InboxState.Text = Notice.Text + "\n" + ev.Fingerprint;
                         Save();
                         break;
@@ -414,15 +452,15 @@ public partial class MainWindow : Window
                 }
             });
         }
-        catch (Exception ex) { InboxState.Text = stopping ? "已停止收件" : InboxError(ex.Message); }
+        catch (Exception ex) { InboxState.Text = stopping ? I18n.T("ui.inbox_stopped") : InboxError(ex.Message); }
         finally
         {
             inboxBind = null;
             Publish("files");
             receiving = false;
-            InboxLight.Text = "已关闭";
-            Listening.Text = "尚未监听";
-            Receive.Content = "开启收件";
+            InboxLight.Text = I18n.T("ui.off");
+            Listening.Text = I18n.T("ui.not_listening");
+            Receive.Content = I18n.T("ui.start_receiving");
             Browse.IsEnabled = Receive.IsEnabled = true;
             Incoming.Value = 0;
         }
@@ -453,7 +491,7 @@ public partial class MainWindow : Window
             e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
         if (files.Any(f => !f.Saved) && target != Recipient.SelectedItem as Device)
         {
-            Notice.Text = "请先处理当前设备的发送队列。";
+            Notice.Text = I18n.T("ui.finish_the_current_queue_first_2");
             return;
         }
         Recipient.SelectedItem = target;
@@ -504,10 +542,10 @@ public partial class MainWindow : Window
     {
         if (History.SelectedItem is not Transfer item || desk.Sending) return;
         var target = Recipient.Items.OfType<Device>().FirstOrDefault(d => d.Fingerprint == item.Fingerprint);
-        if (target == null || !File.Exists(item.Source)) { Notice.Text = "设备已移除或源文件已不存在。"; return; }
+        if (target == null || !File.Exists(item.Source)) { Notice.Text = I18n.T("ui.device_removed_or_source_file_missing"); return; }
         if (files.Any(f => !f.Saved) && target != Recipient.SelectedItem as Device)
         {
-            Notice.Text = "请先处理当前设备的发送队列。";
+            Notice.Text = I18n.T("ui.finish_the_current_queue_first_2");
             return;
         }
         Recipient.SelectedItem = target;
@@ -532,7 +570,7 @@ public partial class MainWindow : Window
         if (fullQueue && batch.Total != null && progress is { Event: "progress", Rate: > 0 })
         {
             long left = files.Where(f => !f.Saved).Sum(f => f.Size ?? 0) - progress.Bytes;
-            if (left > 0) BatchCaption.Text += $" · 队列传输约剩 {(left - 1) / progress.Rate + 1} 秒";
+            if (left > 0) BatchCaption.Text += I18n.T("ui.queue_s", $"{(left - 1) / progress.Rate + 1}");
         }
     }
 
@@ -540,12 +578,12 @@ public partial class MainWindow : Window
     {
         if (pairing)
         {
-            SendState.Text = "请先完成或取消配对。";
+            SendState.Text = I18n.T("ui.finish_or_cancel_pairing_first");
             return;
         }
         if (Recipient.SelectedItem is not Device d || !batch.Any(x => !x.Saved))
         {
-            SendState.Text = "请先选择设备并添加文件。";
+            SendState.Text = I18n.T("ui.choose_a_device_and_add_files");
             return;
         }
         SendForm.IsEnabled = Devices.IsEnabled = PairForm.IsEnabled = DeviceInfo.IsEnabled = false;
@@ -569,12 +607,12 @@ public partial class MainWindow : Window
                 if (ev?.Event == "preparing")
                     SendState.Text = !ev.Delayed ? file.Filename + "   ·   " + file.Status :
                         ev.Phase is "connecting" or "negotiating"
-                            ? "等待超过 5 秒。请检查网络和对方收件箱，或暂停后再继续。"
-                            : "读取较慢。请检查源文件所在磁盘，或暂停后再继续。";
+                            ? I18n.T("ui.still_waiting_check_the_network_and")
+                            : I18n.T("ui.slow_read_check_the_source_drive");
                 if (ev?.Event == "waiting")
                     SendState.Text = ev.Bytes == ev.Total
-                        ? "仍在等待保存回执。重试前请先核对对方收件箱。"
-                        : "发送进度暂未更新。请检查网络和对方收件箱。可以继续等待，或暂停后再继续。";
+                        ? I18n.T("ui.still_waiting_for_a_save_receipt")
+                        : I18n.T("ui.no_new_progress_check_the_network");
                 if (ev?.Event == "progress") SendState.Text = file.Filename + "   ·   " + Progress(ev, Outgoing);
                 if (ev is not null) return;
                 shownStatus = file.Status;
@@ -588,7 +626,7 @@ public partial class MainWindow : Window
             }, files);
             if (settings.Devices.TryGetValue(d.Fingerprint, out var latest) && latest != d)
                 RefreshDevices(d.Fingerprint);
-            Notice.Text = $"对方已保存 {files.Count(f => f.Saved)} / {files.Count} 份文件";
+            Notice.Text = I18n.T("ui.saved_by_peer", $"{files.Count(f => f.Saved)}", $"{files.Count}");
             Save();
         }
         catch (Exception ex) { SendState.Text = ex.Message; }
@@ -599,7 +637,7 @@ public partial class MainWindow : Window
             DeviceInfo.IsEnabled = !pairing;
             Send.Visibility = Visibility.Visible;
             UpdateSuggestion();
-            Send.Content = desk.Paused ? "继续队列" : "发送队列";
+            Send.Content = desk.Paused ? I18n.T("ui.resume_queue") : I18n.T("ui.send_queue");
             PauseSend.Visibility = StopSend.Visibility = Visibility.Collapsed;
         }
     }

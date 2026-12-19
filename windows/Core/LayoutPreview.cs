@@ -47,8 +47,8 @@ public sealed class LayoutPreview
     public readonly record struct Span(double Lo, double Hi, double UsableLo, double UsableHi,
         bool Valid, double Point, bool Lands)
     {
-        public string Hint => !Valid ? "重叠不足短边的 25%，请减小偏移或居中"
-            : $"预计可交接 {UsableLo:P1}–{UsableHi:P1}" + (Lands ? "" : " · 试算点在范围外");
+        public string Hint => !Valid ? I18n.T("ui.overlap_below_of_shorter_edge_reduce_2")
+            : I18n.T("ui.preview_2", $"{UsableLo:P1}", $"{UsableHi:P1}") + (Lands ? "" : I18n.T("ui.point_outside_range"));
     }
 
     public Span Edge(double dead, double position)

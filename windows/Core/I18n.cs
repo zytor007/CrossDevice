@@ -1,0 +1,72 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace CrossDevice;
+
+public static class I18n
+{
+    private static readonly Dictionary<string, Dictionary<string,string>> Messages = ReadMessages();
+    public static readonly string[] Choices = ["system", "zh-CN", "en-US", "qps-ploc"];
+    public static IEnumerable<string> Keys => Messages.Keys;
+    public static string Choice { get; private set; } = "system";
+    public static string Language => Choice == "system"
+        ? (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh" ? "zh-CN" : "en-US") : Choice;
+    public static CultureInfo Culture => CultureInfo.GetCultureInfo(Language == "zh-CN" ? "zh-CN" : "en-US");
+
+    private static Dictionary<string, Dictionary<string,string>> ReadMessages()
+    {
+        using var stream = typeof(I18n).Assembly.GetManifestResourceStream("CrossDevice.messages.json");
+        return JsonSerializer.Deserialize<Dictionary<string, Dictionary<string,string>>>(stream!)!;
+    }
+
+    public static void Load(string profile)
+    {
+        var file = Path.Combine(profile, "language.txt");
+        string? saved = null;
+        try
+        {
+            if (File.Exists(file) && new FileInfo(file).Length < 32)
+                saved = File.ReadAllText(file).Trim();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        Choice = Choices.Contains(saved) ? saved! : "system";
+    }
+
+    public static void Save(string profile, string choice)
+    {
+        if (!Choices.Contains(choice)) throw new ArgumentOutOfRangeException(nameof(choice));
+        Directory.CreateDirectory(profile);
+        var temp = Path.Combine(profile, Path.GetRandomFileName());
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+                stream.Write(Encoding.ASCII.GetBytes(choice + "\n"));
+            File.Move(temp, Path.Combine(profile, "language.txt"), true);
+            Choice = choice;
+        }
+        finally { File.Delete(temp); }
+    }
+
+    public static string Name(string choice) => choice switch
+    {
+        "en-US" => Messages["language.english"][choice],
+        "zh-CN" => Messages["language.chinese"][choice],
+        "qps-ploc" => T("language.test"),
+        _ => T("language.system")
+    };
+
+    public static string T(string key, params string[] values)
+    {
+        if (!Messages.TryGetValue(key, out var pair)) return key;
+        string template = pair.GetValueOrDefault(Language) ?? pair["en-US"];
+        if (Language == "qps-ploc")
+        {
+            var core = template.Trim();
+            if (core.Length > 0)
+                template = template.Replace(core, "⟦" + Regex.Replace(core, "[aeiou]", "$0$0") + "⟧");
+        }
+        return values.Length == 0 ? template : string.Format(Culture, template, values);
+    }
+}

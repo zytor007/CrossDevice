@@ -17,7 +17,7 @@ public partial class MainWindow
         var device = InputDevices.SelectedItem as Device;
         ExchangeScreens.IsChecked = false;
         ScreenSnapshot(null);
-        InputFingerprint.Text = device?.Fingerprint ?? "请先配对设备。";
+        InputFingerprint.Text = device?.Fingerprint ?? I18n.T("ui.pair_a_device_first_4");
         InputAddress.Text = IPEndPoint.TryParse(device?.Address ?? "", out var endpoint)
             ? new IPEndPoint(endpoint.Address, 49182).ToString() : "";
     }
@@ -39,14 +39,14 @@ public partial class MainWindow
         if (current?.Phase != "remote") Marker.Visibility = Visibility.Collapsed;
         InputState.Text = current?.Phase switch
         {
-            "pending" => "等待接收端确认",
-            "remote" => current.Hosting ? "对方正在控制本页协作区，本机编辑即可收回" : "正在控制对方协作区",
-            "local" => "本机控制",
-            "suspended" => "会话已暂停",
-            "withdrawing" => "正在撤回申请…",
-            "deciding" => "正在确认…",
-            null => "会话已结束",
-            _ => "正在连接…"
+            "pending" => I18n.T("ui.awaiting_consent"),
+            "remote" => current.Hosting ? I18n.T("ui.peer_controls_this_area_edit_locally") : I18n.T("ui.controlling_the_peer_area"),
+            "local" => I18n.T("ui.local_control"),
+            "suspended" => I18n.T("ui.session_suspended"),
+            "withdrawing" => I18n.T("ui.withdrawing"),
+            "deciding" => I18n.T("ui.confirming"),
+            null => I18n.T("ui.session_ended"),
+            _ => I18n.T("ui.connecting")
         };
     }
 
@@ -56,7 +56,7 @@ public partial class MainWindow
     private async Task StartInput(bool host)
     {
         if (session != null) return;
-        if (InputDevices.SelectedItem is not Device d) { InputState.Text = "请先配对设备。"; return; }
+        if (InputDevices.SelectedItem is not Device d) { InputState.Text = I18n.T("ui.pair_a_device_first_4"); return; }
         ending = false;
         var screens = ExchangeScreens.IsChecked == true ? displays : null;
         ExchangeScreens.IsChecked = false;
@@ -70,7 +70,7 @@ public partial class MainWindow
             await session.Run(host ? "0.0.0.0:49182" : InputAddress.Text.Trim(), d.Fingerprint, ev =>
             {
                 if (ending || closing) return;
-                if (ev.Event == "listening") InputState.Text = "等待加入   ·   " + LocalEndpoint(ev.Address);
+                if (ev.Event == "listening") InputState.Text = I18n.T("ui.waiting_for_peer_2") + LocalEndpoint(ev.Address);
                 if (ev.Event == "state") ShowInput();
                 if (ev.Event == "screens") ScreenSnapshot(ev);
                 if (ev.Event == "mapped") ShowMapping(ev);

@@ -15,7 +15,7 @@ public partial class MainWindow
     private void SelectClipboardPeer(object sender, SelectionChangedEventArgs e)
     {
         var device = ClipDevices.SelectedItem as Device;
-        ClipFingerprint.Text = device?.Fingerprint ?? "请先配对设备。";
+        ClipFingerprint.Text = device?.Fingerprint ?? I18n.T("ui.pair_a_device_first_4");
         ClipAddress.Text = IPEndPoint.TryParse(device?.Address ?? "", out var endpoint)
             ? new IPEndPoint(endpoint.Address, 49183).ToString() : "";
     }
@@ -34,14 +34,14 @@ public partial class MainWindow
 
     private async Task ShareText(bool receive)
     {
-        if (ClipDevices.SelectedItem is not Device device) { ClipState.Text = "请先配对设备。"; return; }
-        var reason = receive ? "允许此设备覆盖本机剪贴板一次？" : "向此设备发送当前剪贴板文本一次？";
-        if (MessageBox.Show(this, $"{reason}\n{device}\n{device.Fingerprint}\n请确认内容不含敏感信息。",
-            "单次授权", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (ClipDevices.SelectedItem is not Device device) { ClipState.Text = I18n.T("ui.pair_a_device_first_4"); return; }
+        var reason = receive ? I18n.T("ui.allow_this_device_to_replace_your") : I18n.T("ui.send_current_clipboard_text_to_this_2");
+        if (MessageBox.Show(this, I18n.T("ui.check_for_sensitive_information", $"{reason}", $"{device}", $"{device.Fingerprint}"),
+            I18n.T("ui.one_time_permission"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         ClipForm.IsEnabled = false;
         textCancelled = false;
         CancelText.Visibility = Visibility.Visible;
-        ClipState.Text = "正在连接…";
+        ClipState.Text = I18n.T("ui.connecting");
         try
         {
             var sequence = GetClipboardSequenceNumber();
@@ -54,13 +54,13 @@ public partial class MainWindow
                     data.GetDataPresent("CanIncludeInClipboardHistory") ||
                     data.GetDataPresent("CanUploadToCloudClipboard") ||
                     data.GetDataPresent("Clipboard Viewer Ignore"))
-                    throw new InvalidOperationException("只能发送未标记为敏感内容的纯文本。");
+                    throw new InvalidOperationException(I18n.T("ui.only_plain_text_without_a_sensitive"));
                 content = data.GetData(DataFormats.UnicodeText, false) as string;
                 if (content == null || sequence != GetClipboardSequenceNumber())
-                    throw new InvalidOperationException("剪贴板内容已变更，请重新确认。");
+                    throw new InvalidOperationException(I18n.T("ui.clipboard_changed_confirm_again"));
             }
             await peer.ClipboardOnce(device.Fingerprint, receive ? "0.0.0.0:49183" : ClipAddress.Text.Trim(),
-                content, address => ClipState.Text = "等待一次接收   ·   " + LocalEndpoint(address),
+                content, address => ClipState.Text = I18n.T("ui.waiting_to_receive_once_2") + LocalEndpoint(address),
                 text =>
                 {
                     if (!receive || textCancelled || closing || GetClipboardSequenceNumber() != sequence) return false;
@@ -71,11 +71,11 @@ public partial class MainWindow
                     }
                     catch (ExternalException) { return false; }
                 });
-            ClipState.Text = receive ? "已写入本机剪贴板" : "对方已写入剪贴板";
+            ClipState.Text = receive ? I18n.T("ui.applied_locally") : I18n.T("ui.applied_by_peer");
         }
         catch (Exception ex)
         {
-            ClipState.Text = textCancelled ? "本次授权已取消" : ex.Message;
+            ClipState.Text = textCancelled ? I18n.T("ui.permission_cancelled") : ex.Message;
         }
         finally
         {

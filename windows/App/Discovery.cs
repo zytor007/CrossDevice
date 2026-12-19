@@ -32,7 +32,7 @@ public partial class MainWindow
         InboxRoutes.ContextMenu = null;
         var options = NearbyDevice.Inboxes(sightings, d?.Fingerprint);
         InboxRoutes.Visibility = options.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        InboxRoutes.Content = $"附近收件地址 · {options.Length}";
+        InboxRoutes.Content = I18n.T("ui.nearby_addresses", $"{options.Length}");
     }
 
     private void PickRoute(object sender, RoutedEventArgs e)
@@ -92,12 +92,12 @@ public partial class MainWindow
                 if (e.Event == "nearby") ShowNearby(e.Devices ?? []);
             }, "discover");
         }
-        catch (Exception ex) { if (settings.Discovery) Notice.Text = $"搜索不可用，可手动连接。{ex.Message}"; }
+        catch (Exception ex) { if (settings.Discovery) Notice.Text = I18n.T("ui.discovery_unavailable_connect_manually", $"{ex.Message}"); }
         finally
         {
             browsing = false;
             ShowNearby([]);
-            if (settings.Discovery && !closing) ScanHint.Text = "发现已停止，可刷新重试。";
+            if (settings.Discovery && !closing) ScanHint.Text = I18n.T("ui.discovery_stopped_refresh_to_retry");
         }
     }
 
@@ -114,14 +114,14 @@ public partial class MainWindow
         UpdateSuggestion();
         RefreshRoutes(target);
         NearbyRows.Children.Clear();
-        ScanHint.Text = !settings.Discovery ? "开启后在等待配对和收件时广播本机名称及平台。" :
-            items.Length == 0 ? "未发现在线服务，可手动输入地址。" : "局域网广播仅用于查找地址，连接时会验证身份。";
+        ScanHint.Text = !settings.Discovery ? I18n.T("ui.when_enabled_share_name_and_os") :
+            items.Length == 0 ? I18n.T("ui.no_active_services_found_enter_an") : I18n.T("ui.broadcast_finds_addresses_identity_is_verified");
         foreach (var item in items.Take(12))
         {
             var device = desk.Trusted.FirstOrDefault(d => d.Fingerprint == item.Fingerprint);
-            var label = $"{item.Name}   ·   {item.Platform}   ·   {(device == null ? "未配对" : "已配对")}";
-            var button = new Button { Content = label + (item.Service == "pair" ? "   填入配对地址" :
-                device == null ? "   收件在线" : "   发送文件"), ToolTip = string.Join("   ",item.Addresses),
+            var label = $"{item.Name}   ·   {item.Platform}   ·   {(device == null ? I18n.T("ui.unpaired") : I18n.T("ui.paired"))}";
+            var button = new Button { Content = label + (item.Service == "pair" ? I18n.T("ui.use_pairing_address_2") :
+                device == null ? I18n.T("ui.inbox_online_3") : I18n.T("ui.send_files_3")), ToolTip = string.Join("   ",item.Addresses),
                 IsEnabled = item.Service == "pair" || device != null, Margin = new Thickness(0,6,0,0) };
             button.Click += (_, _) =>
             {
@@ -131,7 +131,7 @@ public partial class MainWindow
                 {
                     if (files.Any(f => !f.Saved) && selected != Recipient.SelectedItem as Device)
                     {
-                        Notice.Text = "请先处理当前设备的发送队列。";
+                        Notice.Text = I18n.T("ui.finish_the_current_queue_first_2");
                         return;
                     }
                     Recipient.SelectedItem = selected;
@@ -148,9 +148,9 @@ public partial class MainWindow
     {
         if (Devices.SelectedItem is not Device device) return;
         var state = sightings.Any(x => x.Service == "files" && x.Fingerprint == device.Fingerprint)
-            ? "收件在线" : "未发现收件服务";
+            ? I18n.T("ui.inbox_online") : I18n.T("ui.inbox_not_detected");
         var recent = settings.History.FirstOrDefault(x => x.Fingerprint == device.Fingerprint);
         Fingerprint.Text = device.Name + (settings.Discovery ? "   ·   " + state : "") +
-            (recent == null ? "" : $"   ·   最近活动 {recent.Time.LocalDateTime:MM/dd HH:mm}") + "\n" + device.Fingerprint;
+            (recent == null ? "" : I18n.T("ui.last_active_2", $"{recent.Time.LocalDateTime:MM/dd HH:mm}")) + "\n" + device.Fingerprint;
     }
 }

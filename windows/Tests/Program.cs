@@ -14,6 +14,29 @@ static async Task Failed(Task job)
 }
 static TaskCompletionSource<string> Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+var languages = Directory.CreateTempSubdirectory();
+try
+{
+    foreach (var language in new[] { "zh-CN", "en-US", "qps-ploc" })
+    {
+        I18n.Save(languages.FullName, language);
+        I18n.Load(languages.FullName);
+        Check(I18n.Language == language, "Profile language");
+        Check(I18n.T("ui.items","2","{0} 文件 🦀").Contains("{0} 文件 🦀"), "Literal values");
+        Check(I18n.T("ui.devices").StartsWith('⟦') == (language == "qps-ploc"), "Pseudo expansion");
+        Check(I18n.T("control.expired").Length > 10 && I18n.T("ui.session_ended").Length > 2, "Control labels");
+    }
+    File.WriteAllText(Path.Combine(languages.FullName, "language.txt"), "unknown");
+    I18n.Load(languages.FullName);
+    Check(I18n.Choice == "system", "Safe fallback");
+    I18n.Save(languages.FullName, "zh-CN");
+    foreach (var ev in new [] {new PeerEvent("input"), new PeerEvent("state",Phase:"remote"), new PeerEvent("state",Phase:"pending")})
+        Check(!ev.ExpiresAfter(TimeSpan.FromMilliseconds(749)) && ev.ExpiresAfter(TimeSpan.FromMilliseconds(750)), "Stale input");
+    Check(!new PeerEvent("state",Phase:"local").ExpiresAfter(TimeSpan.FromSeconds(4)), "Always take back");
+    Console.WriteLine("Desktop: localized resources, isolated profile, fallback and stale control guard passed");
+}
+finally { languages.Delete(true); }
+
 var interfaces = new[] { "192.0.2.8", "192.0.2.9" };
 Check(Workspace.ListeningAddress("0.0.0.0:51129", interfaces) == "192.0.2.8:51129   ·   192.0.2.9:51129", "all current interfaces");
 Check(Workspace.ListeningAddress("0.0.0.0:51129", []) == "暂无局域网地址 · UDP 51129", "offline listener");

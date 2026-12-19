@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 
 namespace CrossDevice;
 
@@ -36,27 +37,31 @@ public record PeerEvent(string Event, string Fingerprint = "", string Name = "",
     MonitorSample[]? Screens = null, string Revision = "", string? Side = null, bool Valid = false, bool Estimated = false, string Id = "", ulong Request = 0,
     double[]? Usable = null, bool Delayed = false, bool Reconfirmed = false)
 {
+    public bool ExpiresAfter(TimeSpan delay) =>
+        (Event == "input" || Event == "state" && Phase is "pending" or "remote")
+        && delay >= TimeSpan.FromMilliseconds(750);
+
     public string PreparationStatus()
     {
         string title = Phase switch
         {
-            "scanning" => "正在检查文件",
-            "hashing" => "正在校验源文件",
-            "connecting" => "正在连接对方",
-            "negotiating" => "等待对方确认收件",
-            "verifying" => "正在核对续传数据",
-            _ => "正在准备发送"
+            "scanning" => I18n.T("ui.checking_file"),
+            "hashing" => I18n.T("ui.verifying_source"),
+            "connecting" => I18n.T("ui.connecting_2"),
+            "negotiating" => I18n.T("ui.waiting_for_inbox"),
+            "verifying" => I18n.T("ui.verifying_checkpoint"),
+            _ => I18n.T("ui.preparing")
         };
         return Total > 0 ? $"{title} · {Bytes * 100 / Total}%" : title;
     }
 
     public string LayoutCaption()
     {
-        if (Usable is not { Length: 2 } span) return "重叠不足短边的 25%，边缘未启用。请减小偏移或居中后再保存。";
-        var range = $"可交接 {span[0]:F1}%–{span[1]:F1}%";
+        if (Usable is not { Length: 2 } span) return I18n.T("ui.overlap_below_of_shorter_edge_reduce");
+        var range = I18n.T("ui.usable_edge_2", $"{span[0]:F1}", $"{span[1]:F1}");
         return Entry is { Length: 2 } xy
-            ? $"{range} · 落点 ({xy[0]}, {xy[1]})" + (Estimated ? " · 估算" : "")
-            : $"{range} · 试算点在范围外";
+            ? I18n.T("ui.entry_2", $"{range}", $"{xy[0]}", $"{xy[1]}") + (Estimated ? I18n.T("ui.estimated") : "")
+            : I18n.T("ui.preview_outside_range_2", $"{range}");
     }
 
     public override string ToString() => Event;
@@ -73,8 +78,8 @@ public sealed class Peer(string executable, string profile, string name) : IAsyn
 
     public void Confirm(string digits)
     {
-        if (!SixDigits(digits)) throw new ArgumentException("请输入对方屏幕上的六位数字。");
-        if (!running.TryGetValue("pair", out var p)) throw new InvalidOperationException("配对已结束。");
+        if (!SixDigits(digits)) throw new ArgumentException(I18n.T("ui.enter_the_six_digits_shown_on"));
+        if (!running.TryGetValue("pair", out var p)) throw new InvalidOperationException(I18n.T("ui.pairing_ended"));
         p.StandardInput.WriteLine(digits);
     }
 
@@ -94,9 +99,9 @@ public sealed class Peer(string executable, string profile, string name) : IAsyn
         Action<string> listening, Func<string, bool> apply)
     {
         if (running.ContainsKey("clipboard-listen") || running.ContainsKey("clipboard-send"))
-            throw new InvalidOperationException("请先完成当前剪贴板任务。");
+            throw new InvalidOperationException(I18n.T("ui.finish_the_current_clipboard_task_first"));
         if (payload != null && Encoding.UTF8.GetByteCount(payload) is < 1 or > 4096)
-            throw new ArgumentException("只支持 4 KiB 以内的纯文本。");
+            throw new ArgumentException(I18n.T("ui.only_plain_text_up_to_kib"));
         var op = payload == null ? "clipboard-listen" : "clipboard-send";
         var grant = new { allow_once = fingerprint, text = payload,
             previous = Environment.TickCount64 < until ? digest : "" };
@@ -121,13 +126,13 @@ public sealed class Peer(string executable, string profile, string name) : IAsyn
                 done = true;
             }
         }, op, address, fingerprint);
-        if (!done) throw new IOException("未收到剪贴板写入回执。");
+        if (!done) throw new IOException(I18n.T("ui.no_clipboard_receipt"));
     }
 
     internal void Command(string value)
     {
-        if (value.Any(char.IsControl)) throw new ArgumentException("仅支持一行文字。");
-        if (!running.TryGetValue("control", out var child)) throw new InvalidOperationException("会话已结束。");
+        if (value.Any(char.IsControl)) throw new ArgumentException(I18n.T("ui.only_one_line_is_supported"));
+        if (!running.TryGetValue("control", out var child)) throw new InvalidOperationException(I18n.T("ui.session_ended_2"));
         child.StandardInput.WriteLine(value);
     }
 
@@ -145,6 +150,46 @@ public sealed class Peer(string executable, string profile, string name) : IAsyn
         if (!running.TryGetValue(slot, out var p)) return;
         try { p.StandardInput.Close(); }
         catch (Exception e) when (e is IOException or InvalidOperationException) { }
+    }
+
+    // Drain the control pipe independently of WPF. A stalled dispatcher must
+    // not make queued input look new when it starts reading stdout again.
+    private static async Task<string?> ReadControl(StreamReader reader, Action<PeerEvent> publish)
+    {
+        var pipe = Channel.CreateBounded<(long At, PeerEvent Event)>(256);
+        using var stop = new CancellationTokenSource();
+        var producer = Task.Run(async () =>
+        {
+            try
+            {
+                while (await reader.ReadLineAsync(stop.Token) is { } line)
+                {
+                    var stamp = Stopwatch.GetTimestamp();
+                    var item = JsonSerializer.Deserialize<PeerEvent>(line, Json) ?? throw new InvalidDataException();
+                    if (!pipe.Writer.TryWrite((stamp, item)))
+                        throw new IOException(I18n.T("control.expired"));
+                }
+                pipe.Writer.TryComplete();
+            }
+            catch (Exception error) { pipe.Writer.TryComplete(error); }
+        });
+        string? failure = null;
+        try
+        {
+            await foreach (var (stamp, item) in pipe.Reader.ReadAllAsync())
+            {
+                if (item.ExpiresAfter(Stopwatch.GetElapsedTime(stamp)))
+                    throw new IOException(I18n.T("control.expired"));
+                if (item.Event == "error") failure = item.Message;
+                publish(item);
+            }
+        }
+        finally
+        {
+            stop.Cancel();
+            await producer;
+        }
+        return failure;
     }
 
     public async Task Run(Action<PeerEvent> publish, string operation, params string[] args)
@@ -167,22 +212,24 @@ public sealed class Peer(string executable, string profile, string name) : IAsyn
         foreach (var arg in args) info.ArgumentList.Add(arg);
         info.Environment["CROSSDEVICE_WORKSPACE_STDIN"] = "1";
         using var child = new Process { StartInfo = info };
-        if (!running.TryAdd(slot, child)) throw new InvalidOperationException("该任务正在运行。");
+        if (!running.TryAdd(slot, child)) throw new InvalidOperationException(I18n.T("ui.task_already_running"));
         try
         {
             child.Start();
             try
             {
                 string? error = null;
-                while (await child.StandardOutput.ReadLineAsync() is { } line)
+                if (slot == "control")
+                    error = await ReadControl(child.StandardOutput, publish);
+                else while (await child.StandardOutput.ReadLineAsync() is { } line)
                 {
                     var next = JsonSerializer.Deserialize<PeerEvent>(line, Json)
-                        ?? throw new InvalidDataException("无效事件");
+                        ?? throw new InvalidDataException(I18n.T("ui.invalid_event"));
                     if (next.Event == "error") error = next.Message;
                     publish(next);
                 }
                 await child.WaitForExitAsync();
-                if (child.ExitCode != 0) throw new IOException(error ?? $"cd-peer 退出 ({child.ExitCode})");
+                if (child.ExitCode != 0) throw new IOException(error ?? I18n.T("ui.cd_peer_exited", $"{child.ExitCode}"));
             }
             finally
             {

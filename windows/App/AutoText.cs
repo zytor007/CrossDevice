@@ -14,9 +14,9 @@ public partial class MainWindow
         if (ClipDevices.SelectedItem is not Device device || autoText != null) return;
         var host = sender == HostText;
         var both = BothText.IsChecked == true;
-        var label = $"{device} · {(both ? "双向" : host ? "仅接收" : "仅发送")}";
-        if (MessageBox.Show(this, $"允许自动同步新复制的文本 60 秒？\n{label}\n{device.Fingerprint}\n会读取或覆盖剪贴板。过滤无法识别全部秘密。",
-            "临时同步", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        var label = $"{device} · {(both ? I18n.T("ui.two_way_2") : host ? I18n.T("ui.receive_only") : I18n.T("ui.send_only_2"))}";
+        if (MessageBox.Show(this, I18n.T("ui.sync_new_copies_for_seconds_sync", $"{label}", $"{device.Fingerprint}"),
+            I18n.T("ui.temporary_sync"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         if (closing || !ClipboardPage.IsVisible || ClipDevices.SelectedItem as Device != device) return;
         var session = new TextSync(peer,device.Fingerprint,host,both);
         autoText = session;
@@ -24,7 +24,7 @@ public partial class MainWindow
         uint sequence = 0;
         ClipForm.IsEnabled = false;
         CancelText.Visibility = Visibility.Visible;
-        ClipState.Text = "正在连接…";
+        ClipState.Text = I18n.T("ui.connecting");
         void SessionChanged(object? _, SessionSwitchEventArgs e) => Dispatcher.InvokeAsync(session.Stop);
         void PowerChanged(object? _, PowerModeChangedEventArgs e) => Dispatcher.InvokeAsync(session.Stop);
         bool Apply(string text)
@@ -34,7 +34,7 @@ public partial class MainWindow
             {
                 Clipboard.SetText(text,TextDataFormat.UnicodeText);
                 sequence = GetClipboardSequenceNumber();
-                ClipState.Text = $"{label} · 已接收";
+                ClipState.Text = I18n.T("ui.received_4", $"{label}");
                 return true;
             }
             catch (ExternalException) { return false; }
@@ -55,7 +55,7 @@ public partial class MainWindow
                 if (data.GetData(DataFormats.UnicodeText,false) is string text && sequence == GetClipboardSequenceNumber())
                     session.Changed(text);
             }
-            catch (ExternalException) { ClipState.Text = $"{label} · 已跳过占用中的剪贴板"; }
+            catch (ExternalException) { ClipState.Text = I18n.T("ui.clipboard_busy_skipped", $"{label}"); }
         };
         try
         {
@@ -63,18 +63,18 @@ public partial class MainWindow
             SystemEvents.PowerModeChanged += PowerChanged;
             await session.Run(host ? "0.0.0.0:49183" : ClipAddress.Text.Trim(),Apply,e =>
             {
-                if (e.Event == "listening") ClipState.Text = label + " · 等待连接 " + LocalEndpoint(e.Address);
+                if (e.Event == "listening") ClipState.Text = label + I18n.T("ui.waiting_for_connection_2") + LocalEndpoint(e.Address);
                 if (e.Event == "sync_ready")
                 {
                     sequence = GetClipboardSequenceNumber();
                     timer.Start();
-                    ClipState.Text = label + " · 已连接，仅同步新复制的文本";
+                    ClipState.Text = label + I18n.T("ui.connected_new_copies_only_2");
                 }
-                if (e.Event == "sync_receipt") ClipState.Text = label + (e.Applied ? " · 对方已写入" : " · 对方未应用");
-                if (e.Event == "sync_skipped") ClipState.Text = label + " · 已跳过";
+                if (e.Event == "sync_receipt") ClipState.Text = label + (e.Applied ? I18n.T("ui.applied_by_peer_3") : I18n.T("ui.peer_did_not_apply_2"));
+                if (e.Event == "sync_skipped") ClipState.Text = label + I18n.T("ui.skipped_2");
             });
         }
-        catch (Exception) { ClipState.Text = "同步未完成。"; }
+        catch (Exception) { ClipState.Text = I18n.T("ui.sync_incomplete"); }
         finally
         {
             SystemEvents.SessionSwitch -= SessionChanged;
@@ -83,7 +83,7 @@ public partial class MainWindow
             autoText = null;
             ClipForm.IsEnabled = true;
             CancelText.Visibility = Visibility.Collapsed;
-            ClipState.Text = "自动同步已结束，重连需重新授权。";
+            ClipState.Text = I18n.T("ui.sync_ended_grant_permission_again_to");
         }
     }
 }

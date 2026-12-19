@@ -119,7 +119,7 @@ public sealed class InputSession(Peer peer, bool hosting)
     {
         if (!Sending) return;
         if (Encoding.UTF8.GetByteCount(text) is < 1 or > 4096 || text.Any(char.IsControl))
-            throw new ArgumentException("每次可发送一行，最多 4096 个 UTF-8 字节。");
+            throw new ArgumentException(I18n.T("ui.use_one_line_of_up_to"));
         peer.Command("text " + text);
     }
 

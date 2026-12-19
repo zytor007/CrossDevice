@@ -6,13 +6,13 @@ namespace CrossDevice;
 public sealed record Device(string Fingerprint, string Name = "", string Alias = "", string Address = "", int Side = 2, int Dead = 8, ScreenRoute? Route = null)
 {
     public override string ToString() =>
-        $"{(Alias != "" ? Alias : Name != "" ? Name : "设备")}   ·   {Fingerprint[..Math.Min(10, Fingerprint.Length)]}";
+        $"{(Alias != "" ? Alias : Name != "" ? Name : I18n.T("ui.devices_4"))}   ·   {Fingerprint[..Math.Min(10, Fingerprint.Length)]}";
 }
 
 public record Transfer(string Source, string Filename, string Fingerprint, bool Incoming,
     bool Saved, string Status, DateTimeOffset Time)
 {
-    public override string ToString() => $"{Time.LocalDateTime:MM/dd HH:mm}  ·  {Filename}  ·  {Status}";
+    public override string ToString() => $"{Time.LocalDateTime.ToString("g", I18n.Culture)}  ·  {Filename}  ·  {Status}";
 }
 
 public sealed record PendingFile(string Source, string Filename);
@@ -32,7 +32,7 @@ public sealed class Preferences
         var p = JsonSerializer.Deserialize<Preferences>(File.ReadAllBytes(path));
         if (p is not { Inbox: not null, LocalLabel: not null, Devices: not null, History: not null, Pending: not null }
             || p.Pending.Values.Any(items => items is null || items.Any(f => f is not { Source: not null, Filename: not null })))
-            throw new InvalidDataException("无法读取工作台设置。");
+            throw new InvalidDataException(I18n.T("ui.cannot_read_workspace_settings"));
         return p;
     }
 
@@ -58,7 +58,7 @@ public sealed class Draft(string source, string filename)
 {
     public string Source { get; } = source;
     public string Filename { get; set; } = filename;
-    public string Status { get; set; } = "待发送";
+    public string Status { get; set; } = I18n.T("ui.queued_2");
     public bool Saved { get; set; }
     public long? Size { get; set; }
 
@@ -81,8 +81,8 @@ public readonly record struct BatchProgress(int Saved, int Count, long? Total)
     public static BatchProgress From(IReadOnlyCollection<Draft> files) =>
         new(files.Count(f => f.Saved), files.Count, files.All(f => f.Size.HasValue) ? files.Sum(f => f.Size) : null);
 
-    public string Caption => $"已保存 {Saved}/{Count} 项 · 未保存 {Count - Saved} 项"
-        + (Total is long size ? $" · 共 {size:N0} B" : "");
+    public string Caption => I18n.T("ui.saved_unsaved", $"{Saved}", $"{Count}", $"{Count - Saved}")
+        + (Total is long size ? I18n.T("ui.b_total", $"{size:N0}") : "");
 }
 
 public sealed class Workspace(Peer peer, Preferences settings)
@@ -91,7 +91,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
     {
         var endpoint = IPEndPoint.Parse(bind);
         if (!endpoint.Address.Equals(IPAddress.Any)) return bind;
-        return addresses.Count == 0 ? $"暂无局域网地址 · UDP {endpoint.Port}"
+        return addresses.Count == 0 ? I18n.T("ui.no_lan_address_udp", $"{endpoint.Port}")
             : string.Join("   ·   ", addresses.Select(ip => $"{ip}:{endpoint.Port}"));
     }
 
@@ -114,7 +114,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
                 found.Add(d?.Fingerprint == e.Fingerprint ? d : new Device(e.Fingerprint));
             }
         }, "peers");
-        if (Fingerprint == "") throw new InvalidDataException("未收到本机指纹。");
+        if (Fingerprint == "") throw new InvalidDataException(I18n.T("ui.no_local_fingerprint_received"));
         Trusted = found;
     }
 
@@ -128,7 +128,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
             if (e.Event == "paired") paired = e.Fingerprint;
             update(e);
         }, listen ? "pair-listen" : "pair", address);
-        if (prompt == null || paired != prompt.Fingerprint) throw new InvalidDataException("配对未确认。");
+        if (prompt == null || paired != prompt.Fingerprint) throw new InvalidDataException(I18n.T("ui.pairing_unconfirmed"));
         var device = settings.Devices.GetValueOrDefault(paired) ?? new Device(paired);
         var host = IPEndPoint.Parse(prompt.Address).Address;
         settings.Devices[paired] = device with
@@ -151,7 +151,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
     {
         if (e.Event == "received")
             settings.Record(new(e.Path, Path.GetFileName(e.Path), e.Fingerprint, true, true,
-                $"本机已保存 · {e.Bytes:N0} B", DateTimeOffset.Now));
+                I18n.T("ui.saved_locally_b_2", $"{e.Bytes:N0}"), DateTimeOffset.Now));
         update(e);
     }, "serve", address, settings.Inbox);
 
@@ -170,10 +170,10 @@ public sealed class Workspace(Peer peer, Preferences settings)
         Action<Draft, PeerEvent?> update, IEnumerable<Draft>? queue = null)
     {
         if (Sending || !Trusted.Any(d => d.Fingerprint == target.Fingerprint))
-            throw new InvalidOperationException("请先选择已配对的设备。");
+            throw new InvalidOperationException(I18n.T("ui.choose_a_paired_device_2"));
         if (!IPEndPoint.TryParse(address, out var endpoint) || endpoint.Port == 0 ||
             endpoint.Address.Equals(IPAddress.Any) || endpoint.Address.Equals(IPAddress.IPv6Any))
-            throw new ArgumentException("请填写对方的收件 IP 和端口。");
+            throw new ArgumentException(I18n.T("ui.enter_the_peer_s_inbox_ip"));
         var batch = files.Where(x => !x.Saved).ToArray();
         var all = queue?.ToArray() ?? batch;
         void Remember()
@@ -191,7 +191,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
             {
                 if (cancelled) break;
                 bool canContinue = false;
-                file.Status = "正在检查文件";
+                file.Status = I18n.T("ui.checking_file");
                 update(file, null);
                 try
                 {
@@ -201,36 +201,36 @@ public sealed class Workspace(Peer peer, Preferences settings)
                         if (!file.Saved && e.Event == "preparing")
                             file.Status = e.PreparationStatus();
                         if (!file.Saved && e.Event is "progress" or "waiting")
-                            file.Status = e.Bytes == e.Total ? "等待保存回执" :
-                                e.Event == "waiting" ? "等待传输继续" : "正在发送…";
+                            file.Status = e.Bytes == e.Total ? I18n.T("ui.waiting_for_save_receipt") :
+                                e.Event == "waiting" ? I18n.T("ui.waiting_for_progress") : I18n.T("ui.sending");
                         if (e.Event == "sent" && e.Fingerprint == target.Fingerprint && e.Path == file.Source)
                         {
                             file.Saved = true;
                             file.Size = e.Bytes;
-                            file.Status = (e.Reconfirmed ? "已核实上次保存" : "对方已保存") + $" · {e.Bytes:N0} B";
+                            file.Status = (e.Reconfirmed ? I18n.T("ui.previous_save_confirmed") : I18n.T("ui.saved_by_receiver")) + $" · {e.Bytes:N0} B";
                             var current = settings.Devices.GetValueOrDefault(target.Fingerprint) ?? target;
                             settings.Devices[target.Fingerprint] = current with { Address = address };
                         }
                         update(file, e);
                     }, "send", address, target.Fingerprint, file.Source, "--as", file.Filename);
-                    if (!file.Saved) file.Status = "缺少保存回执，请核对收件箱。";
+                    if (!file.Saved) file.Status = I18n.T("ui.no_save_receipt_check_the_inbox");
                 }
                 catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or JsonException)
                 {
                     canContinue = ex.Message.Contains("already exists") || ex.Message.Contains("invalid file name")
                         || ex.Message.Contains("previously saved file moved or removed");
                     if (!file.Saved)
-                        file.Status = Paused ? "已暂停，继续时将重新核对源文件和设备" : cancelled ? "已取消，请核对收件箱" :
-                            ex.Message.Contains("missing saved receipt") ? "未收到回执。请先核对收件箱，保留原名重试。" :
-                            ex.Message.Contains("previously saved file moved or removed") ? "已保存的文件被移动或删除。请核对后再改名发送。" :
+                        file.Status = Paused ? I18n.T("ui.paused_resume_will_verify_the_source") : cancelled ? I18n.T("ui.cancelled_check_the_inbox") :
+                            ex.Message.Contains("missing saved receipt") ? I18n.T("ui.no_receipt_check_the_inbox_then") :
+                            ex.Message.Contains("previously saved file moved or removed") ? I18n.T("ui.previously_saved_file_moved_or_removed") :
                             ex.Message.Contains("denied") || ex.Message.Contains("trust was revoked") || ex.Message.Contains("pair this peer")
-                                ? "授权已失效，请在两端核对配对状态。" :
+                                ? I18n.T("ui.authorization_lost_check_pairing_on_both") :
                             ex.Message.Contains("connection lost") || ex.Message.Contains("timed out") || ex.Message.Contains("elapsed")
-                                ? "连接已中断。请核对对方收件箱，确认未保存后再恢复发送。" :
-                            ex.Message.Contains("insufficient disk space") ? "对方磁盘空间不足，请为暂存和最终保存预留空间。" :
-                            ex.Message.Contains("source changed") ? "源文件已改变，已阻止续传。请确认后改名发送。" :
-                            ex.Message.Contains("checksum") ? "文件校验失败，未保存。请检查续传任务。" :
-                            ex.Message.Contains("already exists") ? "对方已有同名文件，请改名重试" : ex.Message;
+                                ? I18n.T("ui.connection_interrupted_check_the_inbox_before") :
+                            ex.Message.Contains("insufficient disk space") ? I18n.T("ui.free_space_for_the_checkpoint_and_2") :
+                            ex.Message.Contains("source changed") ? I18n.T("ui.source_changed_resume_blocked_check_and") :
+                            ex.Message.Contains("checksum") ? I18n.T("ui.verification_failed_file_not_saved_check") :
+                            ex.Message.Contains("already exists") ? I18n.T("ui.file_already_exists_on_the_peer") : ex.Message;
                 }
                 settings.Record(new(file.Source, file.Filename, target.Fingerprint, false,
                     file.Saved, file.Status, DateTimeOffset.Now));

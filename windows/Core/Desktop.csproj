@@ -1,1 +1,5 @@
-<Project Sdk="Microsoft.NET.Sdk" />
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="../../locales/messages.json" LogicalName="CrossDevice.messages.json" />
+  </ItemGroup>
+</Project>

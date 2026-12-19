@@ -5,6 +5,9 @@
     MinWidth="800" MinHeight="540" WindowStartupLocation="CenterScreen"
     UseLayoutRounding="True" FontSize="14" Closing="OnClosing" Loaded="Start" Deactivated="TakeControl" PreviewKeyDown="EscapeControl">
   <Window.Resources>
+    <Style TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
     <Style x:Key="Title" TargetType="TextBlock">
       <Setter Property="FontSize" Value="28"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
@@ -71,98 +74,98 @@
         <TextBlock Margin="9,0,0,0" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" Text="CrossDevice"/>
       </StackPanel>
       <StackPanel DockPanel.Dock="Bottom" Margin="22,0,22,26">
-        <TextBlock Text="本机收件箱" Foreground="#B2C4BF" FontSize="12"/>
-        <TextBlock x:Name="InboxLight" Text="已关闭" Foreground="#D6F16A" Margin="0,6,0,22" TextWrapping="Wrap"/>
+        <TextBlock Text="{DynamicResource ui.local_inbox}" Foreground="#B2C4BF" FontSize="12"/>
+        <TextBlock x:Name="InboxLight" Text="{DynamicResource ui.off}" Foreground="#D6F16A" Margin="0,6,0,22" TextWrapping="Wrap"/>
         <Border Background="#354547" Height="1" Margin="0,0,0,20"/>
         <TextBlock x:Name="MyName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" FontSize="16"/>
         <TextBlock x:Name="Ip" Foreground="#B2C4BF" Margin="0,4,0,0" TextWrapping="Wrap"/>
       </StackPanel>
       <ListBox x:Name="Nav" Margin="14,0" Background="Transparent" BorderThickness="0" FontSize="15"
           SelectionChanged="Navigate" ItemContainerStyle="{StaticResource Navigation}" IsEnabled="False">
-        <ListBoxItem Tag="&#xE8B0;">配对设备</ListBoxItem>
-        <ListBoxItem Tag="&#xE724;">发送文件</ListBoxItem>
-        <ListBoxItem Tag="&#xE896;">本机收件箱</ListBoxItem>
-        <ListBoxItem Tag="&#xE81C;">活动记录</ListBoxItem>
-        <ListBoxItem Tag="&#xE77F;">剪贴板</ListBoxItem>
-        <ListBoxItem Tag="&#xE765;">应用内协作</ListBoxItem>
-        <ListBoxItem Tag="&#xE713;">本机资料</ListBoxItem>
+        <ListBoxItem Tag="&#xE8B0;" Content="{DynamicResource ui.devices}"/>
+        <ListBoxItem Tag="&#xE724;" Content="{DynamicResource ui.send}"/>
+        <ListBoxItem Tag="&#xE896;" Content="{DynamicResource ui.inbox}"/>
+        <ListBoxItem Tag="&#xE81C;" Content="{DynamicResource ui.activity}"/>
+        <ListBoxItem Tag="&#xE77F;" Content="{DynamicResource ui.clipboard}"/>
+        <ListBoxItem Tag="&#xE765;" Content="{DynamicResource ui.app_collaboration}"/>
+        <ListBoxItem Tag="&#xE713;" Content="{DynamicResource ui.this_device}"/>
       </ListBox>
     </DockPanel>
 
     <DockPanel Grid.Column="1" Margin="32,26,32,22">
-      <TextBlock DockPanel.Dock="Bottom" x:Name="Notice" Text="正在读取本机身份…" TextWrapping="Wrap" Margin="0,12,0,0"/>
+      <TextBlock DockPanel.Dock="Bottom" x:Name="Notice" Text="{DynamicResource ui.reading_device_identity}" TextWrapping="Wrap" Margin="0,12,0,0"/>
       <ScrollViewer x:Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <Grid Margin="0,0,14,4" x:Name="Pages" MaxWidth="850" VerticalAlignment="Top" IsEnabled="False">
           <StackPanel>
-            <TextBlock Text="配对设备" Style="{StaticResource Title}"/>
-            <TextBlock Style="{StaticResource Hint}" Text="在同一局域网内，一台设备等待，另一台输入配对地址。等待时间为 60 秒。"/>
+            <TextBlock Text="{DynamicResource ui.devices}" Style="{StaticResource Title}"/>
+            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource ui.on_the_same_lan_wait_on}"/>
             <Border Style="{StaticResource Section}">
               <StackPanel>
                 <DockPanel x:Name="PairForm">
-                  <Button DockPanel.Dock="Right" Margin="10,0,0,0" Content="本机等待" Click="WaitHere"/>
-                  <Button DockPanel.Dock="Right" Margin="10,0,0,0" Content="连接对方" Click="Connect" Style="{StaticResource MainAction}"/>
-                  <TextBox x:Name="Target" AutomationProperties.Name="配对地址" ToolTip="例如 192.168.1.20:49180" VerticalContentAlignment="Center"/>
+                  <Button DockPanel.Dock="Right" Margin="10,0,0,0" Content="{DynamicResource ui.wait_to_pair_3}" Click="WaitHere"/>
+                  <Button DockPanel.Dock="Right" Margin="10,0,0,0" Content="{DynamicResource ui.connect}" Click="Connect" Style="{StaticResource MainAction}"/>
+                  <TextBox x:Name="Target" AutomationProperties.Name="{DynamicResource ui.pairing_address_2}" ToolTip="{DynamicResource ui.example_2}" VerticalContentAlignment="Center"/>
                 </DockPanel>
-                <TextBlock x:Name="PairState" Margin="0,10,0,0" Text="对方配对地址示例  192.168.1.20:49180" Style="{StaticResource Hint}"/>
+                <TextBlock x:Name="PairState" Margin="0,10,0,0" Text="{DynamicResource ui.peer_pairing_address_e_g}" Style="{StaticResource Hint}"/>
                 <StackPanel x:Name="Challenge" Visibility="Collapsed">
                   <TextBlock x:Name="Code" FontFamily="Consolas" FontSize="42" FontWeight="Bold" Margin="0,10"/>
-                  <TextBlock Text="核对两端数字并输入对方的六位码。若不一致或来源不明，请取消。" Style="{StaticResource Hint}"/>
+                  <TextBlock Text="{DynamicResource ui.check_both_screens_and_enter_the}" Style="{StaticResource Hint}"/>
                   <DockPanel Margin="0,12">
-                    <Button x:Name="Approve" Content="确认配对" DockPanel.Dock="Right" Margin="10,0,0,0"
+                    <Button x:Name="Approve" Content="{DynamicResource ui.confirm}" DockPanel.Dock="Right" Margin="10,0,0,0"
                         IsEnabled="False" Style="{StaticResource MainAction}" Click="Confirm"/>
-                    <TextBox x:Name="Digits" AutomationProperties.Name="对方的六位码" MaxLength="6" FontSize="18" TextChanged="CheckCode"/>
+                    <TextBox x:Name="Digits" AutomationProperties.Name="{DynamicResource ui.peer_s_six_digits}" MaxLength="6" FontSize="18" TextChanged="CheckCode"/>
                   </DockPanel>
                 </StackPanel>
-                <Button x:Name="CancelPair" Visibility="Collapsed" Content="取消配对" Click="Decline" Margin="0,10,0,0"/>
+                <Button x:Name="CancelPair" Visibility="Collapsed" Content="{DynamicResource ui.cancel_pairing}" Click="Decline" Margin="0,10,0,0"/>
               </StackPanel>
             </Border>
             <DockPanel Margin="0,10,0,6">
-              <Button x:Name="Rescan" DockPanel.Dock="Right" Content="刷新" Click="RefreshNearby"/>
-              <CheckBox x:Name="Scan" VerticalAlignment="Center" Content="附近设备" Click="DiscoveryToggle"/>
+              <Button x:Name="Rescan" DockPanel.Dock="Right" Content="{DynamicResource ui.refresh}" Click="RefreshNearby"/>
+              <CheckBox x:Name="Scan" VerticalAlignment="Center" Content="{DynamicResource ui.nearby_devices}" Click="DiscoveryToggle"/>
             </DockPanel>
             <TextBlock x:Name="ScanHint" Style="{StaticResource Hint}"/>
             <StackPanel x:Name="NearbyRows" Margin="0,0,0,10"/>
             <TextBlock x:Name="Count" Style="{StaticResource Caption}"/>
-            <ListBox x:Name="Devices" AllowDrop="True" DragOver="DragFiles" Drop="DropOnDevice" SelectionChanged="SelectDevice" MaxHeight="180" MinHeight="48" AutomationProperties.Name="已配对设备"/>
+            <ListBox x:Name="Devices" AllowDrop="True" DragOver="DragFiles" Drop="DropOnDevice" SelectionChanged="SelectDevice" MaxHeight="180" MinHeight="48" AutomationProperties.Name="{DynamicResource ui.trusted_devices}"/>
             <StackPanel x:Name="DeviceInfo" Visibility="Collapsed">
               <TextBlock x:Name="Fingerprint" Style="{StaticResource Hint}" Margin="0,8"/>
               <DockPanel>
-                <Button DockPanel.Dock="Right" Content="撤销信任" Margin="10,0,0,0" Click="Forget"/>
-                <Button DockPanel.Dock="Right" Content="保存备注" Margin="10,0,0,0" Click="Rename"/>
-                <TextBox x:Name="Alias" MaxLength="40" AutomationProperties.Name="设备备注"/>
+                <Button DockPanel.Dock="Right" Content="{DynamicResource ui.revoke}" Margin="10,0,0,0" Click="Forget"/>
+                <Button DockPanel.Dock="Right" Content="{DynamicResource ui.save_2}" Margin="10,0,0,0" Click="Rename"/>
+                <TextBox x:Name="Alias" MaxLength="40" AutomationProperties.Name="{DynamicResource ui.device_alias}"/>
               </DockPanel>
             </StackPanel>
           </StackPanel>
 
           <StackPanel Visibility="Collapsed">
-            <TextBlock Style="{StaticResource Title}" Text="发送文件"/>
-            <TextBlock Style="{StaticResource Hint}" Text="逐个发送，每份文件最大 4 GiB。收件端会拒收同名文件。"/>
+            <TextBlock Style="{StaticResource Title}" Text="{DynamicResource ui.send_files_2}"/>
+            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource ui.files_send_one_at_a_time}"/>
             <StackPanel x:Name="SendForm">
-              <TextBlock Style="{StaticResource Caption}" Text="接收设备"/>
-              <ComboBox x:Name="Recipient" SelectionChanged="SelectRecipient" AutomationProperties.Name="接收设备"/>
+              <TextBlock Style="{StaticResource Caption}" Text="{DynamicResource ui.receiver}"/>
+              <ComboBox x:Name="Recipient" SelectionChanged="SelectRecipient" AutomationProperties.Name="{DynamicResource ui.receiver}"/>
               <TextBlock x:Name="RecipientId" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
-              <TextBlock Style="{StaticResource Caption}" Text="对方收件地址"/>
+              <TextBlock Style="{StaticResource Caption}" Text="{DynamicResource ui.remote_inbox}"/>
               <DockPanel>
-                <Button x:Name="RestoreRoute" DockPanel.Dock="Right" Click="RestoreAddress" Content="恢复推荐地址" ToolTip="当前已固定手动地址" Visibility="Collapsed" Margin="8,0,0,0"/>
+                <Button x:Name="RestoreRoute" DockPanel.Dock="Right" Click="RestoreAddress" Content="{DynamicResource ui.use_suggested}" ToolTip="{DynamicResource ui.manual_address_pinned}" Visibility="Collapsed" Margin="8,0,0,0"/>
                 <Button x:Name="InboxRoutes" DockPanel.Dock="Right" Click="PickRoute" Visibility="Collapsed" Margin="8,0,0,0"/>
-                <TextBox x:Name="Destination" AutomationProperties.Name="对方收件地址"/>
+                <TextBox x:Name="Destination" AutomationProperties.Name="{DynamicResource ui.remote_inbox}"/>
               </DockPanel>
               <Border Style="{StaticResource Section}" AllowDrop="True" Drop="DropFiles" DragOver="DragFiles">
                 <StackPanel>
                   <DockPanel>
                     <StackPanel x:Name="Recovery" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
-                      <Button Content="恢复未完成项" Click="RestoreQueue" Margin="0,0,8,0"/>
-                      <Button Content="忽略" Click="DismissQueue" Margin="0,0,8,0"/>
+                      <Button Content="{DynamicResource ui.restore_unfinished}" Click="RestoreQueue" Margin="0,0,8,0"/>
+                      <Button Content="{DynamicResource ui.dismiss}" Click="DismissQueue" Margin="0,0,8,0"/>
                     </StackPanel>
-                    <Button DockPanel.Dock="Right" Content="清空" Click="Clear"/>
-                    <Button DockPanel.Dock="Right" Margin="0,0,8,0" Content="选择文件…" Click="PickFiles"/>
-                    <TextBlock Text="拖文件到此处" VerticalAlignment="Center"/>
+                    <Button DockPanel.Dock="Right" Content="{DynamicResource ui.clear}" Click="Clear"/>
+                    <Button DockPanel.Dock="Right" Margin="0,0,8,0" Content="{DynamicResource ui.choose_files}" Click="PickFiles"/>
+                    <TextBlock Text="{DynamicResource ui.drop_files_here}" VerticalAlignment="Center"/>
                   </DockPanel>
-                  <ListBox x:Name="Queue" Margin="0,12,0,8" MaxHeight="170" MinHeight="45" SelectionChanged="SelectFile" AutomationProperties.Name="发送队列"/>
+                  <ListBox x:Name="Queue" Margin="0,12,0,8" MaxHeight="170" MinHeight="45" SelectionChanged="SelectFile" AutomationProperties.Name="{DynamicResource ui.send_queue}"/>
                   <DockPanel>
-                    <Button x:Name="Retry" DockPanel.Dock="Right" Margin="8,0,0,0" Content="仅发此项" Click="RetryFile"/>
-                    <TextBlock DockPanel.Dock="Left" Text="收件文件名" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <TextBox x:Name="OfferedName" TextChanged="ChangeName" AutomationProperties.Name="收件文件名"/>
+                    <Button x:Name="Retry" DockPanel.Dock="Right" Margin="8,0,0,0" Content="{DynamicResource ui.send_only}" Click="RetryFile"/>
+                    <TextBlock DockPanel.Dock="Left" Text="{DynamicResource ui.destination_name_2}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBox x:Name="OfferedName" TextChanged="ChangeName" AutomationProperties.Name="{DynamicResource ui.destination_name_2}"/>
                   </DockPanel>
                 </StackPanel>
               </Border>
@@ -173,113 +176,113 @@
             </StackPanel>
             <ProgressBar x:Name="Outgoing" Maximum="1" Margin="0,18,0,0"/>
             <TextBlock x:Name="SendState" Margin="0,10" Style="{StaticResource Hint}"/>
-            <Button x:Name="Send" Content="发送队列" Click="SendBatch" Style="{StaticResource MainAction}"/>
-            <Button x:Name="PauseSend" Visibility="Collapsed" Content="暂停队列" Click="PauseBatch" Margin="0,0,0,8"/>
-            <Button x:Name="StopSend" Visibility="Collapsed" Content="取消发送" Click="CancelBatch"/>
+            <Button x:Name="Send" Content="{DynamicResource ui.send_queue}" Click="SendBatch" Style="{StaticResource MainAction}"/>
+            <Button x:Name="PauseSend" Visibility="Collapsed" Content="{DynamicResource ui.pause_queue}" Click="PauseBatch" Margin="0,0,0,8"/>
+            <Button x:Name="StopSend" Visibility="Collapsed" Content="{DynamicResource ui.cancel_sending}" Click="CancelBatch"/>
           </StackPanel>
 
           <StackPanel Visibility="Collapsed">
-            <TextBlock Style="{StaticResource Title}" Text="本机收件箱"/>
-            <TextBlock Style="{StaticResource Hint}" Text="开启后，所有已配对设备都能发来文件。停止收件或退出工作台即可关闭监听。"/>
+            <TextBlock Style="{StaticResource Title}" Text="{DynamicResource ui.local_inbox}"/>
+            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource ui.all_paired_devices_can_send_files}"/>
             <Border Style="{StaticResource Section}">
               <StackPanel>
                 <TextBlock x:Name="Folder" TextWrapping="Wrap" FontSize="16"/>
                 <WrapPanel Margin="0,16,0,0">
-                  <Button x:Name="Browse" Content="更改目录…" Click="PickFolder" Margin="0,0,10,0"/>
-                  <Button Content="打开目录" Click="OpenFolder"/>
+                  <Button x:Name="Browse" Content="{DynamicResource ui.change_folder}" Click="PickFolder" Margin="0,0,10,0"/>
+                  <Button Content="{DynamicResource ui.open_folder}" Click="OpenFolder"/>
                 </WrapPanel>
               </StackPanel>
             </Border>
-            <TextBlock Style="{StaticResource Caption}" Text="收件地址"/>
-            <TextBlock x:Name="Listening" Style="{StaticResource Hint}" Text="尚未监听"/>
-            <Button x:Name="Receive" Margin="0,16,0,0" Content="开启收件" Click="ToggleInbox" Style="{StaticResource MainAction}"/>
+            <TextBlock Style="{StaticResource Caption}" Text="{DynamicResource ui.inbox_address}"/>
+            <TextBlock x:Name="Listening" Style="{StaticResource Hint}" Text="{DynamicResource ui.not_listening}"/>
+            <Button x:Name="Receive" Margin="0,16,0,0" Content="{DynamicResource ui.start_receiving}" Click="ToggleInbox" Style="{StaticResource MainAction}"/>
             <ProgressBar x:Name="Incoming" Margin="0,24,0,0" Maximum="1"/>
             <TextBlock x:Name="InboxState" Style="{StaticResource Hint}" Margin="0,10"/>
           </StackPanel>
 
           <StackPanel Visibility="Collapsed">
-            <TextBlock Style="{StaticResource Title}" Text="活动记录"/>
-            <TextBlock Style="{StaticResource Hint}" Text="只在本机保留最近 100 条收发记录。选中发送记录可重新添加到队列。"/>
+            <TextBlock Style="{StaticResource Title}" Text="{DynamicResource ui.activity}"/>
+            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource ui.the_last_transfers_are_stored_locally}"/>
             <DockPanel Margin="0,14,0,0">
               <ComboBox x:Name="HistoryFilter" DockPanel.Dock="Right" MinWidth="100" SelectionChanged="FilterHistory" Margin="10,0,0,0">
-                <ComboBoxItem Content="全部" IsSelected="True"/>
-                <ComboBoxItem Content="发送"/>
-                <ComboBoxItem Content="接收"/>
+                <ComboBoxItem Content="{DynamicResource ui.all}" IsSelected="True"/>
+                <ComboBoxItem Content="{DynamicResource ui.sent}"/>
+                <ComboBoxItem Content="{DynamicResource ui.received}"/>
               </ComboBox>
-              <TextBox x:Name="HistorySearch" ToolTip="搜索文件、指纹或状态" AutomationProperties.Name="搜索记录" TextChanged="FilterHistory"/>
+              <TextBox x:Name="HistorySearch" ToolTip="{DynamicResource ui.search_file_fingerprint_or_status}" AutomationProperties.Name="{DynamicResource ui.search_history}" TextChanged="FilterHistory"/>
             </DockPanel>
-            <ListBox x:Name="History" Margin="0,20,0,0" MinHeight="100" MaxHeight="360" SelectionChanged="SelectHistory" AutomationProperties.Name="收发记录"/>
+            <ListBox x:Name="History" Margin="0,20,0,0" MinHeight="100" MaxHeight="360" SelectionChanged="SelectHistory" AutomationProperties.Name="{DynamicResource ui.transfer_history}"/>
             <TextBlock x:Name="Details" Style="{StaticResource Hint}" Margin="0,12"/>
-            <Button x:Name="Resend" Click="Requeue" Content="重新添加到队列" IsEnabled="False"/>
+            <Button x:Name="Resend" Click="Requeue" Content="{DynamicResource ui.add_to_queue_again}" IsEnabled="False"/>
           </StackPanel>
 
           <StackPanel Visibility="Collapsed" x:Name="ClipboardPage">
-            <TextBlock Style="{StaticResource Title}" Text="剪贴板"/>
-            <TextBlock Style="{StaticResource Hint}" Text="默认关闭。一次授权仅对指定设备生效，60 秒后过期。只发送 4 KiB 以内的纯文本，请勿传送密码、验证码或其他秘密。"/>
+            <TextBlock Style="{StaticResource Title}" Text="{DynamicResource ui.clipboard}"/>
+            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource ui.off_by_default_each_grant_covers}"/>
             <Border Style="{StaticResource Section}">
               <StackPanel x:Name="ClipForm">
-                <TextBlock Style="{StaticResource Caption}" Text="已配对设备"/>
-                <ComboBox x:Name="ClipDevices" SelectionChanged="SelectClipboardPeer" AutomationProperties.Name="剪贴板设备"/>
+                <TextBlock Style="{StaticResource Caption}" Text="{DynamicResource ui.trusted_devices}"/>
+                <ComboBox x:Name="ClipDevices" SelectionChanged="SelectClipboardPeer" AutomationProperties.Name="{DynamicResource ui.clipboard_device}"/>
                 <TextBlock x:Name="ClipFingerprint" Margin="0,8,0,0" Style="{StaticResource Hint}"/>
-                <TextBlock Style="{StaticResource Caption}" Text="接收端先开启一次接收，发送端填写对方显示的地址。"/>
-                <TextBox x:Name="ClipAddress" AutomationProperties.Name="对方剪贴板地址"/>
+                <TextBlock Style="{StaticResource Caption}" Text="{DynamicResource ui.start_receiving_first_then_enter_that}"/>
+                <TextBox x:Name="ClipAddress" AutomationProperties.Name="{DynamicResource ui.peer_clipboard_address}"/>
                 <WrapPanel Margin="0,20,0,0">
-                  <Button Click="SendText" Style="{StaticResource MainAction}" Content="发送剪贴板文本…"/>
-                  <Button Click="ReceiveText" Margin="12,0,0,0" Content="接收一次…"/>
+                  <Button Click="SendText" Style="{StaticResource MainAction}" Content="{DynamicResource ui.send_text_2}"/>
+                  <Button Click="ReceiveText" Margin="12,0,0,0" Content="{DynamicResource ui.receive_once}"/>
                 </WrapPanel>
-                <TextBlock Text="60 秒自动同步 · 等待端接收，加入端发送。双向需双方勾选。" Style="{StaticResource Hint}" Margin="0,14,0,0"/>
+                <TextBlock Text="{DynamicResource ui.auto_sync_for_seconds_the_host}" Style="{StaticResource Hint}" Margin="0,14,0,0"/>
                 <WrapPanel Margin="0,10,0,0">
-                  <CheckBox x:Name="BothText" Content="双向同步" VerticalAlignment="Center"/>
-                  <Button x:Name="HostText" Click="StartAutoText" Margin="12,0,0,0" Content="等待同步…"/>
-                  <Button Click="StartAutoText" Margin="12,0,0,0" Content="加入同步…"/>
+                  <CheckBox x:Name="BothText" Content="{DynamicResource ui.two_way}" VerticalAlignment="Center"/>
+                  <Button x:Name="HostText" Click="StartAutoText" Margin="12,0,0,0" Content="{DynamicResource ui.host_sync}"/>
+                  <Button Click="StartAutoText" Margin="12,0,0,0" Content="{DynamicResource ui.join_sync}"/>
                 </WrapPanel>
               </StackPanel>
             </Border>
             <TextBlock Margin="0,18,0,12" x:Name="ClipState" Style="{StaticResource Hint}"/>
-            <Button x:Name="CancelText" Click="StopText" Visibility="Collapsed" Content="取消授权"/>
+            <Button x:Name="CancelText" Click="StopText" Visibility="Collapsed" Content="{DynamicResource ui.cancel_permission}"/>
           </StackPanel>
 
           <StackPanel Visibility="Collapsed" x:Name="InputPage">
-            <TextBlock Style="{StaticResource Title}" Text="应用内协作"/>
-            <TextBlock Style="{StaticResource Hint}" Text="接收端逐次确认。只共享本页文字和指针，不会控制其他应用。切换页面将结束会话。"/>
+            <TextBlock Style="{StaticResource Title}" Text="{DynamicResource ui.app_collaboration}"/>
+            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource ui.each_handoff_requires_approval_only_text}"/>
             <Border Style="{StaticResource Section}">
               <StackPanel x:Name="InputForm">
-                <ComboBox x:Name="InputDevices" SelectionChanged="SelectInputPeer" AutomationProperties.Name="协作设备"/>
-                <CheckBox x:Name="ExchangeScreens" Content="仅本次交换显示器位置、尺寸、缩放和旋转" Margin="0,6"/>
+                <ComboBox x:Name="InputDevices" SelectionChanged="SelectInputPeer" AutomationProperties.Name="{DynamicResource ui.collaborate_with}"/>
+                <CheckBox x:Name="ExchangeScreens" Content="{DynamicResource ui.exchange_display_positions_sizes_scaling_and_2}" Margin="0,6"/>
                 <TextBlock x:Name="InputFingerprint" Style="{StaticResource Hint}" Margin="0,6"/>
-                <TextBox x:Name="InputAddress" AutomationProperties.Name="对方协作地址" ToolTip="例如 192.168.1.20:49182"/>
+                <TextBox x:Name="InputAddress" AutomationProperties.Name="{DynamicResource ui.peer_session_address}" ToolTip="{DynamicResource ui.example_3}"/>
                 <WrapPanel Margin="0,16,0,0">
-                  <Button Click="Host" Style="{StaticResource MainAction}" Content="共享本机协作区"/>
-                  <Button Click="Join" Margin="10,0,0,0" Content="加入对方"/>
+                  <Button Click="Host" Style="{StaticResource MainAction}" Content="{DynamicResource ui.host}"/>
+                  <Button Click="Join" Margin="10,0,0,0" Content="{DynamicResource ui.join}"/>
                 </WrapPanel>
               </StackPanel>
             </Border>
-            <TextBlock x:Name="InputState" Style="{StaticResource Caption}" Text="会话已关闭" TextWrapping="Wrap"/>
+            <TextBlock x:Name="InputState" Style="{StaticResource Caption}" Text="{DynamicResource ui.session_off}" TextWrapping="Wrap"/>
             <WrapPanel>
-              <Button x:Name="Request" Content="申请交接" Visibility="Collapsed" Click="RequestControl"/>
-              <Button x:Name="Accept" Content="允许本次交接" Visibility="Collapsed" Click="DecideControl"/>
-              <Button x:Name="Reject" Content="拒绝" Margin="10,0,0,0" Visibility="Collapsed" Click="DecideControl"/>
-              <Button x:Name="Take" Content="本机收回" Visibility="Collapsed" Click="TakeControl"/>
-              <Button x:Name="EndInput" Content="结束会话" Margin="10,0,0,0" Visibility="Collapsed" Click="EndSession"/>
+              <Button x:Name="Request" Content="{DynamicResource ui.request_control}" Visibility="Collapsed" Click="RequestControl"/>
+              <Button x:Name="Accept" Content="{DynamicResource ui.allow_this_request}" Visibility="Collapsed" Click="DecideControl"/>
+              <Button x:Name="Reject" Content="{DynamicResource ui.reject}" Margin="10,0,0,0" Visibility="Collapsed" Click="DecideControl"/>
+              <Button x:Name="Take" Content="{DynamicResource ui.take_back}" Visibility="Collapsed" Click="TakeControl"/>
+              <Button x:Name="EndInput" Content="{DynamicResource ui.end_session}" Margin="10,0,0,0" Visibility="Collapsed" Click="EndSession"/>
             </WrapPanel>
             <TextBox x:Name="Editor" Height="126" Margin="0,12" AcceptsReturn="True" TextWrapping="Wrap"
-                 PreviewKeyDown="TakeControl" PreviewMouseDown="TakeControl" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="协作文字"/>
-            <TextBlock x:Name="EdgeHint" Style="{StaticResource Hint}" Text="指针区 · Esc 立即收回"/>
+                 PreviewKeyDown="TakeControl" PreviewMouseDown="TakeControl" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{DynamicResource ui.shared_text}"/>
+            <TextBlock x:Name="EdgeHint" Style="{StaticResource Hint}" Text="{DynamicResource ui.pointer_area_esc_takes_back_control}"/>
             <Canvas x:Name="Pad" Height="62" Background="#28319684" MouseMove="MovePointer" ClipToBounds="True">
               <Ellipse x:Name="Marker" Width="14" Height="14" Fill="#319684" Visibility="Collapsed"/>
             </Canvas>
             <DockPanel Margin="0,12,0,0">
-              <Button x:Name="SendLine" DockPanel.Dock="Right" Content="发送文字" Click="SendInput" Margin="10,0,0,0" IsEnabled="False"/>
-              <TextBox x:Name="InputLine" AutomationProperties.Name="发给对方的一行文字" IsEnabled="False"/>
+              <Button x:Name="SendLine" DockPanel.Dock="Right" Content="{DynamicResource ui.send_text}" Click="SendInput" Margin="10,0,0,0" IsEnabled="False"/>
+              <TextBox x:Name="InputLine" AutomationProperties.Name="{DynamicResource ui.one_line_to_send}" IsEnabled="False"/>
             </DockPanel>
             <StackPanel x:Name="PreviewBox" Visibility="Collapsed">
-              <TextBlock Style="{StaticResource Caption}" Text="屏幕布局"/>
+              <TextBlock Style="{StaticResource Caption}" Text="{DynamicResource ui.screen_layout}"/>
               <ComboBox x:Name="MonitorList" SelectionChanged="InvalidateSample"/>
               <ComboBox x:Name="RemoteList" Margin="0,6" SelectionChanged="InvalidateSample" Visibility="Collapsed"/>
-              <TextBlock Style="{StaticResource Hint}" x:Name="ScreenMode" Text="未交换布局或对方为旧版，按同尺寸估算。"/>
+              <TextBlock Style="{StaticResource Hint}" x:Name="ScreenMode" Text="{DynamicResource ui.assuming_equal_sizes_layout_unavailable_or}"/>
               <Canvas x:Name="ScreenGrid" Width="420" Height="192" Margin="0,8" ClipToBounds="True">
                 <Border x:Name="LocalTile" CornerRadius="6" Background="#25448187">
-                  <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="LocalTileName" Text="本机" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="LocalTileName" Text="{DynamicResource ui.local}" TextTrimming="CharacterEllipsis"/>
                 </Border>
                 <Border x:Name="RemoteTile" CornerRadius="6" Background="#3152B08C" Cursor="SizeAll"
                         MouseLeftButtonDown="GrabScreen" MouseMove="DragScreen" MouseLeftButtonUp="PositionScreen" LostMouseCapture="ReleaseScreen">
@@ -289,51 +292,53 @@
               </Canvas>
               <WrapPanel VerticalAlignment="Center">
                 <TextBlock VerticalAlignment="Center" Margin="0,0,10,0">
-                  <Run Foreground="#208654">━ 可交接</Run>　<Run Foreground="#BE641F">━ 死区</Run>　<Run Foreground="#808080">━ 未重叠</Run>　<Run Foreground="#3385EF">● 预计落点</Run>
+                  <Run Foreground="#208654" Text="{DynamicResource ui.usable}"/>　<Run Foreground="#BE641F" Text="{DynamicResource ui.dead_zone_2}"/>　<Run Foreground="#808080" Text="{DynamicResource ui.no_overlap}"/>　<Run Foreground="#3385EF" Text="{DynamicResource ui.entry_3}"/>
                 </TextBlock>
-                <Button Click="CenterScreen" Content="居中" Margin="0,0,8,0"/>
-                <Button Click="ResetScreen" Content="恢复默认"/>
+                <Button Click="CenterScreen" Content="{DynamicResource ui.center}" Margin="0,0,8,0"/>
+                <Button Click="ResetScreen" Content="{DynamicResource ui.reset}"/>
               </WrapPanel>
               <TextBlock x:Name="PreviewRange" Style="{StaticResource Hint}"/>
               <WrapPanel>
                 <ComboBox x:Name="ScreenSide" MinWidth="88" SelectionChanged="InvalidateSample">
-                  <ComboBoxItem Content="左侧"/><ComboBoxItem Content="上方"/><ComboBoxItem Content="右侧"/><ComboBoxItem Content="下方"/>
+                  <ComboBoxItem Content="{DynamicResource ui.left}"/><ComboBoxItem Content="{DynamicResource ui.above}"/><ComboBoxItem Content="{DynamicResource ui.right}"/><ComboBoxItem Content="{DynamicResource ui.below}"/>
                 </ComboBox>
-                <TextBlock Margin="12,5" Text="偏移 %"/>
+                <TextBlock Margin="12,5" Text="{DynamicResource ui.offset}"/>
                 <Slider x:Name="ScreenOffset" Width="100" Minimum="-100" Maximum="100" IsSnapToTickEnabled="True" AutoToolTipPlacement="TopLeft" ValueChanged="InvalidateSample"/>
-                <TextBlock Margin="12,5" Text="两端死区 %"/>
+                <TextBlock Margin="12,5" Text="{DynamicResource ui.dead_zone}"/>
                 <Slider x:Name="DeadZone" Width="90" Maximum="40" AutoToolTipPlacement="TopLeft" IsSnapToTickEnabled="True" ValueChanged="InvalidateSample"/>
-                <TextBlock Margin="12,5" Text="试算点 %"/>
+                <TextBlock Margin="12,5" Text="{DynamicResource ui.point}"/>
                 <Slider x:Name="AlongEdge" Width="110" Maximum="100" Value="50" AutoToolTipPlacement="TopLeft" IsSnapToTickEnabled="True" ValueChanged="InvalidateSample"/>
-                <Button Margin="10,0" Click="PreviewEdge" Content="保存并预览"/>
-                <Button Click="DisableEdge" Content="停用边缘"/>
+                <Button Margin="10,0" Click="PreviewEdge" Content="{DynamicResource ui.save_preview}"/>
+                <Button Click="DisableEdge" Content="{DynamicResource ui.disable_edge}"/>
               </WrapPanel>
               <TextBlock x:Name="LayoutHint" Style="{StaticResource Hint}"/>
             </StackPanel>
           </StackPanel>
 
           <StackPanel Visibility="Collapsed">
-            <TextBlock Style="{StaticResource Title}" Text="本机资料"/>
-            <TextBlock Style="{StaticResource Caption}" Text="证书名称与指纹"/>
+            <TextBlock Style="{StaticResource Title}" Text="{DynamicResource ui.this_device}"/>
+            <TextBlock Style="{StaticResource Caption}" Text="{DynamicResource language.title}"/>
+            <ComboBox x:Name="LanguagePicker" HorizontalAlignment="Left" MinWidth="220" SelectionChanged="ChangeLanguage" AutomationProperties.Name="{DynamicResource language.title}"/>
+            <TextBlock Style="{StaticResource Caption}" Text="{DynamicResource ui.certificate_name_and_fingerprint}"/>
             <TextBox x:Name="Identity" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0" Background="Transparent"/>
-            <TextBlock Style="{StaticResource Caption}" Text="本次运行"/>
-            <CheckBox x:Name="TrayMode" Content="关窗后在系统托盘保留文件收发" Checked="RefreshTray" Unchecked="RefreshTray"/>
-            <CheckBox x:Name="NotifyInbox" Content="收到文件后通知我（隐藏文件名）" Checked="RefreshTray" Unchecked="RefreshTray" Margin="0,6"/>
-            <TextBlock Style="{StaticResource Hint}" Text="隐藏时停止配对、剪贴板和协作。双击托盘图标恢复，右键菜单可退出。"/>
-            <TextBlock Style="{StaticResource Caption}" Text="续传检查点"/>
-            <TextBlock Style="{StaticResource Hint}" Text="仅清理本地进度。源文件和已保存文件会保留。"/>
+            <TextBlock Style="{StaticResource Caption}" Text="{DynamicResource ui.this_session}"/>
+            <CheckBox x:Name="TrayMode" Content="{DynamicResource ui.keep_transfers_running_in_the_tray}" Checked="RefreshTray" Unchecked="RefreshTray"/>
+            <CheckBox x:Name="NotifyInbox" Content="{DynamicResource ui.notify_me_when_files_arrive_hide}" Checked="RefreshTray" Unchecked="RefreshTray" Margin="0,6"/>
+            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource ui.hiding_stops_pairing_clipboard_and_collaboration}"/>
+            <TextBlock Style="{StaticResource Caption}" Text="{DynamicResource ui.transfer_checkpoints}"/>
+            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource ui.clear_local_progress_only_original_and}"/>
             <WrapPanel Margin="0,8">
-              <Button Content="查看检查点" Click="LoadCheckpoints"/>
+              <Button Content="{DynamicResource ui.check}" Click="LoadCheckpoints"/>
               <ComboBox x:Name="CheckpointList" DisplayMemberPath="Label" MinWidth="220" Margin="10,0"/>
-              <Button Content="清理所选项" Click="DiscardCheckpoint"/>
+              <Button Content="{DynamicResource ui.clear_selected}" Click="DiscardCheckpoint"/>
             </WrapPanel>
             <TextBlock x:Name="CheckpointHint" Style="{StaticResource Hint}"/>
-            <TextBlock Style="{StaticResource Caption}" Text="本机显示名"/>
+            <TextBlock Style="{StaticResource Caption}" Text="{DynamicResource ui.local_display_name}"/>
             <DockPanel>
-              <Button DockPanel.Dock="Right" Content="保存" Click="SetLabel" Margin="12,0,0,0"/>
-              <TextBox x:Name="LocalName" MaxLength="40" AutomationProperties.Name="本机显示名"/>
+              <Button DockPanel.Dock="Right" Content="{DynamicResource ui.save}" Click="SetLabel" Margin="12,0,0,0"/>
+              <TextBox x:Name="LocalName" MaxLength="40" AutomationProperties.Name="{DynamicResource ui.local_display_name}"/>
             </DockPanel>
-            <TextBlock Style="{StaticResource Hint}" Margin="0,12" Text="只更改本机界面显示。证书名称、指纹和配对记录保持不变。"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,12" Text="{DynamicResource ui.only_the_local_display_changes_certificate}"/>
           </StackPanel>
         </Grid>
       </ScrollViewer>

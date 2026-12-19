@@ -37,14 +37,14 @@ public partial class MainWindow
         try
         {
             var menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("显示工作台", null, (_, _) => RestoreWindow());
-            menu.Items.Add("打开收件目录", null, (_, _) => OpenFolder(this, new RoutedEventArgs()));
-            var stop = menu.Items.Add("停止收件", null, (_, _) =>
+            menu.Items.Add(I18n.T("ui.show_workspace"), null, (_, _) => RestoreWindow());
+            menu.Items.Add(I18n.T("ui.open_inbox_folder"), null, (_, _) => OpenFolder(this, new RoutedEventArgs()));
+            var stop = menu.Items.Add(I18n.T("ui.stop_receiving"), null, (_, _) =>
             {
                 if (receiving && !stopping) ToggleInbox(this, new RoutedEventArgs());
             });
             menu.Opening += (_, _) => stop.Enabled = receiving && !stopping;
-            menu.Items.Add("退出 CrossDevice", null, (_, _) => { exitRequested = true; Close(); });
+            menu.Items.Add(I18n.T("ui.quit_crossdevice"), null, (_, _) => { exitRequested = true; Close(); });
             tray = new Forms.NotifyIcon { ContextMenuStrip = menu, Text = "CrossDevice" };
             using var icon = Application.GetResourceStream(new Uri("pack://application:,,,/CrossDevice.ico")).Stream;
             using var resource = new System.Drawing.Icon(icon);
@@ -59,7 +59,7 @@ public partial class MainWindow
             trayFailed = true;
             TrayMode.IsChecked = NotifyInbox.IsChecked = false;
             trayFailed = false;
-            Notice.Text = "系统托盘不可用。 " + error.Message;
+            Notice.Text = I18n.T("ui.system_tray_unavailable") + error.Message;
         }
     }
 }

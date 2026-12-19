@@ -48,7 +48,7 @@ public partial class App : Application
         instance = new Mutex(true, @"Local\CrossDevice.Desktop", out var first);
         if (!first)
         {
-            MessageBox.Show("CrossDevice 已在运行。", "CrossDevice");
+            MessageBox.Show(I18n.T("ui.crossdevice_is_already_running"), "CrossDevice");
             Shutdown();
             return;
         }
@@ -60,7 +60,7 @@ public partial class App : Application
         }
         catch (Exception error)
         {
-            MessageBox.Show(error.Message, "无法启动 CrossDevice", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(error.Message, I18n.T("ui.cannot_start_crossdevice"), MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }
