@@ -35,10 +35,16 @@ struct CrossDeviceApp: App {
     var body: some Scene {
         Window("CrossDevice", id: "workspace") {
             DeskView(desk: desk)
-                .environment(\.locale, Locale(identifier: "zh_CN"))
+                .environment(\.locale, L10n.locale)
                 .onAppear { delegate.workspace = desk }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
                     desk.screensChanged()
+                }
+                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in
+                    desk.background()
+                }
+                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidResignActiveNotification)) { _ in
+                    desk.background()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     desk.refresh()
@@ -47,13 +53,13 @@ struct CrossDeviceApp: App {
         .defaultSize(width: 1000, height: 650)
         .windowResizability(.contentMinSize)
         .commands {
-            CommandMenu("协作") {
-                Button("工作台") { desk.page = .home }.keyboardShortcut("1")
-                Button("配对设备") { desk.page = .devices }.keyboardShortcut("2")
-                Button("活动记录") { desk.page = .activity }.keyboardShortcut("3")
+            CommandMenu(L("ui.collaboration_2")) {
+                Button(L("ui.workspace")) { desk.page = .home }.keyboardShortcut("1")
+                Button(L("ui.devices")) { desk.page = .devices }.keyboardShortcut("2")
+                Button(L("ui.activity")) { desk.page = .activity }.keyboardShortcut("3")
                 Divider()
-                Button("配对新设备…") { desk.open(.pair) }.keyboardShortcut("n")
-                Button("刷新设备") { desk.refresh() }.keyboardShortcut("r")
+                Button(L("ui.pair_new_device")) { desk.open(.pair) }.keyboardShortcut("n")
+                Button(L("ui.refresh_devices")) { desk.refresh() }.keyboardShortcut("r")
             }
         }
         MenuBarExtra("CrossDevice", systemImage: "rectangle.connected.to.line.below", isInserted: $desk.menuEnabled) {
@@ -68,17 +74,17 @@ private struct InboxMenu: View {
 
     var body: some View {
         let running = desk.runs[.inbox]?.active == true
-        Text(running ? "正在收件 · 已收 \(desk.runs[.inbox]?.receivedCount ?? 0) 份" : "收件箱已关闭")
-        Button("显示工作台") {
+        Text(running ? L("ui.inbox_on_received", "\(desk.runs[.inbox]?.receivedCount ?? 0)") : L("ui.inbox_off_2"))
+        Button(L("ui.show_workspace")) {
             openWindow(id: "workspace")
             NSApp.activate(ignoringOtherApps: true)
         }
-        Button("打开收件目录") { NSWorkspace.shared.open(desk.inboxURL) }
+        Button(L("ui.open_inbox_folder")) { NSWorkspace.shared.open(desk.inboxURL) }
             .disabled(!FileManager.default.fileExists(atPath: desk.inboxURL.path))
         if running {
-            Button("停止收件") { desk.stop(.inbox) }
+            Button(L("ui.stop_receiving")) { desk.stop(.inbox) }
         }
         Divider()
-        Button("退出 CrossDevice") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
+        Button(L("ui.quit_crossdevice")) { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
     }
 }

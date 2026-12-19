@@ -39,7 +39,7 @@ final class Workspace: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, self.noticeRequest == token, !granted else { return }
                 self.notifyInbox = false
-                self.problem = "系统未允许通知。可在系统设置中为 CrossDevice 开启通知。"
+                self.problem = L("ui.notifications_disabled_enable_them_for_crossdevice")
             }
         }
     }
@@ -53,8 +53,8 @@ final class Workspace: ObservableObject {
     private func receivedNotice() {
         guard notifyInbox else { return }
         let content = UNMutableNotificationContent()
-        content.title = "CrossDevice 已收到文件"
-        content.body = "文件已校验并保存。打开收件目录查看。"
+        content.title = L("ui.crossdevice_received_a_file")
+        content.body = L("ui.verified_and_saved_open_the_inbox")
         let request = UNNotificationRequest(identifier: "inbox", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { _ in }
     }
@@ -64,6 +64,15 @@ final class Workspace: ObservableObject {
     @Published var draft: [SendItem] = []
     @Published var joining = false
     private var selectedPairAddress = ""
+    @Published private(set) var languageChoice = "system"
+
+    func changeLanguage(_ value: String) {
+        do {
+            try L10n.save(value, profile: profile)
+            languageChoice = L10n.choice
+        } catch { problem = L("language.write_failed") }
+    }
+
     @Published private(set) var profile: URL
     @Published private(set) var name: String
     @Published private(set) var identity = ""
@@ -92,6 +101,8 @@ final class Workspace: ObservableObject {
     private var shuttingDown = false
 
     init(profile: URL, name: String, executable: URL) {
+        L10n.load(profile)
+        languageChoice = L10n.choice
         self.profile = profile.standardizedFileURL
         self.executable = executable
         self.name = name
@@ -180,22 +191,22 @@ final class Workspace: ObservableObject {
         do { store = try readStore() }
         catch {
             store = DeskStorage()
-            problem = "无法读取工作台记录。可在「本机资料」中打开目录检查 workspace.json。"
+            problem = L("ui.cannot_read_workspace_data_check_workspace")
         }
     }
     private func editStore(_ change: (inout DeskStorage) -> Void) {
         // Read under the same lock as the atomic replacement. Separate windows
         // sharing a profile can complete transfers and revoke peers concurrently.
         let lock = Darwin.open(profile.appendingPathComponent(".workspace.lock").path, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
-        guard lock >= 0 else { problem = "无法写入资料目录。"; return }
+        guard lock >= 0 else { problem = L("ui.cannot_write_to_the_profile_folder"); return }
         defer { Darwin.close(lock) }
-        guard flock(lock, LOCK_EX) == 0 else { problem = "无法锁定工作台记录。"; return }
+        guard flock(lock, LOCK_EX) == 0 else { problem = L("ui.cannot_lock_workspace_data"); return }
         do {
             var latest = try readStore()
             change(&latest)
             try JSONEncoder().encode(latest).write(to: metadata, options: .atomic)
             store = latest
-        } catch { problem = "工作台记录未能保存。\(error.localizedDescription)" }
+        } catch { problem = L("ui.cannot_save_workspace_data", "\(error.localizedDescription)") }
     }
     private func record(_ entry: Activity, updating: (inout DeskStorage) -> Void = { _ in }) {
         editStore { latest in
@@ -219,7 +230,7 @@ final class Workspace: ObservableObject {
                 runs[.note]?.mapRequest = run.mapRequest + 1
                 runs[.note]?.mappingPending = true
                 runs[.note]?.mapping = nil
-            } catch { problem = "会话已结束，请重新连接。"; return }
+            } catch { problem = L("ui.session_ended_reconnect"); return }
         }
         editStore { $0.devices[peer, default: DeviceInfo()].route = route }
     }
@@ -227,7 +238,7 @@ final class Workspace: ObservableObject {
     func screensChanged() {
         if let run = runs[.note], run.active, !run.localScreens.isEmpty, run.localScreens != ScreenSample.current() {
             stop(.note)
-            problem = "显示器布局已变化，请重新连接便笺并确认布局。"
+            problem = L("ui.displays_changed_reconnect_to_the_note")
         }
     }
 
@@ -250,7 +261,7 @@ final class Workspace: ObservableObject {
     func switchProfile(_ url: URL, onSuccess: @escaping () -> Void = {}) {
         guard !busy, !refreshing, forgetting == nil else { return }
         guard FileManager.default.fileExists(atPath: url.appendingPathComponent("identity.json").path) else {
-            problem = "请选择包含 identity.json 的设备资料目录。"
+            problem = L("ui.choose_a_profile_containing_identity_json")
             return
         }
         refresh(candidate: url.standardizedFileURL, onSuccess: onSuccess)
@@ -281,11 +292,13 @@ final class Workspace: ObservableObject {
                 if code == 0 && !fingerprint.isEmpty {
                     if let candidate {
                         guard !self.busy, self.forgetting == nil, self.sheet == nil else {
-                            self.problem = "正在协作，未切换设备资料。请结束操作后重试。"
+                            self.problem = L("ui.end_active_sessions_before_switching_profiles")
                             return
                         }
                         self.nearby.stop()
                         self.profile = candidate
+                        L10n.load(candidate)
+                        self.languageChoice = L10n.choice
                         self.runs = [:]
                         self.draft = []
                         self.afterPairing = nil
@@ -301,13 +314,13 @@ final class Workspace: ObservableObject {
                     self.peers = found.sorted { self.label($0).localizedStandardCompare(self.label($1)) == .orderedAscending }
                 } else {
                     if candidate == nil { self.identity = ""; self.peers = [] }
-                    self.problem = (candidate == nil ? "" : "未切换资料。") + errorAdvice(reason, action: nil)
+                    self.problem = (candidate == nil ? "" : L("ui.profile_unchanged")) + errorAdvice(reason, action: nil)
                 }
                 if self.refreshAgain { self.refreshAgain = false; self.refresh() }
             }
         } catch {
             refreshing = false
-            problem = "无法启动 cd-peer。\(error.localizedDescription)"
+            problem = L("ui.cannot_start_cd_peer", "\(error.localizedDescription)")
         }
     }
     func forget(_ peer: String) {
@@ -326,7 +339,7 @@ final class Workspace: ObservableObject {
                 if code == 0 {
                     for flow in [Flow.send, .note] where self.runs[flow]?.peer == peer { self.stop(flow) }
                     self.peers.removeAll { $0 == peer }
-                    self.record(Activity(kind: .pairing, title: "已移除设备", detail: peerName)) { latest in
+                    self.record(Activity(kind: .pairing, title: L("ui.device_removed"), detail: peerName)) { latest in
                         latest.devices.removeValue(forKey: peer)
                         if latest.selectedPeer == peer { latest.selectedPeer = nil }
                     }
@@ -351,32 +364,32 @@ final class Workspace: ObservableObject {
     func start(_ action: Action, address: String, peer: String = "", path: URL? = nil,
                attachments: Bool = false, exchangeScreens: Bool = false, files: [SendItem] = []) -> String? {
         let flow = action.flow
-        guard !identity.isEmpty else { return "本机身份尚未就绪，请返回工作台刷新。" }
-        guard !shuttingDown, runs[flow]?.active != true else { return "此操作正在进行。" }
+        guard !identity.isEmpty else { return L("ui.device_identity_unavailable_refresh_the_workspace") }
+        guard !shuttingDown, runs[flow]?.active != true else { return L("ui.already_running") }
         guard let endpoint = Endpoint(address), action.listening || endpoint.isDestination else {
-            return "请输入有效的 IP 地址和端口，如 192.168.1.12:\(flow.port)。"
+            return L("ui.enter_a_valid_ip_address_and", "\(flow.port)")
         }
         if [.send, .noteHost, .noteJoin].contains(action), !peers.contains(peer) || forgetting == peer {
-            return "请先选择一台已配对设备。"
+            return L("ui.choose_a_paired_device")
         }
         let addr = endpoint.string
         var run = DeskRun(action: action, endpoint: addr, peer: peer, path: path)
         run.attachments = attachments
-        run.title = action.listening ? "正在启动" : "正在连接对方"
+        run.title = action.listening ? L("ui.starting") : L("ui.connecting_2")
         run.detail = action.listening ? "" : addr
         var args: [String]
         switch action {
         case .pairHost: args = ["pair-listen", addr]
         case .pairJoin: args = ["pair", addr]
         case .inbox:
-            guard let path else { return "请选择接收文件的目录。" }
+            guard let path else { return L("ui.choose_an_inbox_folder") }
             if path.resolvingSymlinksInPath().path == profile.resolvingSymlinksInPath().path {
-                return "请选择独立于设备资料目录的收件箱。"
+                return L("ui.choose_an_inbox_outside_the_device")
             }
             args = ["serve", addr, path.path]
         case .send:
             run.items = files.isEmpty ? (path.map { [SendItem($0)] } ?? []) : files.unsaved
-            guard !run.items.isEmpty else { return "请选择要发送的文件。" }
+            guard !run.items.isEmpty else { return L("ui.choose_files_to_send_2") }
             for item in run.items {
                 if let advice = item.validation { return "「\(item.name)」\(advice)" }
             }
@@ -385,19 +398,19 @@ final class Workspace: ObservableObject {
             sendNext(run)
             return nil
         case .noteHost:
-            guard let path else { return "请选择或新建一份 UTF-8 文本便笺。" }
+            guard let path else { return L("ui.choose_or_create_a_utf_text") }
             if path.deletingLastPathComponent().resolvingSymlinksInPath().path == profile.resolvingSymlinksInPath().path {
-                return "请将便笺保存在设备资料目录以外的位置。"
+                return L("ui.save_the_note_outside_the_device")
             }
             if FileManager.default.fileExists(atPath: path.path) {
                 guard (try? path.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
                       FileManager.default.isWritableFile(atPath: path.path),
-                      let handle = try? FileHandle(forReadingFrom: path) else { return "请选择可读写的纯文本文件。" }
+                      let handle = try? FileHandle(forReadingFrom: path) else { return L("ui.choose_a_readable_writable_text_file") }
                 defer { try? handle.close() }
                 guard let data = try? handle.read(upToCount: 8192) ?? Data(),
                       !data.contains(0), (0...min(3, data.count)).contains(where: { count in
                           String(data: data.dropLast(count), encoding: .utf8) != nil && (count == 0 || data.count == 8192)
-                      }) else { return "便笺需要使用 UTF-8 编码的纯文本。请检查文件格式。" }
+                      }) else { return L("ui.notes_require_utf_plain_text_check") }
             }
             args = ["control-listen", addr, peer, "--editor", path.path] + (attachments ? ["--inbox", inboxURL.path] : [])
         case .noteJoin: args = ["control", addr, peer, "--pad"]
@@ -405,7 +418,7 @@ final class Workspace: ObservableObject {
         if flow == .note && exchangeScreens {
             run.localScreens = ScreenSample.current()
             guard !run.localScreens.isEmpty, let data = try? JSONEncoder().encode(run.localScreens) else {
-                return "无法读取显示器，请取消布局交换后重试。"
+                return L("ui.cannot_read_displays_turn_off_layout")
             }
             args += ["--screens", String(decoding: data, as: UTF8.self)]
         }
@@ -424,7 +437,7 @@ final class Workspace: ObservableObject {
         run.total = nil
         run.diagnostic = ""
         run.receipt = false
-        run.title = "正在检查文件"
+        run.title = L("ui.checking_file")
         run.detail = file.name
         var args = ["send", run.endpoint, run.peer, file.url.path]
         if file.name != file.url.lastPathComponent { args += ["--as", file.name] }
@@ -450,16 +463,16 @@ final class Workspace: ObservableObject {
         do {
             try processes[.pair]?.answer(value)
             run.answered = true
-            run.title = "等待双方确认"
+            run.title = L("ui.waiting_for_both_confirmations")
             runs[.pair] = run
-        } catch { problem = "配对窗口已关闭，请重新配对。" }
+        } catch { problem = L("ui.pairing_window_closed_pair_again") }
     }
     func stop(_ flow: Flow, pause: Bool = false) {
         guard var run = runs[flow], run.active, !run.stopping,
               !run.receipt || (flow == .send && run.index + 1 < run.items.count) else { return }
         run.paused = pause && flow == .send
         run.stopping = true
-        run.title = "正在结束"
+        run.title = L("ui.ending")
         runs[flow] = run
         if flow == .pair, run.code != nil, !run.answered {
             do { try processes[flow]?.answer(""); return } catch {}
@@ -481,9 +494,20 @@ final class Workspace: ObservableObject {
 
     private func handle(_ event: PeerEvent, flow: Flow, id: UUID) {
         guard var run = runs[flow], run.id == id else { return }
+        if flow == .note, ["input", "state", "local_expiry"].contains(event.event) {
+            guard !run.stopping else { return }
+            if event.event == "local_expiry" {
+                stop(.note)
+                runs[flow]?.mapping = nil
+                runs[flow]?.remoteScreens = []
+                runs[flow]?.phase = nil
+                problem = L("control.expired")
+                return
+            }
+        }
         run.sendRate = event.event == "progress" ? event.rate : nil
         if let rate = event.rate, rate > 0, let eta = event.eta, eta > 0 {
-            run.speed = " · \(byteLabel(rate))/s · 剩余约 \(eta) 秒"
+            run.speed = L("ui.s_about_s_left", "\(byteLabel(rate))", "\(eta)")
         } else { run.speed = "" }
         switch event.event {
         case "listening":
@@ -491,7 +515,7 @@ final class Workspace: ObservableObject {
             run.address = event.address
             if run.action == .pairHost { nearby.set("pair", event.address) }
             if run.action == .inbox { nearby.set("files", event.address) }
-            run.title = flow == .pair ? "等待对方配对" : (flow == .inbox ? "收件箱已开启" : "等待对方加入")
+            run.title = flow == .pair ? L("ui.waiting_for_pairing") : (flow == .inbox ? L("ui.inbox_on") : L("ui.waiting_for_peer"))
             run.detail = run.path?.lastPathComponent ?? ""
             editStore { latest in
                 latest.ports[flow.rawValue] = String(Endpoint(run.endpoint)!.port)
@@ -504,16 +528,16 @@ final class Workspace: ObservableObject {
             run.peer = event.fingerprint ?? ""
             run.candidateName = event.name ?? ""
             run.candidateHost = Endpoint(event.address ?? "")?.host ?? ""
-            run.title = "核对配对码"
+            run.title = L("ui.check_pairing_code")
             run.detail = run.candidateName
             if sheet == nil { sheet = .pair }
         case "paired":
             guard let peer = event.fingerprint, peer == run.peer else { return }
             run.receipt = true
             run.code = nil
-            run.title = "配对成功"
+            run.title = L("ui.paired_4")
             run.detail = run.candidateName.isEmpty ? briefID(peer) : run.candidateName
-            record(Activity(kind: .pairing, title: "已配对设备", detail: run.detail)) { latest in
+            record(Activity(kind: .pairing, title: L("ui.trusted_devices"), detail: run.detail)) { latest in
                 var info = latest.devices[peer] ?? DeviceInfo()
                 info.name = run.candidateName
                 info.host = run.action == .pairJoin ? Endpoint(run.endpoint)!.host : run.candidateHost
@@ -523,44 +547,44 @@ final class Workspace: ObservableObject {
             refresh()
         case "preparing" where flow == .send && !run.stopping && !run.receipt:
             let local = event.phase == "scanning" || event.phase == "hashing" || event.phase == "verifying"
-            run.title = ["scanning": "正在检查文件", "hashing": "正在校验源文件",
-                         "connecting": "正在连接对方", "negotiating": "等待对方确认收件",
-                         "verifying": "正在核对续传数据"][event.phase ?? ""] ?? "正在准备发送"
+            run.title = ["scanning": L("ui.checking_file"), "hashing": L("ui.verifying_source"),
+                         "connecting": L("ui.connecting_2"), "negotiating": L("ui.waiting_for_inbox"),
+                         "verifying": L("ui.verifying_checkpoint")][event.phase ?? ""] ?? L("ui.preparing")
             if let total = event.total, total > 0, let count = event.bytes {
                 run.title += " · \(count * 100 / total)%"
             }
             run.detail = run.current?.name ?? ""
             if event.delayed == true {
-                run.detail = local ? "读取较慢。请检查源文件所在磁盘，或暂停后再继续。"
-                    : "等待超过 5 秒。请检查网络和对方收件箱，或暂停后再继续。"
+                run.detail = local ? L("ui.slow_read_check_the_source_drive")
+                    : L("ui.still_waiting_check_the_network_and")
             }
         case "waiting" where flow == .send && !run.stopping && !run.receipt:
-            run.title = event.bytes == event.total ? "仍在等待保存回执" : "发送进度暂未更新"
+            run.title = event.bytes == event.total ? L("ui.still_waiting_for_save_receipt") : L("ui.no_progress_update")
             run.detail = event.bytes == event.total
-                ? "文件可能正在校验。重试前请先核对对方收件箱。"
-                : "请检查网络和对方收件箱。可以继续等待，或暂停后再继续。"
+                ? L("ui.verification_may_be_underway_check_the")
+                : L("ui.check_the_network_and_peer_s")
         case "progress" where !run.stopping:
             run.detail = run.current?.name ?? ""
             run.bytes = event.bytes
             run.total = event.total
             if let size = event.total, run.current != nil { run.items[run.index].size = size }
-            run.title = event.bytes == event.total ? "等待对方确认保存" : "正在发送文件"
+            run.title = event.bytes == event.total ? L("ui.waiting_for_save_receipt_2") : L("ui.sending_files")
         case "receiving":
             guard flow == .inbox, let path = event.path else { return }
             run.bytes = event.bytes
             run.total = event.total
-            run.title = event.bytes == event.total ? "正在校验文件" : "正在接收文件"
+            run.title = event.bytes == event.total ? L("ui.verifying_file") : L("ui.receiving_file")
             run.detail = "\(URL(fileURLWithPath: path).lastPathComponent) · \(label(event.fingerprint ?? ""))"
         case "reconfirmed" where flow == .inbox:
-            run.title = "收件箱已开启"
-            run.detail = "已补发保存回执，未新增文件"
+            run.title = L("ui.inbox_on")
+            run.detail = L("ui.receipt_confirmed_again_no_new_file")
         case "received", "sent":
             guard let path = event.path, let count = event.bytes else { return }
             let file = URL(fileURLWithPath: path)
             let sent = event.event == "sent"
             let sender = event.fingerprint ?? run.peer
             let device = label(sender)
-            let title = sent ? (event.reconfirmed == true ? "已核实上次保存" : "对方已保存文件") : "已收到文件"
+            let title = sent ? (event.reconfirmed == true ? L("ui.previous_save_confirmed") : L("ui.saved_by_receiver_2")) : L("ui.file_received")
             let filename = run.current?.name ?? file.lastPathComponent
             run.detail = "\(filename) · \(byteLabel(count))"
             if flow == .send {
@@ -575,8 +599,8 @@ final class Workspace: ObservableObject {
                 run.receivedCount += 1
                 receivedNotice()
                 run.receivedBytes += count
-                run.title = "收件箱已开启"
-                run.detail = "最近收到 · " + run.detail
+                run.title = L("ui.inbox_on")
+                run.detail = L("ui.last_received") + run.detail
             }
             record(Activity(kind: .file, title: title + " · " + filename,
                             detail: "\(device) · \(byteLabel(count))", path: path,
@@ -597,8 +621,8 @@ final class Workspace: ObservableObject {
             run.mapping = event
         case "state":
             run.phase = event.phase
-            run.title = ["local": "便笺会话已连接", "pending": "等待交接确认", "remote": "对端输入已启用",
-                         "returning": "正在归还控制", "suspended": "便笺会话已暂停"][event.phase ?? ""] ?? "便笺会话"
+            run.title = ["local": L("ui.note_connected"), "pending": L("ui.waiting_for_handoff_approval"), "remote": L("ui.remote_input_enabled"),
+                         "returning": L("ui.returning_control"), "suspended": L("ui.note_paused")][event.phase ?? ""] ?? L("ui.note_session")
             run.detail = label(run.peer)
             if run.action == .noteJoin, store.devices[run.peer]?.noteAddress != run.endpoint {
                 editStore { $0.devices[run.peer, default: DeviceInfo()].noteAddress = run.endpoint }
@@ -607,12 +631,12 @@ final class Workspace: ObservableObject {
             let raw = event.message ?? ""
             if (flow == .inbox && run.address != nil && !run.stopping) || event.event == "file_error" {
                 if flow == .inbox {
-                    run.title = "收件箱已开启"
+                    run.title = L("ui.inbox_on")
                     run.bytes = nil
                     run.total = nil
                 }
                 run.detail = errorAdvice(raw, action: run.action)
-                record(Activity(kind: .file, title: "文件未能传输", detail: run.detail, outcome: .failed))
+                record(Activity(kind: .file, title: L("ui.transfer_failed"), detail: run.detail, outcome: .failed))
             } else { run.diagnostic = raw }
         default: return
         }
@@ -625,10 +649,10 @@ final class Workspace: ObservableObject {
         let item = run.items[i]
         if !run.receipt {
             let cancelled = run.stopping || shuttingDown
-            let advice = run.paused ? "已暂停，继续时会核对源文件和已收内容。" : cancelled ? "已停止发送。若对方已收到文件，请勿重复发送。" : errorAdvice(run.diagnostic, action: .send)
+            let advice = run.paused ? L("ui.paused_the_source_and_received_data") : cancelled ? L("ui.stopped_check_the_peer_s_inbox") : errorAdvice(run.diagnostic, action: .send)
             run.items[i].status = cancelled ? .cancelled : .failed
             run.items[i].message = advice
-            let title = run.paused ? "已暂停发送" : cancelled ? "已取消发送" : "发送失败"
+            let title = run.paused ? L("ui.sending_paused") : cancelled ? L("ui.sending_cancelled") : L("ui.send_failed")
             record(Activity(kind: .file, title: title + " · " + item.name,
                             detail: label(run.peer) + " · " + advice, outcome: cancelled ? .cancelled : .failed,
                             path: item.url.path, peerID: run.peer, sentName: item.name))
@@ -647,17 +671,17 @@ final class Workspace: ObservableObject {
         let count = run.items.count
         run.status = saved == count ? .success : (run.stopping ? .cancelled : .failed)
         if count > 1 {
-            run.title = saved == count ? "对方已保存全部文件" : (run.stopping ? "已停止发送" : saved == 0 ? "文件未能发送" : "部分文件未保存")
-            run.detail = "「\(label(run.peer))」已保存 \(saved) / \(count) 项"
+            run.title = saved == count ? L("ui.all_files_saved_by_peer") : (run.stopping ? L("ui.sending_stopped") : saved == 0 ? L("ui.could_not_send_files") : L("ui.some_files_were_not_saved"))
+            run.detail = L("ui.saved", "\(label(run.peer))", "\(saved)", "\(count)")
         } else if !run.receipt {
-            run.title = run.stopping ? "已取消发送" : "文件未能发送"
+            run.title = run.stopping ? L("ui.sending_cancelled") : L("ui.could_not_send_files")
         }
         if run.stopping && !run.paused && !shuttingDown {
             editStore { $0.devices[run.peer]?.pending = nil }
         }
         if run.paused && saved < count {
-            run.title = "已暂停 · 已保存 \(saved) / \(count)"
-            run.detail = "继续时重新验证设备和文件。小于 1 MiB 的文件从头发送。"
+            run.title = L("ui.paused_saved", "\(saved)", "\(count)")
+            run.detail = L("ui.resume_checks_the_device_and_files")
             draft = run.items.unsaved
         }
         runs[.send] = run
@@ -680,15 +704,15 @@ final class Workspace: ObservableObject {
         } else if run.stopping || (code == 0 && flow == .note) {
             let normalEnd = (flow == .inbox && run.address != nil) || (flow == .note && run.phase != nil)
             run.status = normalEnd ? .success : .cancelled
-            run.title = normalEnd ? (flow == .inbox ? "收件箱已关闭" : "便笺会话已结束") : "操作已取消"
+            run.title = normalEnd ? (flow == .inbox ? L("ui.inbox_off_2") : L("ui.note_session_ended")) : L("ui.cancelled_2")
             run.detail = run.path?.lastPathComponent ?? (run.peer.isEmpty ? "" : label(run.peer))
-            if flow == .inbox, normalEnd { run.detail = "已接收 \(run.receivedCount) 个文件 · \(byteLabel(run.receivedBytes))" }
-            record(Activity(kind: kind(flow), title: normalEnd ? run.title : "\(flow.rawValue)已取消",
+            if flow == .inbox, normalEnd { run.detail = L("ui.received_files", "\(run.receivedCount)", "\(byteLabel(run.receivedBytes))") }
+            record(Activity(kind: kind(flow), title: normalEnd ? run.title : L("ui.cancelled_3", "\(flow.label)"),
                             detail: run.detail, outcome: normalEnd ? .done : .cancelled,
                             path: normalEnd ? run.path?.path : nil, peerID: run.peer.isEmpty ? nil : run.peer))
         } else {
             run.status = .failed
-            run.title = "\(flow.rawValue)未完成"
+            run.title = L("ui.incomplete_2", "\(flow.label)")
             run.detail = errorAdvice(run.diagnostic, action: run.action)
             record(Activity(kind: kind(flow), title: run.title, detail: run.detail, outcome: .failed))
         }

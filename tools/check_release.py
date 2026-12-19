@@ -60,6 +60,9 @@ def macos(path, version, arch):
             "MacOS/CrossDevice",
             "Helpers/cd-peer",
             "Resources/CrossDevice.icns",
+            "Resources/messages.json",
+            "Resources/en.lproj/InfoPlist.strings",
+            "Resources/zh-Hans.lproj/InfoPlist.strings",
             "Info.plist",
             "_CodeSignature/CodeResources",
         )

@@ -22,7 +22,16 @@ mkdir -p "$bundle/MacOS" "$bundle/Helpers" "$bundle/Resources"
 xcrun swiftc -swift-version 5 -O -target "$arch-apple-macos13.0" -parse-as-library macos/Sources/*.swift -o "$bundle/MacOS/CrossDevice"
 cp "target/$triple/release/cd-peer" "$bundle/Helpers/cd-peer"
 cp macos/Info.plist "$bundle/Info.plist"
-cp macos/CrossDevice.icns "$bundle/Resources/"
+cp macos/CrossDevice.icns locales/messages.json "$bundle/Resources/"
+python3 - "$bundle" <<'PYTHON'
+import json,sys,plistlib,pathlib
+bundle=pathlib.Path(sys.argv[1])
+table=json.loads((bundle/"Resources/messages.json").read_bytes())["install.network"]
+for lang,tag in [("en-US","en"),("zh-CN","zh-Hans")]:
+    dest=bundle/"Resources"/(tag+".lproj")
+    dest.mkdir()
+    (dest/"InfoPlist.strings").write_bytes(plistlib.dumps({"NSLocalNetworkUsageDescription":table[lang]}))
+PYTHON
 codesign --force --sign - --identifier app.crossdevice.peer "$bundle/Helpers/cd-peer"
 codesign --force --sign - "$staging/CrossDevice.app"
 ditto "$staging/CrossDevice.app" "$app"

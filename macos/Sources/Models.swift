@@ -2,6 +2,15 @@ import Foundation
 
 enum Page: String, CaseIterable, Identifiable {
     case home = "工作台", devices = "配对设备", activity = "活动记录", clipboard = "剪贴板", settings = "本机资料"
+    var label: String {
+        switch self {
+        case .home: return L("ui.workspace")
+        case .devices: return L("ui.devices")
+        case .activity: return L("ui.activity")
+        case .clipboard: return L("ui.clipboard")
+        case .settings: return L("ui.this_device")
+        }
+    }
     var id: Self { self }
     var icon: String {
         switch self {
@@ -16,6 +25,14 @@ enum Page: String, CaseIterable, Identifiable {
 
 enum Flow: String, Identifiable, CaseIterable {
     case pair = "配对设备", send = "发送文件", inbox = "本机收件箱", note = "协作便笺"
+    var label: String {
+        switch self {
+        case .pair: return L("ui.devices")
+        case .send: return L("ui.send_files_2")
+        case .inbox: return L("ui.local_inbox")
+        case .note: return L("ui.shared_note")
+        }
+    }
     var id: Self { self }
     var icon: String {
         switch self {
@@ -63,13 +80,13 @@ struct SendItem: Identifiable {
     var validation: String? {
         guard url.isFileURL, (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
               FileManager.default.isReadableFile(atPath: url.path) else {
-            return "找不到可读的文件。请移除后重新选择，文件夹需先压缩。"
+            return L("ui.cannot_read_file_remove_it_and")
         }
-        guard size <= 4 * 1024 * 1024 * 1024 else { return "单个文件不能超过 4 GiB。" }
+        guard size <= 4 * 1024 * 1024 * 1024 else { return L("ui.each_file_must_be_gib_or") }
         guard !name.isEmpty, name.utf8.count <= 255, !name.hasSuffix(" "), !name.hasSuffix("."),
               name.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters)) == nil,
               name.range(of: #"(?i)^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])\s*(\.|$)"#,
-                         options: .regularExpression) == nil else { return "请改用有效的文件名，最多 255 个 UTF-8 字节。" }
+                         options: .regularExpression) == nil else { return L("ui.use_a_valid_file_name_of") }
         return nil
     }
 }
@@ -94,7 +111,7 @@ struct DeskRun: Identifiable {
     var path: URL?
     let started = Date()
     var status = RunStatus.working
-    var title = "正在启动"
+    var title = L("ui.starting")
     var detail = ""
     var diagnostic = ""
     var address: String?
@@ -139,6 +156,13 @@ struct DeskRun: Identifiable {
 }
 enum ActivityKind: String, Codable, CaseIterable {
     case pairing = "设备", file = "文件", note = "便笺"
+    var label: String {
+        switch self {
+        case .pairing: return L("ui.devices_4")
+        case .file: return L("ui.files")
+        case .note: return L("ui.notes")
+        }
+    }
     var icon: String {
         switch self {
         case .pairing: return "link"
@@ -150,9 +174,9 @@ enum ActivityKind: String, Codable, CaseIterable {
 enum Outcome: String, Codable, CaseIterable { case done = "done", failed = "failed", cancelled = "cancelled"
     var label: String {
         switch self {
-        case .done: return "已完成"
-        case .failed: return "未完成"
-        case .cancelled: return "已取消"
+        case .done: return L("ui.completed")
+        case .failed: return L("ui.incomplete")
+        case .cancelled: return L("ui.cancelled")
         }
     }
 }
@@ -208,49 +232,51 @@ func briefID(_ id: String) -> String {
 }
 func byteLabel(_ value: Int64) -> String {
     if value < 1024 { return "\(value) B" }
-    return ByteCountFormatter.string(fromByteCount: value, countStyle: .binary)
+    let unit = value < 1 << 20 ? 10 : value < 1 << 30 ? 20 : 30
+    let size = Double(value) / Double(1 << unit)
+    let suffix = unit == 10 ? "KiB" : unit == 20 ? "MiB" : "GiB"
+    return size.formatted(.number.locale(L10n.locale).precision(.fractionLength(0...1))) + " " + suffix
 }
 func errorAdvice(_ raw: String, action: Action?) -> String {
     let message = raw.lowercased()
-    if message.contains("missing saved receipt") { return "未收到回执。请先核对收件箱，保留原名重试。" }
-    if message.contains("previously saved file moved or removed") { return "已保存的文件被移动或删除。请核对后再改名发送。" }
+    if message.contains("missing saved receipt") { return L("ui.no_receipt_check_the_inbox_then") }
+    if message.contains("previously saved file moved or removed") { return L("ui.previously_saved_file_moved_or_removed") }
     if message.contains("insufficient disk space") || message.contains("no space left") {
         return action == .inbox || message.contains("no space left")
-            ? "本机空间不足，请检查资料目录和收件目录所在磁盘。"
-            : "对方磁盘空间不足，请为暂存和最终保存预留空间。"
+            ? L("ui.free_space_for_the_checkpoint_and")
+            : L("ui.free_space_for_the_checkpoint_and_2")
     }
-    if message.contains("source changed") { return "源文件已改变，已阻止续传。请确认内容后改名发送。" }
-    if message.contains("checksum") { return "文件校验不一致，未保存。请清理损坏的续传任务再试。" }
-    if message.contains("already exists") { return "收件箱已有同名文件。请改名后再发送。" }
-    if message.contains("address already in use") { return "这个端口正在使用。请更换监听端口，再把新地址告诉对方。" }
+    if message.contains("source changed") { return L("ui.source_changed_resume_blocked_check_the") }
+    if message.contains("checksum") { return L("ui.checksum_mismatch_nothing_saved_clear_the") }
+    if message.contains("already exists") { return L("ui.a_file_with_this_name_already") }
+    if message.contains("address already in use") { return L("ui.port_in_use_choose_another_port") }
     if action == .send && (message.contains("connection lost") || message.contains("timed out") || message.contains("elapsed")) {
-        return "连接已中断。请核对对方收件箱，确认未保存后再恢复发送。"
+        return L("ui.connection_interrupted_check_the_inbox_before")
     }
     if message.contains("timed out") || message.contains("elapsed") {
-        return action?.flow == .pair ? "配对超时。请在两端重新开始配对，并在 60 秒内核对。" :
-            "连接超时。请确认两台设备在同一网络，对方已开启相应功能，地址和端口一致。"
+        return action?.flow == .pair ? L("ui.pairing_timed_out_restart_on_both") :
+            L("ui.connection_timed_out_check_the_network")
     }
-    if message.contains("permission") || message.contains("not permitted") { return "无法访问所选文件或目录。请检查访问权限，或选择其他位置。" }
+    if message.contains("permission") || message.contains("not permitted") { return L("ui.cannot_access_this_file_or_folder") }
     if message.contains("denied") || message.contains("revoked") || message.contains("pair this peer") || message.contains("unexpected input peer") {
-        return action?.flow == .pair ? "配对未获双方确认。请重新连接并核对两端显示的六位数字。" :
-            "对端没有授权这次连接。请核对所选设备和地址，必要时重新配对。"
+        return action?.flow == .pair ? L("ui.pairing_needs_both_confirmations_reconnect_and") :
+            L("ui.peer_did_not_authorize_this_connection")
     }
-    if message.contains("4 gib") { return "单个文件最大为 4 GiB，请选择较小的文件。" }
-    if message.contains("invalid file name") { return "文件名含不支持的字符，请重命名后重试。" }
-    if message.contains("file shrank") || message.contains("file grew") { return "发送期间文件大小发生变化。请先完成编辑，再次发送。" }
-    if message.contains("checksum") || message.contains("incomplete file") { return "文件校验未通过，未保存文件。请重新发送。" }
-    if message.contains("space left") { return "磁盘空间不足，请释放空间或选择其他接收目录。" }
-    if message.contains("could not receive") { return "对方无法保存文件，请检查接收目录权限和可用空间。" }
+    if message.contains("4 gib") { return L("ui.maximum_size_is_gib_choose_a") }
+    if message.contains("invalid file name") { return L("ui.unsupported_file_name_rename_and_retry") }
+    if message.contains("file shrank") || message.contains("file grew") { return L("ui.file_size_changed_during_transfer_finish") }
+    if message.contains("checksum") || message.contains("incomplete file") { return L("ui.file_verification_failed_nothing_saved_send") }
+    if message.contains("space left") { return L("ui.not_enough_disk_space_free_space") }
+    if message.contains("could not receive") { return L("ui.peer_could_not_save_the_file") }
     if message.contains("connection") || message.contains("refused") || message.contains("unreachable") || message.contains("closed") {
-        return "连接已断开。请确认对方仍在等待，核对网络和地址后重试。"
+        return L("ui.disconnected_check_the_other_device_network")
     }
-    if message.contains("no such file") { return "找不到文件或目录，请重新选择。" }
-    if message.contains("identity") { return "设备身份无法读取或验证。请在「本机资料」检查所选资料目录。" }
-    if message.contains("separate from") { return "请选择独立于设备资料目录的收件箱。" }
-    if message.contains("lock note") { return "这份便笺已被占用。请结束其他编辑会话，或选择另一份文件。" }
-    if message.contains("utf-8") { return "请选择 UTF-8 编码的纯文本文件。" }
-    if raw.contains("便笺") { return raw }
-    return "操作未完成，请检查设备状态和所选位置后重试。"
+    if message.contains("no such file") { return L("ui.file_or_folder_missing_choose_again") }
+    if message.contains("identity") { return L("ui.cannot_verify_device_identity_check_the") }
+    if message.contains("separate from") { return L("ui.choose_an_inbox_outside_the_device") }
+    if message.contains("lock note") { return L("ui.note_already_open_end_the_other") }
+    if message.contains("utf-8") { return L("ui.choose_a_utf_plain_text_file") }
+    return L("ui.could_not_finish_check_the_device")
 }
 
 // Match Placement::resolve. Reported millimetres are already in display
@@ -331,8 +357,8 @@ struct EdgePreview {
     }
 
     var hint: String {
-        guard valid else { return "重叠不足短边的 25%，请减小偏移或居中" }
-        let range = String(format: "预计可交接 %.1f%%–%.1f%%", usableLo * 100, usableHi * 100)
-        return lands ? range : range + " · 试算点在范围外"
+        guard valid else { return L("ui.overlap_below_of_shorter_edge_reduce_2") }
+        let range = String(format: L("ui.preview_f_f"), usableLo * 100, usableHi * 100)
+        return lands ? range : range + L("ui.point_outside_range")
     }
 }

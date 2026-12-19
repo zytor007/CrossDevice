@@ -126,7 +126,7 @@ struct LinkMark: View {
 
 struct CopyButton: View {
     var value: String
-    var label = "复制地址"
+    var label = L("ui.copy_address")
     @State private var copied = false
 
     var body: some View {
@@ -135,7 +135,7 @@ struct CopyButton: View {
             copied = NSPasteboard.general.setString(value, forType: .string)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
         } label: {
-            Label(copied ? "已复制" : label, systemImage: copied ? "checkmark" : "doc.on.doc")
+            Label(copied ? L("ui.copied") : label, systemImage: copied ? "checkmark" : "doc.on.doc")
         }
         .buttonStyle(ActionStyle()).disabled(value.isEmpty)
     }

@@ -3,6 +3,11 @@ import Foundation
 
 struct PeerEvent: Decodable {
     let event: String
+    // Local monotonic time is independent of the peer's clock.
+    func expired(since readAt: ContinuousClock.Instant, at now: ContinuousClock.Instant = .now) -> Bool {
+        (event == "input" || (event == "state" && (phase == "pending" || phase == "remote")))
+            && readAt.duration(to: now) >= .milliseconds(750)
+    }
     var id: String?
     var fingerprint: String?
     var name: String?
@@ -59,7 +64,12 @@ final class PeerProcess {
                 buffer.append(chunk)
                 while let newline = buffer.firstIndex(of: 10) {
                     if let value = try? decoder.decode(PeerEvent.self, from: buffer[..<newline]) {
-                        DispatchQueue.main.async { event(value) }
+                        let readAt = ContinuousClock.now
+                        DispatchQueue.main.async {
+                            if value.expired(since: readAt) {
+                                event(PeerEvent(event: "local_expiry"))
+                            } else { event(value) }
+                        }
                     }
                     buffer.removeSubrange(...newline)
                 }

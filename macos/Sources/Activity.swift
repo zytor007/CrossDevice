@@ -16,36 +16,36 @@ struct HistoryPage: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 9) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Ink.muted)
-                TextField("搜索设备、文件或位置", text: $query).textFieldStyle(.plain)
-                    .accessibilityLabel("搜索活动记录")
+                TextField(L("ui.search_devices_files_or_locations"), text: $query).textFieldStyle(.plain)
+                    .accessibilityLabel(L("ui.search_activity"))
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Ink.muted) }
-                        .buttonStyle(.plain).accessibilityLabel("清除搜索")
+                        .buttonStyle(.plain).accessibilityLabel(L("ui.clear_search"))
                 }
             }.padding(11).surface()
             HStack(spacing: 10) {
-                Picker("类型", selection: $kind) {
-                    Text("全部类型").tag(Optional<ActivityKind>.none)
-                    ForEach(ActivityKind.allCases, id: \.self) { value in Text(value.rawValue).tag(Optional(value)) }
+                Picker(L("ui.type"), selection: $kind) {
+                    Text(L("ui.all_types")).tag(Optional<ActivityKind>.none)
+                    ForEach(ActivityKind.allCases, id: \.self) { value in Text(value.label).tag(Optional(value)) }
                 }.frame(width: 140)
-                Picker("结果", selection: $result) {
-                    Text("全部结果").tag(Optional<Outcome>.none)
+                Picker(L("ui.result"), selection: $result) {
+                    Text(L("ui.all_results")).tag(Optional<Outcome>.none)
                     ForEach(Outcome.allCases, id: \.self) { value in Text(value.label).tag(Optional(value)) }
                 }.frame(width: 140)
-                Text("\(filtered.count) 条").foregroundStyle(Ink.muted).monospacedDigit()
+                Text(L("ui.results", "\(filtered.count)")).foregroundStyle(Ink.muted).monospacedDigit()
                 Spacer()
-                Button("清除当前结果") { confirmClear = true }.buttonStyle(.plain).foregroundStyle(Ink.danger)
+                Button(L("ui.clear_results")) { confirmClear = true }.buttonStyle(.plain).foregroundStyle(Ink.danger)
                     .disabled(filtered.isEmpty)
             }
             ActivityRows(desk: desk, entries: filtered, filtered: !query.isEmpty || kind != nil || result != nil)
         }
-        .alert("删除显示的活动记录？", isPresented: $confirmClear) {
-            Button("取消", role: .cancel) {}
-            Button("删除 \(filtered.count) 条记录", role: .destructive) {
+        .alert(L("ui.delete_the_activities_shown"), isPresented: $confirmClear) {
+            Button(L("ui.cancel"), role: .cancel) {}
+            Button(L("ui.delete_entries", "\(filtered.count)"), role: .destructive) {
                 desk.removeActivities(Set(filtered.map(\.id)))
             }
         } message: {
-            Text("只会删除活动记录，不会更改已发送或接收的文件。")
+            Text(L("ui.only_activity_entries_will_be_removed"))
         }
     }
 }
@@ -57,8 +57,8 @@ struct ActivityRows: View {
 
     var body: some View {
         if entries.isEmpty {
-            EmptyRow(icon: filtered ? "magnifyingglass" : "clock", title: filtered ? "没有匹配的活动" : "还没有活动记录",
-                     detail: filtered ? "试试其他关键词或筛选条件。" : "配对、发送文件和便笺操作会显示在这里。")
+            EmptyRow(icon: filtered ? "magnifyingglass" : "clock", title: filtered ? L("ui.no_matching_activity") : L("ui.no_activity_yet"),
+                     detail: filtered ? L("ui.try_other_search_terms_or_filters") : L("ui.pairings_file_transfers_and_shared_notes"))
                 .frame(maxWidth: .infinity).padding(.vertical, 18).surface()
         } else {
             VStack(spacing: 0) {
@@ -92,13 +92,13 @@ struct ActivityRows: View {
             if let path = entry.path, FileManager.default.fileExists(atPath: path) {
                 Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) } label: {
                     Image(systemName: "folder").frame(width: 26, height: 26)
-                }.buttonStyle(.plain).foregroundStyle(Ink.muted).help("在访达中显示文件")
-                    .accessibilityLabel("在访达中显示文件")
+                }.buttonStyle(.plain).foregroundStyle(Ink.muted).help(L("ui.show_in_finder"))
+                    .accessibilityLabel(L("ui.show_in_finder"))
             }
             if entry.sentName != nil {
                 Button { desk.resend(entry) } label: { Image(systemName: "arrow.clockwise").frame(width: 26, height: 26) }
-                    .buttonStyle(.plain).foregroundStyle(Ink.accent).help("重新发送此文件")
-                    .accessibilityLabel("重新发送此文件")
+                    .buttonStyle(.plain).foregroundStyle(Ink.accent).help(L("ui.send_this_file_again"))
+                    .accessibilityLabel(L("ui.send_this_file_again"))
                     .disabled(desk.busy || entry.peerID.map { !desk.peers.contains($0) } ?? true ||
                               entry.path.map { !FileManager.default.isReadableFile(atPath: $0) } ?? true)
             }
@@ -144,49 +144,49 @@ struct DeviceRow: View {
                     HStack(spacing: 8) {
                         Text(desk.label(peer)).font(.system(size: 15, weight: .semibold))
                             .lineLimit(1).truncationMode(.middle).help(desk.label(peer))
-                        if selected { StatusDot(text: "当前", color: Ink.green) }
+                        if selected { StatusDot(text: L("ui.current"), color: Ink.green) }
                     }
                     ServiceStatus(nearby: desk.nearby, peer: peer, last: desk.store.activities.first { $0.peerID == peer && $0.outcome == .done }?.date)
                     Text(briefID(peer)).font(.system(size: 11, design: .monospaced)).foregroundStyle(Ink.muted)
                 }
                 Spacer()
                 Button { alias = desk.store.devices[peer]?.alias ?? desk.store.devices[peer]?.name ?? ""; editingAlias = true } label: {
-                    Label("备注", systemImage: "pencil")
-                }.buttonStyle(ActionStyle()).help("为设备设置本机备注")
+                    Label(L("ui.alias"), systemImage: "pencil")
+                }.buttonStyle(ActionStyle()).help(L("ui.set_a_local_alias"))
                 Button { desk.select(peer) } label: {
-                    Label(selected ? "当前设备" : "设为当前", systemImage: selected ? "checkmark.circle.fill" : "circle")
+                    Label(selected ? L("ui.current_device") : L("ui.make_current"), systemImage: selected ? "checkmark.circle.fill" : "circle")
                 }.buttonStyle(selected ? ActionStyle() : ActionStyle(primary: true))
                     .disabled(selected || desk.busy)
                 Menu {
-                    Button("复制设备指纹") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(peer, forType: .string); copied = true }
+                    Button(L("ui.copy_fingerprint")) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(peer, forType: .string); copied = true }
                     let address = desk.suggested(.send, peer: peer)
                     if !address.isEmpty {
-                        Button("复制收件地址") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(address, forType: .string); copied = true }
+                        Button(L("ui.copy_inbox_address")) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(address, forType: .string); copied = true }
                     }
                     Divider()
-                    Button("移除配对…", role: .destructive, action: onRemove)
+                    Button(L("ui.unpair"), role: .destructive, action: onRemove)
                 } label: { Image(systemName: "ellipsis").frame(width: 30, height: 30) }
-                    .menuStyle(.borderlessButton).help("更多设备操作")
+                    .menuStyle(.borderlessButton).help(L("ui.more_device_actions"))
             }
             HStack {
-                Text(desk.store.devices[peer]?.host.isEmpty == false ? desk.store.devices[peer]!.host : "尚无可用地址")
+                Text(desk.store.devices[peer]?.host.isEmpty == false ? desk.store.devices[peer]!.host : L("ui.no_address_available"))
                     .font(.system(size: 11, design: .monospaced)).foregroundStyle(Ink.muted).textSelection(.enabled)
                 Spacer()
-                Button { desk.open(.send) } label: { Label("发送文件", systemImage: "paperplane") }
+                Button { desk.open(.send) } label: { Label(L("ui.send_files_2"), systemImage: "paperplane") }
                     .buttonStyle(ActionStyle()).disabled(!selected || desk.busy)
-                Button { desk.open(.note) } label: { Label("共享便笺", systemImage: "square.and.pencil") }
+                Button { desk.open(.note) } label: { Label(L("ui.share_a_note"), systemImage: "square.and.pencil") }
                     .buttonStyle(ActionStyle()).disabled(!selected || desk.busy)
             }
         }.padding(17).surface()
-            .alert("设备备注", isPresented: $editingAlias) {
-                TextField("设备名称", text: $alias)
-                Button("取消", role: .cancel) {}
-                Button("保存") { desk.rename(peer, to: alias) }
+            .alert(L("ui.device_alias"), isPresented: $editingAlias) {
+                TextField(L("ui.device_name"), text: $alias)
+                Button(L("ui.cancel"), role: .cancel) {}
+                Button(L("ui.save")) { desk.rename(peer, to: alias) }
             } message: {
-                Text("备注只保存在本机，不会修改对方的设备名称。")
+                Text(L("ui.an_alias_is_stored_here_the"))
             }
             .overlay(alignment: .bottomTrailing) {
-                if copied { Text("已复制").font(.caption).padding(7).background(Ink.panel, in: Capsule()).padding(9).transition(.opacity) }
+                if copied { Text(L("ui.copied")).font(.caption).padding(7).background(Ink.panel, in: Capsule()).padding(9).transition(.opacity) }
             }
             .onChange(of: copied) { value in if value { DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false } } }
     }

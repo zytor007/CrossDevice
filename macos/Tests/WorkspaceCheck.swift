@@ -43,11 +43,27 @@ private func loopback() throws -> String {
 struct WorkspaceCheck {
     static func main() throws {
         signal(SIGPIPE, SIG_IGN)
+        let delayed = PeerEvent(event: "state", phase: "remote")
+        try check(delayed.expired(since: .now, at: .now.advanced(by: .milliseconds(751))), "过期批准")
+        try check(!PeerEvent(event: "state", phase: "local").expired(since: .now, at: .now.advanced(by: .seconds(2))), "收回必须执行")
         setenv("CROSSDEVICE_TEST_BACKGROUND", "1", 1)
         let executable = URL(fileURLWithPath: CommandLine.arguments[1])
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("crossdevice-check-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let a = Workspace(profile: root.appendingPathComponent("a"), name: "书房 Mac", executable: executable)
+        try until("读取资料") { !a.refreshing }
+        let initialIdentity = a.identity
+        for code in ["en-US", "qps-ploc", "zh-CN"] {
+            a.changeLanguage(code)
+            let stored = try String(contentsOf: a.profile.appendingPathComponent("language.txt"), encoding: .ascii)
+            try check(stored == code + "\n" && L10n.language == code && a.identity == initialIdentity, "语言资料")
+            try check(L("ui.items", "2", "Résumé-{0} 🦀").contains("Résumé-{0} 🦀"), "格式化文件名")
+            try check(L("ui.devices").hasPrefix("⟦") == (code == "qps-ploc"), "伪本地化")
+            if code == "en-US" {
+                try check(L("ui.results","1") == "1 result" && L("ui.results","2") == "2 results", "单复数")
+            }
+        }
+        print("PASS: languages, profile, Unicode, plural, stale grant")
         let b = Workspace(profile: root.appendingPathComponent("b"), name: "工作室 Mac", executable: executable)
         defer { a.shutdown(); b.shutdown() }
         try until("读取身份") { !a.refreshing && !b.refreshing }

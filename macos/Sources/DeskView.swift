@@ -16,7 +16,7 @@ struct DeskView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                         Text(problem).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
-                        IconButton(icon: "xmark", name: "关闭提示", color: Ink.danger) { desk.problem = nil }
+                        IconButton(icon: "xmark", name: L("ui.dismiss_2"), color: Ink.danger) { desk.problem = nil }
                     }
                     .font(.system(size: 12)).foregroundStyle(Ink.danger)
                     .padding(.horizontal, 13).padding(.vertical, 11)
@@ -50,30 +50,30 @@ struct DeskView: View {
         HStack(spacing: 11) {
             HStack(spacing: 8) {
                 Image(systemName: desk.page.icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.accent)
-                Text(desk.page.rawValue).font(.system(size: 16, weight: .semibold))
+                Text(desk.page.label).font(.system(size: 16, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer()
             if desk.page == .home {
                 if desk.selected != nil {
-                    StatusDot(text: "安全连接", color: Ink.green)
+                    StatusDot(text: L("ui.secure_connection"), color: Ink.green)
                     Button { desk.refresh() } label: {
                         Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .medium))
-                    }.buttonStyle(.plain).foregroundStyle(Ink.muted).help("刷新设备").disabled(desk.refreshing)
-                    Button { desk.open(.pair) } label: { Label("添加设备", systemImage: "plus") }
+                    }.buttonStyle(.plain).foregroundStyle(Ink.muted).help(L("ui.refresh_devices")).disabled(desk.refreshing)
+                    Button { desk.open(.pair) } label: { Label(L("ui.add_device"), systemImage: "plus") }
                         .buttonStyle(ActionStyle())
                 } else {
                     Button { showHelp.toggle() } label: {
-                        Label("使用指南", systemImage: "questionmark.circle")
+                        Label(L("ui.guide"), systemImage: "questionmark.circle")
                     }.buttonStyle(ActionStyle())
-                        .popover(isPresented: $showHelp, arrowEdge: .bottom) { Guide().environment(\.locale, Locale(identifier: "zh_CN")) }
+                        .popover(isPresented: $showHelp, arrowEdge: .bottom) { Guide().environment(\.locale, L10n.locale) }
                 }
             } else if desk.page == .devices {
-                Text("\(desk.peers.count) 台设备").font(.system(size: 12)).foregroundStyle(Ink.muted)
-                Button { desk.open(.pair) } label: { Label("添加设备", systemImage: "plus") }
+                Text(L("ui.devices_2", "\(desk.peers.count)")).font(.system(size: 12)).foregroundStyle(Ink.muted)
+                Button { desk.open(.pair) } label: { Label(L("ui.add_device"), systemImage: "plus") }
                     .buttonStyle(ActionStyle(primary: true))
             } else if desk.page == .activity {
-                Text("仅保存在本机").font(.system(size: 12)).foregroundStyle(Ink.muted)
+                Text(L("ui.stored_locally")).font(.system(size: 12)).foregroundStyle(Ink.muted)
             }
         }
         .frame(maxWidth: 1000, minHeight: 39)
@@ -90,12 +90,12 @@ struct DeskView: View {
                                 in: RoundedRectangle(cornerRadius: 9))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("CrossDevice").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.sideText)
-                    Text("私密 · 点对点").font(.system(size: 10)).foregroundStyle(Ink.sideMuted)
+                    Text(L("ui.private_peer_to_peer")).font(.system(size: 10)).foregroundStyle(Ink.sideMuted)
                 }
                 Spacer(minLength: 0)
             }.padding(.horizontal, 17).padding(.top, 19).padding(.bottom, 25)
 
-            Text("工作区").font(.system(size: 10, weight: .medium)).foregroundStyle(Ink.sideMuted)
+            Text(L("ui.workspace_2")).font(.system(size: 10, weight: .medium)).foregroundStyle(Ink.sideMuted)
                 .padding(.leading, 20).padding(.bottom, 7)
             ForEach([Page.home, .devices, .clipboard, .activity]) { page in
                 SideLink(page: page, desk: desk)
@@ -104,11 +104,11 @@ struct DeskView: View {
 
             Hairline(color: Ink.sideLine).padding(.horizontal, 15).padding(.top, 16).padding(.bottom, 14)
             HStack(spacing: 6) {
-                Text("快捷操作").font(.system(size: 10, weight: .medium)).foregroundStyle(Ink.sideMuted)
+                Text(L("ui.shortcuts")).font(.system(size: 10, weight: .medium)).foregroundStyle(Ink.sideMuted)
                 Spacer()
                 if desk.busy {
                     Circle().fill(Ink.green).frame(width: 6, height: 6)
-                    Text("进行中").font(.system(size: 10)).foregroundStyle(Ink.green)
+                    Text(L("ui.active")).font(.system(size: 10)).foregroundStyle(Ink.green)
                 }
             }.padding(.horizontal, 17).padding(.bottom, 8)
             ForEach([Flow.inbox, Flow.note], id: \.self) { flow in
@@ -117,7 +117,7 @@ struct DeskView: View {
 
             if desk.busy {
                 Hairline(color: Ink.sideLine).padding(.horizontal, 15).padding(.top, 14).padding(.bottom, 11)
-                Text("当前任务").font(.system(size: 10, weight: .medium)).foregroundStyle(Ink.sideMuted)
+                Text(L("ui.current_task")).font(.system(size: 10, weight: .medium)).foregroundStyle(Ink.sideMuted)
                     .padding(.horizontal, 17).padding(.bottom, 6)
                 ForEach(Flow.allCases) { flow in
                     if let task = desk.runs[flow], task.active {
@@ -140,7 +140,7 @@ struct DeskView: View {
                         Text(desk.name).font(.system(size: 11, weight: .medium))
                             .lineLimit(1).truncationMode(.middle).foregroundStyle(Ink.sideText)
                         StatusDot(
-                            text: desk.identity.isEmpty ? (desk.refreshing ? "正在读取" : "身份未就绪") : "此设备已就绪",
+                            text: desk.identity.isEmpty ? (desk.refreshing ? L("ui.loading") : L("ui.identity_unavailable")) : L("ui.device_ready"),
                             color: desk.identity.isEmpty ? Ink.orange : Ink.green
                         )
                     }
@@ -151,7 +151,7 @@ struct DeskView: View {
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
                 .padding(.horizontal, 5).padding(.bottom, 5)
-                .help("管理设备身份、网络地址和接收目录").accessibilityLabel("本机资料，\(desk.name)")
+                .help(L("ui.manage_identity_network_addresses_and_inbox")).accessibilityLabel(L("ui.this_device_3", "\(desk.name)"))
         }
         .frame(width: 210)
         .background(Ink.side)
@@ -171,7 +171,7 @@ private struct SideLink: View {
             HStack(spacing: 10) {
                 Image(systemName: page.icon).symbolVariant(active ? .fill : .none)
                     .font(.system(size: 13, weight: .medium)).frame(width: 17)
-                Text(page.rawValue).font(.system(size: 12, weight: active ? .semibold : .regular))
+                Text(page.label).font(.system(size: 12, weight: active ? .semibold : .regular))
                 Spacer(minLength: 0)
                 if page == .devices, !desk.peers.isEmpty {
                     Text("\(desk.peers.count)").font(.system(size: 10, weight: .medium)).monospacedDigit()
@@ -207,7 +207,7 @@ private struct SidebarFlow: View {
                     .font(.system(size: running ? 6 : 12, weight: .medium))
                     .foregroundStyle(running ? Ink.green : flow.color)
                     .frame(width: 17)
-                Text(flow.rawValue).font(.system(size: 11, weight: .regular))
+                Text(flow.label).font(.system(size: 11, weight: .regular))
                 Spacer(minLength: 2)
                 if let run = desk.runs[flow], run.active, let progress = run.fraction {
                     ProgressView(value: progress).tint(flow.color).frame(width: 33)
@@ -220,7 +220,7 @@ private struct SidebarFlow: View {
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
             .foregroundStyle(Ink.sideText)
-            .accessibilityLabel("\(flow.rawValue)\(running ? "，进行中" : "")")
+            .accessibilityLabel("\(flow.label)\(running ? L("ui.active_2") : "")")
     }
 }
 
@@ -243,7 +243,7 @@ private struct TaskLink: View {
             .contentShape(Rectangle())
         }.buttonStyle(.plain).padding(.horizontal, 12).padding(.bottom, 4)
             .foregroundStyle(Ink.sideText)
-            .help("查看\(flow.rawValue)进度")
+            .help(L("ui.view_progress_for", "\(flow.label)"))
     }
 }
 
@@ -262,9 +262,9 @@ struct HomePage: View {
                 TransferDropCard(desk: desk)
                 HStack(spacing: 12) {
                     HomeAction(desk: desk, flow: .inbox,
-                              detail: desk.runs[.inbox]?.active == true ? "查看接收进度与保存位置" : "在这台 Mac 开启安全接收")
+                              detail: desk.runs[.inbox]?.active == true ? L("ui.view_progress_and_save_location") : L("ui.enable_secure_receipt_on_this_mac"))
                     HomeAction(desk: desk, flow: .note,
-                              detail: desk.runs[.note]?.active == true ? "继续查看协作会话" : "与已配对设备共写一份文本")
+                              detail: desk.runs[.note]?.active == true ? L("ui.return_to_session") : L("ui.edit_text_together_with_a_paired"))
                 }
                 ActivityPreview(desk: desk)
             } else {
@@ -276,17 +276,17 @@ struct HomePage: View {
     private var pairedHeading: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 9) {
-                Text("准备就绪").font(.system(size: 10, weight: .semibold))
+                Text(L("ui.ready")).font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Ink.green)
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(Ink.greenTint, in: Capsule())
-                Text("文件仅在你选择的设备间传输")
+                Text(L("ui.files_travel_only_between_the_devices"))
                     .font(.system(size: 11)).foregroundStyle(Ink.muted)
             }
-            Text("你的设备，彼此相连。")
+            Text(L("ui.your_devices_connected"))
                 .font(.system(size: 29, weight: .semibold, design: .rounded)).tracking(-1)
                 .foregroundStyle(Ink.text).padding(.top, 2)
-            Text(selected.map(desk.label) ?? "选择设备开始发送文件或协作便笺。")
+            Text(selected.map(desk.label) ?? L("ui.choose_a_device_to_send_files"))
                 .font(.system(size: 12)).foregroundStyle(Ink.muted).lineLimit(1)
         }
         .padding(.bottom, 0)
@@ -295,9 +295,9 @@ struct HomePage: View {
     private var devicePicker: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("配对设备").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.muted)
+                Text(L("ui.devices")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.muted)
                 Spacer()
-                Text("\(desk.peers.count) 台").font(.system(size: 10)).foregroundStyle(Ink.muted)
+                Text(L("ui.devices_3", "\(desk.peers.count)")).font(.system(size: 10)).foregroundStyle(Ink.muted)
             }
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
@@ -305,7 +305,7 @@ struct HomePage: View {
                         PeerPill(peer: peer, desk: desk, isSelected: selected == peer)
                     }
                     Button { desk.open(.pair) } label: {
-                        Label("添加", systemImage: "plus").font(.system(size: 11, weight: .medium))
+                        Label(L("ui.add"), systemImage: "plus").font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Ink.muted).padding(.horizontal, 11).frame(height: 34)
                             .background(Ink.well.opacity(0.75), in: RoundedRectangle(cornerRadius: 7))
                             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Ink.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
@@ -340,12 +340,12 @@ struct HomePage: View {
                             .background(.white.opacity(0.085), in: Capsule())
 
                             Spacer(minLength: 10)
-                            Text(desk.identity.isEmpty ? "先准备好\n这台设备。" : "设备之间，\n自然流动。")
+                            Text(desk.identity.isEmpty ? L("ui.set_up_this_device") : L("ui.work_across_your_devices"))
                                 .font(.system(size: 30, weight: .semibold, design: .rounded))
                                 .tracking(-0.8).lineSpacing(-1).foregroundStyle(.white)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Text(desk.identity.isEmpty ? "检查本机身份后，即可安全连接另一台设备。"
-                                                       : "文件和便笺直连到你信任的设备。")
+                            Text(desk.identity.isEmpty ? L("ui.verify_this_device_s_identity_to")
+                                                       : L("ui.send_files_and_notes_directly_to"))
                                 .font(.system(size: 11)).foregroundStyle(.white.opacity(0.72))
                                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                                 .padding(.top, 7)
@@ -353,19 +353,19 @@ struct HomePage: View {
                             HStack(spacing: 8) {
                                 if !desk.identity.isEmpty {
                                     Button { desk.open(.pair) } label: {
-                                        Label("等待设备加入", systemImage: "dot.radiowaves.left.and.right")
+                                        Label(L("ui.wait_for_a_device"), systemImage: "dot.radiowaves.left.and.right")
                                     }
                                     .buttonStyle(HeroActionStyle(primary: true))
-                                    .help("让另一台设备连接这台 Mac")
+                                    .help(L("ui.let_another_device_connect_to_this"))
                                     Button { desk.open(.pair, join: true) } label: {
-                                        Label("连接设备", systemImage: "arrow.down.left")
+                                        Label(L("ui.connect_2"), systemImage: "arrow.down.left")
                                     }
                                     .buttonStyle(HeroActionStyle(primary: false))
-                                    .help("在附近寻找或输入对方的配对地址")
+                                    .help(L("ui.search_nearby_or_enter_the_pairing"))
                                 } else {
-                                    Button { desk.refresh() } label: { Label("重试", systemImage: "arrow.clockwise") }
+                                    Button { desk.refresh() } label: { Label(L("ui.retry"), systemImage: "arrow.clockwise") }
                                         .buttonStyle(HeroActionStyle(primary: true)).disabled(desk.refreshing)
-                                    Button { desk.page = .settings } label: { Label("检查本机资料", systemImage: "laptopcomputer") }
+                                    Button { desk.page = .settings } label: { Label(L("ui.check_profile"), systemImage: "laptopcomputer") }
                                         .buttonStyle(HeroActionStyle(primary: false))
                                 }
                             }.padding(.top, 15)
@@ -373,7 +373,7 @@ struct HomePage: View {
                             Spacer(minLength: 8)
                             HStack(spacing: 7) {
                                 Image(systemName: desk.identity.isEmpty ? "exclamationmark.shield" : "lock.shield.fill")
-                                Text(desk.identity.isEmpty ? "本机身份尚未就绪" : "端到端核验  ·  点对点传输  ·  无云端中转")
+                                Text(desk.identity.isEmpty ? L("ui.device_identity_unavailable") : L("ui.verified_end_to_end_peer_to"))
                             }
                             .font(.system(size: 9, weight: .medium, design: .rounded))
                             .foregroundStyle(.white.opacity(0.66))
@@ -396,18 +396,18 @@ struct HomePage: View {
 
             VStack(alignment: .leading, spacing: 11) {
                 HStack {
-                    Text("一次核对，之后只需选择设备")
+                    Text(L("ui.pair_once_then_pick_a_device"))
                         .font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.text)
                     Spacer()
-                    Label("仅限受信任设备", systemImage: "checkmark.shield")
+                    Label(L("ui.trusted_devices_only"), systemImage: "checkmark.shield")
                         .font(.system(size: 10, weight: .medium)).foregroundStyle(Ink.green)
                 }
                 HStack(spacing: 10) {
-                    SetupStep(number: "01", title: "建立连接", text: "一台等待，另一台加入")
+                    SetupStep(number: "01", title: L("ui.connect_3"), text: L("ui.one_device_waits_the_other_joins"))
                     Rectangle().fill(Ink.line).frame(width: 22, height: 1)
-                    SetupStep(number: "02", title: "核对数字", text: "双方输入实际看到的六位码")
+                    SetupStep(number: "02", title: L("ui.check_codes"), text: L("ui.enter_the_six_digits_on_the"))
                     Rectangle().fill(Ink.line).frame(width: 22, height: 1)
-                    SetupStep(number: "03", title: "开始协作", text: "发送文件或打开共享便笺")
+                    SetupStep(number: "03", title: L("ui.work_together"), text: L("ui.send_files_or_open_a_shared"))
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 13)
@@ -495,7 +495,7 @@ private struct WelcomeDevices: View {
 
                 HeroDeviceTag(title: localName, symbol: "laptopcomputer")
                     .position(x: width * 0.27, y: height * 0.13)
-                HeroDeviceTag(title: "另一台设备", symbol: "desktopcomputer")
+                HeroDeviceTag(title: L("ui.other_device"), symbol: "desktopcomputer")
                     .position(x: width * 0.75, y: height * 0.11)
 
                 Image(systemName: "arrow.left.arrow.right")
@@ -540,16 +540,16 @@ private struct TransferDropCard: View {
                 .frame(width: 42, height: 42)
                 .background(dropping ? Ink.tint : Ink.sideSelected, in: RoundedRectangle(cornerRadius: 11))
             VStack(alignment: .leading, spacing: 4) {
-                Text(sending ? "文件正在传输" : "快速发送")
+                Text(sending ? L("ui.transferring_files") : L("ui.quick_send"))
                     .font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.text)
-                Text(sending ? (desk.runs[.send]?.detail.isEmpty == false ? desk.runs[.send]!.detail : "查看当前传输进度")
-                            : "拖入文件，或选择要发送的文件。原文件会保留在本机。")
+                Text(sending ? (desk.runs[.send]?.detail.isEmpty == false ? desk.runs[.send]!.detail : L("ui.view_transfer_progress"))
+                            : L("ui.drop_or_select_files_your_originals"))
                     .font(.system(size: 10)).foregroundStyle(Ink.muted).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 6)
             if let peer = desk.selected {
                 VStack(alignment: .trailing, spacing: 3) {
-                    Text("发送至").font(.system(size: 9)).foregroundStyle(Ink.muted)
+                    Text(L("ui.send_to")).font(.system(size: 9)).foregroundStyle(Ink.muted)
                     Text(desk.label(peer)).font(.system(size: 10, weight: .medium)).lineLimit(1)
                 }.padding(.trailing, 5)
             }
@@ -557,7 +557,7 @@ private struct TransferDropCard: View {
                 if sending { desk.open(.send) }
                 else { Panels.files { desk.openSend($0) } }
             } label: {
-                Label(sending ? "查看进度" : "选择文件", systemImage: sending ? "arrow.up.right" : "plus")
+                Label(sending ? L("ui.progress") : L("ui.choose_files_2"), systemImage: sending ? "arrow.up.right" : "plus")
             }
             .buttonStyle(ActionStyle(primary: true))
             .keyboardShortcut("o", modifiers: [.command])
@@ -592,7 +592,7 @@ private struct PeerPill: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(desk.label(peer)).font(.system(size: 11, weight: isSelected ? .semibold : .medium))
                         .lineLimit(1).truncationMode(.middle).frame(maxWidth: 143, alignment: .leading)
-                    Text(isSelected ? "当前设备" : "点按切换")
+                    Text(isSelected ? L("ui.current_device") : L("ui.click_to_switch"))
                         .font(.system(size: 9)).foregroundStyle(Ink.muted)
                 }
                 if isSelected {
@@ -624,19 +624,19 @@ private struct ConnectionStage: View {
             HStack(spacing: 0) {
                 endpoint(
                     icon: "laptopcomputer",
-                    eyebrow: "本机",
+                    eyebrow: L("ui.local"),
                     title: desk.name,
-                    subtitle: desk.addresses.first ?? "暂无局域网地址",
+                    subtitle: desk.addresses.first ?? L("ui.no_lan_address"),
                     isLocal: true
                 )
                 connection
                     .frame(width: 114)
                 endpoint(
                     icon: "laptopcomputer.and.iphone",
-                    eyebrow: "已配对设备",
-                    title: peer.map(desk.label) ?? "选择一台设备",
+                    eyebrow: L("ui.trusted_devices"),
+                    title: peer.map(desk.label) ?? L("ui.choose_a_device"),
                     subtitle: peer.flatMap { desk.store.devices[$0]?.host }.flatMap { $0.isEmpty ? nil : $0 }
-                        ?? "已核对双方设备身份",
+                        ?? L("ui.both_device_identities_verified"),
                     isLocal: false
                 )
             }.padding(.horizontal, 18)
@@ -700,7 +700,7 @@ private struct HomeAction: View {
                 SymbolTile(symbol: active ? "circle.inset.filled" : flow.icon,
                            color: flow.color, fill: flow.fill, size: 34)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(flow.rawValue).font(.system(size: 12, weight: .semibold))
+                    Text(flow.label).font(.system(size: 12, weight: .semibold))
                     Text(active ? (task?.detail.isEmpty == false ? task!.detail : task!.title) : detail)
                         .font(.system(size: 10)).foregroundStyle(Ink.muted)
                         .lineLimit(1).truncationMode(.middle)
@@ -723,13 +723,13 @@ private struct ActivityPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("最近活动").font(.system(size: 12, weight: .semibold))
+                Text(L("ui.recent_activity")).font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Button {
                     desk.page = .activity
                 } label: {
                     HStack(spacing: 4) {
-                        Text("全部")
+                        Text(L("ui.all"))
                         Image(systemName: "arrow.right").font(.system(size: 9, weight: .medium))
                     }.font(.system(size: 10, weight: .medium))
                 }.buttonStyle(.plain).foregroundStyle(Ink.accent)
@@ -742,12 +742,12 @@ private struct ActivityPreview: View {
 private struct Guide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("开始使用").font(.system(size: 14, weight: .semibold))
-            step(.pair, "一台设备点「等待配对」，另一台点「连接设备」。")
-            step(.send, "配对后选择对方，开启收件箱，再发送文件。")
-            step(.note, "共享一份 UTF-8 便笺，另一台设备加入会话。")
+            Text(L("ui.getting_started")).font(.system(size: 14, weight: .semibold))
+            step(.pair, L("ui.choose_wait_to_pair_on_one"))
+            step(.send, L("ui.after_pairing_select_the_peer_enable"))
+            step(.note, L("ui.share_a_utf_note_and_join"))
             Hairline()
-            Text("附近搜索不可用时，仍可输入对方显示的 IP 地址。配对前，请在两台设备上分别核对实际显示的六位数字。")
+            Text(L("ui.if_discovery_is_unavailable_enter_the"))
                 .font(.system(size: 11)).foregroundStyle(Ink.muted).lineSpacing(3)
         }.padding(16).frame(width: 308).fixedSize(horizontal: false, vertical: true)
     }

@@ -16,7 +16,7 @@ enum Panels {
     static func open(folder: Bool = false, title: String, directory: URL? = nil, chosen: @escaping (URL) -> Void) {
         let panel = NSOpenPanel()
         panel.title = title
-        panel.prompt = "选择"
+        panel.prompt = L("ui.choose")
         panel.canChooseDirectories = folder
         panel.canCreateDirectories = folder
         panel.canChooseFiles = !folder
@@ -26,17 +26,17 @@ enum Panels {
     }
     static func files(chosen: @escaping ([URL]) -> Void) {
         let panel = NSOpenPanel()
-        panel.title = "选择要发送的文件"
-        panel.prompt = "添加"
+        panel.title = L("ui.choose_files_to_send")
+        panel.prompt = L("ui.add")
         panel.allowsMultipleSelection = true
         present(panel) { _ in chosen(panel.urls) }
     }
     static func newNote(chosen: @escaping (URL) -> Void) {
         let panel = NSSavePanel()
-        panel.title = "新建协作便笺"
-        panel.nameFieldStringValue = "协作便笺.txt"
+        panel.title = L("ui.new_shared_note")
+        panel.nameFieldStringValue = L("ui.shared_note_txt")
         panel.allowedContentTypes = [.plainText]
-        panel.prompt = "选择"
+        panel.prompt = L("ui.choose")
         present(panel, chosen: chosen)
     }
 }
@@ -47,11 +47,11 @@ struct DevicesPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label(desk.peers.isEmpty ? "使用双向数字核对建立信任" : "已配对 \(desk.peers.count) 台 · 连接时会重新验证身份",
+                Label(desk.peers.isEmpty ? L("ui.confirm_both_codes_to_establish_trust") : L("ui.paired_devices_identity_checked_on_connection", "\(desk.peers.count)"),
                       systemImage: "checkmark.shield")
                     .foregroundStyle(desk.peers.isEmpty ? Ink.muted : Ink.green)
                 Spacer()
-                Button { desk.refresh() } label: { Label("刷新", systemImage: "arrow.clockwise") }
+                Button { desk.refresh() } label: { Label(L("ui.refresh"), systemImage: "arrow.clockwise") }
                     .buttonStyle(.plain).foregroundStyle(Ink.accent).disabled(desk.refreshing)
             }
             DiscoveryPanel(desk: desk, nearby: desk.nearby)
@@ -59,9 +59,9 @@ struct DevicesPage: View {
                 VStack(alignment: .leading, spacing: 15) {
                     HStack(alignment: .bottom) {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text("把另一台设备接入你的工作台")
+                            Text(L("ui.add_another_device"))
                                 .font(.system(size: 21, weight: .semibold, design: .rounded)).tracking(-0.4)
-                            Text("两台设备需要同时在线。选一台发起，再由另一台加入。")
+                            Text(L("ui.keep_both_devices_online_start_on"))
                                 .font(.system(size: 11)).foregroundStyle(Ink.muted)
                         }
                         Spacer()
@@ -69,18 +69,18 @@ struct DevicesPage: View {
                     HStack(spacing: 12) {
                         PairingRouteCard(
                             index: "01",
-                            title: "在本机等待",
-                            detail: "把这台 Mac 设为发起设备。另一台可在附近查找，或输入本机地址。",
-                            action: "创建配对入口",
+                            title: L("ui.wait_on_this_device"),
+                            detail: L("ui.start_on_this_mac_the_other"),
+                            action: L("ui.wait_to_pair_2"),
                             symbol: "dot.radiowaves.left.and.right",
                             color: Ink.accent,
                             fill: Ink.tint
                         ) { desk.open(.pair) }
                         PairingRouteCard(
                             index: "02",
-                            title: "连接另一台设备",
-                            detail: "查找正在等待的设备，也可以粘贴对方显示的配对地址。",
-                            action: "查找并连接",
+                            title: L("ui.connect_to_a_device"),
+                            detail: L("ui.find_a_waiting_device_or_paste"),
+                            action: L("ui.find_and_connect"),
                             symbol: "arrow.down.left",
                             color: Ink.green,
                             fill: Ink.greenTint
@@ -90,13 +90,13 @@ struct DevicesPage: View {
                         Image(systemName: "number.square.fill")
                             .font(.system(size: 14)).foregroundStyle(Ink.orange)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("核对两边屏幕上的六位数字")
+                            Text(L("ui.check_both_six_digit_codes"))
                                 .font(.system(size: 10, weight: .semibold))
-                            Text("只有你们亲自看到并确认的代码，才能完成配对。")
+                            Text(L("ui.confirm_only_the_digits_you_see"))
                                 .font(.system(size: 9)).foregroundStyle(Ink.muted)
                         }
                         Spacer()
-                        Text("60 秒内完成")
+                        Text(L("ui.within_seconds"))
                             .font(.system(size: 9, weight: .medium, design: .monospaced))
                             .foregroundStyle(Ink.muted).padding(.horizontal, 8).padding(.vertical, 5)
                             .background(Ink.well, in: Capsule())
@@ -116,11 +116,11 @@ struct DevicesPage: View {
                         return true
                     }
             }
-        }.alert("移除这台设备的配对？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+        }.alert(L("ui.unpair_this_device"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                 presenting: removing) { peer in
-            Button("取消", role: .cancel) {}
-            Button("移除配对", role: .destructive) { desk.forget(peer) }
-        } message: { peer in Text("移除「\(desk.label(peer))」会终止它对本机的访问。再次协作需要重新配对。") }
+            Button(L("ui.cancel"), role: .cancel) {}
+            Button(L("ui.unpair_2"), role: .destructive) { desk.forget(peer) }
+        } message: { peer in Text(L("ui.removing_ends_its_access_pair_again", "\(desk.label(peer))")) }
     }
 }
 
@@ -173,30 +173,33 @@ struct ProfilePage: View {
     @ObservedObject var desk: Workspace
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            Picker(L("language.title"), selection: Binding(get: { desk.languageChoice }, set: desk.changeLanguage)) {
+                ForEach(L10n.choices, id: \.self) { value in Text(L10n.name(value)).tag(value) }
+            }.frame(maxWidth: 380)
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 13) {
                     SymbolTile(symbol: "desktopcomputer", size: 45)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(desk.name).font(.title3.weight(.semibold))
-                        Text("本机设备身份").foregroundStyle(Ink.muted)
+                        Text(L("ui.device_identity")).foregroundStyle(Ink.muted)
                     }
                     Spacer()
-                    Button { desk.refresh() } label: { Label("刷新", systemImage: "arrow.clockwise") }
+                    Button { desk.refresh() } label: { Label(L("ui.refresh"), systemImage: "arrow.clockwise") }
                         .buttonStyle(ActionStyle()).disabled(desk.refreshing)
                 }
                 Divider()
                 HStack {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("设备指纹").fontWeight(.semibold)
-                        Text(desk.identity.isEmpty ? "尚未读取" : desk.identity)
+                        Text(L("ui.fingerprint")).fontWeight(.semibold)
+                        Text(desk.identity.isEmpty ? L("ui.not_loaded") : desk.identity)
                             .font(.system(size: 12, design: .monospaced)).foregroundStyle(Ink.muted).textSelection(.enabled)
                     }
                     Spacer()
-                    CopyButton(value: desk.identity, label: "复制指纹")
+                    CopyButton(value: desk.identity, label: L("ui.copy_fingerprint_2"))
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("本机网络地址").fontWeight(.semibold)
-                    Text(desk.addresses.isEmpty ? "当前仅支持本机回环连接" : desk.addresses.joined(separator: "  ·  "))
+                    Text(L("ui.local_addresses")).fontWeight(.semibold)
+                    Text(desk.addresses.isEmpty ? L("ui.only_loopback_connections_are_available") : desk.addresses.joined(separator: "  ·  "))
                         .font(.system(size: 12, design: .monospaced)).foregroundStyle(Ink.muted).textSelection(.enabled)
                 }
             }.padding(20).frame(maxWidth: .infinity, alignment: .leading).surface()
@@ -204,38 +207,38 @@ struct ProfilePage: View {
             HStack(spacing: 14) {
                 SymbolTile(symbol: Flow.inbox.icon, color: Ink.green, fill: Ink.greenTint)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("接收目录").fontWeight(.semibold)
+                    Text(L("ui.save_to_2")).fontWeight(.semibold)
                     Text(desk.inboxURL.path).lineLimit(2).truncationMode(.middle).textSelection(.enabled).foregroundStyle(Ink.muted)
                 }
                 Spacer()
                 if FileManager.default.fileExists(atPath: desk.inboxURL.path) {
-                    Button("打开目录") { NSWorkspace.shared.open(desk.inboxURL) }.buttonStyle(ActionStyle())
+                    Button(L("ui.open_folder")) { NSWorkspace.shared.open(desk.inboxURL) }.buttonStyle(ActionStyle())
                 }
-                Button("管理收件箱") { desk.open(.inbox) }.buttonStyle(ActionStyle())
+                Button(L("ui.manage_inbox")) { desk.open(.inbox) }.buttonStyle(ActionStyle())
             }.padding(20).surface()
             VStack(alignment: .leading, spacing: 10) {
-                SectionTitle(text: "本次运行")
-                Toggle("收到文件后通知我（隐藏文件名）", isOn: Binding(get: { desk.notifyInbox }, set: desk.setInboxNotices))
-                Toggle("显示菜单栏图标，关窗后保留文件收发", isOn: $desk.menuEnabled)
-                Text("关窗时停止配对、便笺和剪贴板。可从菜单栏重新打开工作台或退出。").foregroundStyle(Ink.muted)
+                SectionTitle(text: L("ui.this_session"))
+                Toggle(L("ui.notify_me_when_files_arrive_hide"), isOn: Binding(get: { desk.notifyInbox }, set: desk.setInboxNotices))
+                Toggle(L("ui.show_in_menu_bar_and_keep"), isOn: $desk.menuEnabled)
+                Text(L("ui.closing_stops_pairing_notes_and_clipboard")).foregroundStyle(Ink.muted)
                 Divider()
                 Checkpoints(desk: desk).id(desk.profile)
                 Divider()
-                SectionTitle(text: "资料目录")
+                SectionTitle(text: L("ui.profile_folder"))
                 Text(desk.profile.path).textSelection(.enabled).foregroundStyle(Ink.muted)
-                Text("此目录含本机私钥，请妥善保管。可选择含 identity.json 的已有目录，沿用对应的身份和配对。")
+                Text(L("ui.keep_this_folder_private_to_reuse"))
                     .foregroundStyle(Ink.muted)
                 HStack {
-                    Button("在访达中打开") { NSWorkspace.shared.open(desk.profile) }.buttonStyle(ActionStyle())
-                    Button("使用已有资料…") {
-                        Panels.open(folder: true, title: "选择已有设备资料") { url in
+                    Button(L("ui.open_in_finder")) { NSWorkspace.shared.open(desk.profile) }.buttonStyle(ActionStyle())
+                    Button(L("ui.use_existing_profile")) {
+                        Panels.open(folder: true, title: L("ui.choose_an_existing_device_profile")) { url in
                             desk.switchProfile(url) {
                                 UserDefaults.standard.set(url.path, forKey: "profileDirectory")
                             }
                         }
                     }.buttonStyle(ActionStyle()).disabled(desk.busy || desk.refreshing || desk.forgetting != nil)
                 }
-                if desk.busy { Text("结束正在进行的操作后可切换资料。").font(.caption).foregroundStyle(Ink.muted) }
+                if desk.busy { Text(L("ui.finish_active_tasks_before_switching_profiles")).font(.caption).foregroundStyle(Ink.muted) }
             }.padding(20).frame(maxWidth: .infinity, alignment: .leading).surface()
         }
     }
@@ -248,9 +251,9 @@ struct ServiceStatus: View {
     var body: some View {
         HStack(spacing: 6) {
             if let item = nearby.inbox(peer) {
-                Text("收件在线 · \(item.platform)").foregroundStyle(Ink.green)
-            } else if nearby.enabled { Text("未发现收件服务").foregroundStyle(Ink.muted) }
-            if let last { Text("最近活动 \(last.formatted(.relative(presentation: .numeric)))").foregroundStyle(Ink.muted) }
+                Text(L("ui.inbox_online_2", "\(item.platform)")).foregroundStyle(Ink.green)
+            } else if nearby.enabled { Text(L("ui.inbox_not_detected")).foregroundStyle(Ink.muted) }
+            if let last { Text(L("ui.last_active", "\(last.formatted(.relative(presentation: .numeric).locale(L10n.locale)))")).foregroundStyle(Ink.muted) }
         }.font(.caption).lineLimit(1)
     }
 }
@@ -261,23 +264,23 @@ private struct DiscoveryPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Toggle("附近设备", isOn: Binding(get: { nearby.enabled }, set: desk.enableNearby)).toggleStyle(.switch)
+                Toggle(L("ui.nearby_devices"), isOn: Binding(get: { nearby.enabled }, set: desk.enableNearby)).toggleStyle(.switch)
                 Spacer()
-                if nearby.enabled { Button("重新查找") { desk.enableNearby(true); nearby.refresh() } }
+                if nearby.enabled { Button(L("ui.search_again")) { desk.enableNearby(true); nearby.refresh() } }
             }
-            Text(nearby.unavailable ? "搜索不可用，可手动输入地址。" : "开启后在局域网查找设备，并在等待配对或收件时广播本机名称和平台。")
+            Text(nearby.unavailable ? L("ui.discovery_unavailable_enter_the_address_manually") : L("ui.search_the_lan_and_announce_this"))
                 .font(.caption).foregroundStyle(Ink.muted)
             ForEach(nearby.devices.prefix(8)) { item in
                 HStack {
                     Image(systemName: "dot.radiowaves.left.and.right").foregroundStyle(Ink.green)
                     Text(item.name).lineLimit(1)
-                    Text(item.platform + (item.fingerprint.isEmpty ? " · 未配对" : " · 已配对")).foregroundStyle(Ink.muted)
+                    Text(item.platform + (item.fingerprint.isEmpty ? L("ui.unpaired_2") : L("ui.paired_3"))).foregroundStyle(Ink.muted)
                     Spacer()
                     if item.service == "pair" {
-                        Button("选择配对地址") { desk.open(.pair, join: true, pairAddress: item.address) }
+                        Button(L("ui.choose_pairing_address")) { desk.open(.pair, join: true, pairAddress: item.address) }
                     } else if desk.peers.contains(item.fingerprint) {
-                        Button("发送文件") { desk.select(item.fingerprint); desk.open(.send) }
-                    } else { Text("收件在线").foregroundStyle(Ink.muted) }
+                        Button(L("ui.send_files_2")) { desk.select(item.fingerprint); desk.open(.send) }
+                    } else { Text(L("ui.inbox_online")).foregroundStyle(Ink.muted) }
                 }.font(.callout).help(item.addresses.joined(separator: "  "))
             }
         }.padding(14).surface()
@@ -289,12 +292,12 @@ private struct Checkpoints: View {
     @State private var job: PeerProcess?
     @State private var rows: [PeerEvent] = []
     @State private var choice: PeerEvent?
-    @State private var hint = "清理仅移除本机的续传进度，保留源文件和已保存文件。"
+    @State private var hint = L("ui.clear_local_resume_progress_only_original")
 
     private func load(_ discard: PeerEvent? = nil) {
         guard job == nil else { return }
         rows = []
-        hint = "正在读取…"
+        hint = L("ui.loading_2")
         var args = ["partials"]
         if let id = discard?.id, let revision = discard?.revision { args = ["discard", id, revision] }
         do {
@@ -302,34 +305,34 @@ private struct Checkpoints: View {
                 if event.event == "partial", event.id != nil, event.revision != nil { rows.append(event) }
             } finished: { status in
                 job = nil
-                if status != 0 { hint = "检查点正在使用、已变化或不可用，请刷新。" }
+                if status != 0 { hint = L("ui.in_use_or_changed_refresh_and") }
                 else if discard != nil { load() }
-                else { hint = rows.isEmpty ? "暂无检查点" : "发送记录仅占用少量元数据，接收暂存为已写入的文件数据。" }
+                else { hint = rows.isEmpty ? L("ui.no_checkpoints") : L("ui.sender_checkpoints_store_metadata_receiver_checkpoints") }
             }
-        } catch { hint = "无法读取检查点。" }
+        } catch { hint = L("ui.cannot_read_checkpoints") }
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                SectionTitle(text: "续传检查点")
+                SectionTitle(text: L("ui.transfer_checkpoints"))
                 Spacer()
-                Button("查看检查点") { load() }.buttonStyle(ActionStyle())
+                Button(L("ui.check")) { load() }.buttonStyle(ActionStyle())
             }
             Text(hint).foregroundStyle(Ink.muted)
             ForEach(rows, id: \.id) { row in
                 HStack {
-                    Text(row.id?.hasPrefix("inc-") == true ? "接收暂存" : "发送记录")
+                    Text(row.id?.hasPrefix("inc-") == true ? L("ui.incoming") : L("ui.outgoing_record"))
                     Text(String((row.id ?? "").dropFirst(4).prefix(10))).monospaced()
                     Text(byteLabel(row.bytes ?? 0))
                     Spacer()
-                    Button("清理") { choice = row }.buttonStyle(ActionStyle())
+                    Button(L("ui.discard")) { choice = row }.buttonStyle(ActionStyle())
                 }
             }
         }.disabled(job != nil)
-            .alert("清理这项本地续传进度？", isPresented: Binding(get: { choice != nil }, set: { if !$0 { choice = nil } }), presenting: choice) { row in
-                Button("清理", role: .destructive) { load(row) }
-                Button("取消", role: .cancel) {}
-            } message: { row in Text("保留源文件和已保存文件。\n" + (row.id ?? "")) }
+            .alert(L("ui.discard_this_local_checkpoint"), isPresented: Binding(get: { choice != nil }, set: { if !$0 { choice = nil } }), presenting: choice) { row in
+                Button(L("ui.discard"), role: .destructive) { load(row) }
+                Button(L("ui.cancel"), role: .cancel) {}
+            } message: { row in Text(L("ui.keep_original_and_saved_files") + (row.id ?? "")) }
             .onDisappear { job?.stop() }
     }
 }
