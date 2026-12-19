@@ -1,6 +1,19 @@
 // AppKit runs on the cd-peer main thread. All input stays inside these two views.
 #import <AppKit/AppKit.h>
 
+// The owning helper supplies the catalog once, before presenting the window.
+static NSDictionary<NSString *, NSString *> *copyTable;
+void cd_ui_localize(const char *json) {
+    @autoreleasepool {
+        NSData *data = [NSData dataWithBytes:json length:strlen(json)];
+        copyTable = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+    }
+}
+static NSString *CDText(NSString *key) { return copyTable[key] ?: key; }
+int cd_ui_chinese(void) {
+    @autoreleasepool { return [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"]; }
+}
+
 @interface CDPad : NSView
 @property NSTrackingArea *tracking;
 @property BOOL fileInbox;
@@ -60,11 +73,11 @@ static CDWindow *ui;
     NSArray<NSURL *> *urls = [sender.draggingPasteboard readObjectsForClasses:@[NSURL.class]
         options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}];
     if (urls.count != 1 || !urls.firstObject.path.length) {
-        ui.feedback.stringValue = @"每次可拖入一个文件";
+        ui.feedback.stringValue = CDText(@"pad.drop_one_file_at_a");
         return NO;
     }
     [ui enqueue:[@"file " stringByAppendingString:urls.firstObject.path]];
-    ui.feedback.stringValue = [@"正在发送 · " stringByAppendingString:urls.firstObject.lastPathComponent];
+    ui.feedback.stringValue = [CDText(@"pad.sending") stringByAppendingString:urls.firstObject.lastPathComponent];
     return YES;
 }
 - (BOOL)isFlipped { return YES; }
@@ -83,9 +96,9 @@ static CDWindow *ui;
     if ([ui.edge isEqual:@"right"]) NSRectFill(NSMakeRect(w-5, 0, 5, h));
     if ([ui.edge isEqual:@"top"]) NSRectFill(NSMakeRect(0, 0, w, 5));
     if ([ui.edge isEqual:@"bottom"]) NSRectFill(NSMakeRect(0, h-5, w, 5));
-    NSString *title = ui.active ? @"正在控制对方便笺" : @"触控区域";
-    NSString *hint = ui.active ? @"移动指针、点击或滚动" :
-        (self.fileInbox ? @"可拖入一个文件，或申请交接后输入" : @"申请交接后可移动、点击和滚动");
+    NSString *title = ui.active ? CDText(@"pad.editing_peer_s_note") : CDText(@"pad.pointer_area");
+    NSString *hint = ui.active ? CDText(@"pad.move_click_or_scroll") :
+        (self.fileInbox ? CDText(@"pad.drop_a_file_or_request") : CDText(@"pad.request_control_to_move_click"));
     NSDictionary *heading = @{NSFontAttributeName:[NSFont systemFontOfSize:20 weight:NSFontWeightSemibold],
         NSForegroundColorAttributeName:NSColor.labelColor};
     NSDictionary *caption = @{NSFontAttributeName:[NSFont systemFontOfSize:13],
@@ -210,12 +223,12 @@ static CDWindow *ui;
     if (self.controller) {
         if (!self.pad.fileInbox) return;
         NSOpenPanel *panel = [NSOpenPanel openPanel];
-        panel.title = @"发送到对方收件箱";
-        panel.prompt = @"发送";
+        panel.title = CDText(@"pad.send_to_peer_inbox");
+        panel.prompt = CDText(@"pad.send");
         [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
             if (result == NSModalResponseOK && panel.URL.isFileURL) {
                 [self enqueue:[@"file " stringByAppendingString:panel.URL.path]];
-                self.feedback.stringValue = [@"正在发送 · " stringByAppendingString:panel.URL.lastPathComponent];
+                self.feedback.stringValue = [CDText(@"pad.sending") stringByAppendingString:panel.URL.lastPathComponent];
             }
         }];
         return;
@@ -235,7 +248,7 @@ static CDWindow *ui;
     if (!self.active || !text.length) return;
     if ([text lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > 4096 ||
         [text rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound) {
-        self.feedback.stringValue = @"每次可发送一行、最多 4096 字节的文字";
+        self.feedback.stringValue = CDText(@"pad.send_one_line_up_to");
         return;
     }
     [self enqueue:[@"text " stringByAppendingString:text]];
@@ -275,7 +288,7 @@ static CDWindow *ui;
     NSError *error = nil;
     NSData *disk = [NSData dataWithContentsOfFile:self.path options:0 error:&error];
     if (![self.saved isEqualToData:disk]) {
-        self.error = error.localizedDescription ?: @"便笺已在其他程序中修改，请重新打开";
+        self.error = error.localizedDescription ?: CDText(@"pad.note_changed_elsewhere_reopen_it");
         return;
     }
     NSData *edited = [self.note.string dataUsingEncoding:NSUTF8StringEncoding];
@@ -316,7 +329,7 @@ int cd_ui_open(int controller, const char *path) {
             ui.saved = [NSData dataWithContentsOfFile:ui.path options:0 error:&error];
             initialText = ui.saved ? [[NSString alloc] initWithData:ui.saved encoding:NSUTF8StringEncoding] : nil;
             if (!initialText) {
-                ui.error = error.localizedDescription ?: @"便笺需要使用 UTF-8 编码";
+                ui.error = error.localizedDescription ?: CDText(@"pad.the_note_must_use_utf");
                 return 0;
             }
         }
@@ -326,21 +339,21 @@ int cd_ui_open(int controller, const char *path) {
             backing:NSBackingStoreBuffered defer:NO];
         ui.window.releasedWhenClosed = NO;
         ui.window.minSize = NSMakeSize(520, 300);
-        ui.window.title = controller ? @"CrossDevice · 输入面板" :
+        ui.window.title = controller ? CDText(@"pad.crossdevice_input_panel") :
             [@"CrossDevice · " stringByAppendingString:ui.path.lastPathComponent];
         ui.window.delegate = ui;
         ui.window.acceptsMouseMovedEvents = YES;
         NSMenu *bar = [[NSMenu alloc] initWithTitle:@""];
         NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"CrossDevice"];
-        NSMenuItem *quit = [appMenu addItemWithTitle:@"结束会话" action:@selector(quit:) keyEquivalent:@"q"];
+        NSMenuItem *quit = [appMenu addItemWithTitle:CDText(@"pad.end_session") action:@selector(quit:) keyEquivalent:@"q"];
         quit.target = ui;
         [bar addItemWithTitle:@"CrossDevice" action:NULL keyEquivalent:@""].submenu = appMenu;
-        NSMenu *edit = [[NSMenu alloc] initWithTitle:@"编辑"];
-        [edit addItemWithTitle:@"剪切" action:@selector(cut:) keyEquivalent:@"x"];
-        [edit addItemWithTitle:@"拷贝" action:@selector(copy:) keyEquivalent:@"c"];
-        [edit addItemWithTitle:@"粘贴" action:@selector(paste:) keyEquivalent:@"v"];
-        [edit addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
-        [bar addItemWithTitle:@"编辑" action:NULL keyEquivalent:@""].submenu = edit;
+        NSMenu *edit = [[NSMenu alloc] initWithTitle:CDText(@"pad.edit")];
+        [edit addItemWithTitle:CDText(@"pad.cut") action:@selector(cut:) keyEquivalent:@"x"];
+        [edit addItemWithTitle:CDText(@"pad.copy") action:@selector(copy:) keyEquivalent:@"c"];
+        [edit addItemWithTitle:CDText(@"pad.paste") action:@selector(paste:) keyEquivalent:@"v"];
+        [edit addItemWithTitle:CDText(@"pad.select_all") action:@selector(selectAll:) keyEquivalent:@"a"];
+        [bar addItemWithTitle:CDText(@"pad.edit") action:NULL keyEquivalent:@""].submenu = edit;
         [NSApp setMainMenu:bar];
         NSView *root = ui.window.contentView;
         ui.status = [NSTextField wrappingLabelWithString:@""];
@@ -348,15 +361,15 @@ int cd_ui_open(int controller, const char *path) {
         ui.status.frame = NSMakeRect(18, 342, 380, 44);
         ui.status.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
         [root addSubview:ui.status];
-        ui.primary = [NSButton buttonWithTitle:@"申请交接" target:ui action:@selector(firstAction:)];
+        ui.primary = [NSButton buttonWithTitle:CDText(@"pad.request_control") target:ui action:@selector(firstAction:)];
         ui.primary.frame = NSMakeRect(403, 354, 108, 30);
-        ui.secondary = [NSButton buttonWithTitle:@"拒绝" target:ui action:@selector(secondAction:)];
+        ui.secondary = [NSButton buttonWithTitle:CDText(@"pad.decline") target:ui action:@selector(secondAction:)];
         ui.secondary.frame = NSMakeRect(515, 354, 85, 30);
         for (NSButton *b in @[ui.primary, ui.secondary]) {
             b.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
             [root addSubview:b];
         }
-        ui.feedback = [NSTextField labelWithString:controller ? @"输入面板只控制对方共享的便笺" : @"便笺的更改会自动保存到本机"];
+        ui.feedback = [NSTextField labelWithString:controller ? CDText(@"pad.controls_only_the_peer_s") : CDText(@"pad.notes_save_automatically_on_this")];
         ui.feedback.frame = NSMakeRect(18, controller ? 49 : 12, 584, 19);
         ui.feedback.autoresizingMask = NSViewWidthSizable;
         ui.feedback.font = [NSFont systemFontOfSize:12];
@@ -368,11 +381,11 @@ int cd_ui_open(int controller, const char *path) {
             ui.pad.wantsLayer = YES;
             ui.pad.layer.cornerRadius = 10;
             ui.pad.layer.masksToBounds = YES;
-            [ui.pad setAccessibilityLabel:@"远程便笺触控区域"];
+            [ui.pad setAccessibilityLabel:CDText(@"pad.shared_note_pointer_area")];
             ui.pad.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
             [root addSubview:ui.pad];
             ui.entry = [[NSTextField alloc] initWithFrame:NSMakeRect(16, 14, 588, 28)];
-            ui.entry.placeholderString = @"输入或粘贴一行文字，按回车发送";
+            ui.entry.placeholderString = CDText(@"pad.type_or_paste_one_line");
             ui.entry.autoresizingMask = NSViewWidthSizable;
             ui.entry.target = ui;
             ui.entry.delegate = ui;
@@ -423,7 +436,7 @@ void cd_ui_edge(const char *edge) {
         ui.edgeArmed = NO;
         [ui.pad setNeedsDisplay:YES];
         if ([ui.phase isEqual:@"local"] && ui.controller)
-            ui.status.stringValue = ui.edge.length ? @"移到彩色边缘申请交接 · Esc 收回" : @"点「申请交接」开始 · Esc 收回";
+            ui.status.stringValue = ui.edge.length ? CDText(@"pad.move_to_the_colored_edge") : CDText(@"pad.request_control_to_start_esc");
     }
 }
 
@@ -448,17 +461,17 @@ void cd_ui_state(const char *state, unsigned long long serial) {
         ui.entry.enabled = ui.active;
         ui.primary.enabled = ui.active || (ui.controller ? local : pending);
         ui.secondary.hidden = ui.controller ? !ui.pad.fileInbox : !pending;
-        ui.secondary.title = ui.controller ? @"发送文件…" : @"拒绝";
-        ui.primary.title = ui.active ? (ui.controller ? @"归还控制" : @"收回控制") : (ui.controller ? @"申请交接" : @"允许本次交接");
+        ui.secondary.title = ui.controller ? CDText(@"pad.send_file") : CDText(@"pad.decline");
+        ui.primary.title = ui.active ? (ui.controller ? CDText(@"pad.return_control") : CDText(@"pad.take_back")) : (ui.controller ? CDText(@"pad.request_control") : CDText(@"pad.allow_once"));
         if (ui.active) {
-            ui.status.stringValue = ui.controller ? @"已交接 · 在面板中输入，Esc 收回" :
-                @"对端正在编辑 · 在便笺中操作可收回控制";
+            ui.status.stringValue = ui.controller ? CDText(@"pad.in_control_type_here_esc") :
+                CDText(@"pad.peer_editing_edit_here_to");
         } else if (pending) {
-            ui.status.stringValue = ui.controller ? @"等待接收端确认" : @"对端请求编辑这份便笺";
+            ui.status.stringValue = ui.controller ? CDText(@"pad.awaiting_consent") : CDText(@"pad.peer_requests_access_to_this");
         } else if (local) {
-            ui.status.stringValue = ui.controller ? (ui.edge.length ? @"移到彩色边缘申请交接 · Esc 收回" : @"点「申请交接」开始 · Esc 收回") : @"本机控制 · 便笺自动保存";
+            ui.status.stringValue = ui.controller ? (ui.edge.length ? CDText(@"pad.move_to_the_colored_edge") : CDText(@"pad.request_control_to_start_esc")) : CDText(@"pad.local_control_autosave_on");
         } else {
-            ui.status.stringValue = [ui.phase isEqual:@"suspended"] ? @"会话已挂起" : @"正在归还控制";
+            ui.status.stringValue = [ui.phase isEqual:@"suspended"] ? CDText(@"pad.session_paused") : CDText(@"pad.returning_control");
         }
     }
 }
@@ -545,7 +558,7 @@ void cd_ui_inbox(int enabled) {
         [ui.pad setNeedsDisplay:YES];
         if (enabled) {
             [ui.pad registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
-            ui.pad.toolTip = @"拖入单个文件以发送到对端收件箱";
+            ui.pad.toolTip = CDText(@"pad.drop_one_file_to_send");
         } else [ui.pad unregisterDraggedTypes];
     }
 }

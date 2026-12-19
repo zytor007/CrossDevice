@@ -15,6 +15,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 extern "C" {
+    fn cd_ui_localize(json: *const c_char);
     fn cd_ui_open(controller: i32, path: *const c_char) -> i32;
     fn cd_ui_command() -> *const c_char;
     fn cd_ui_error() -> *const c_char;
@@ -36,14 +37,15 @@ struct Window {
     _note_lock: Option<File>,
 }
 
-fn ignored_message(reason: &str) -> &'static CStr {
-    match reason {
-        "another file is being sent" => c"上一个文件仍在发送，完成后可再拖入文件",
-        "the peer has no file inbox" => c"对方尚未开启收件箱",
-        "invalid input" => c"请发送一行文字，每次最多 4096 字节",
-        "edge crossing blocked" => c"可使用「申请交接」按钮请求编辑",
-        _ => c"当前操作不可用，请查看交接状态",
-    }
+fn ignored_message(reason: &str) -> CString {
+    let key = match reason {
+        "another file is being sent" => "pad.busy",
+        "the peer has no file inbox" => "pad.no_inbox",
+        "invalid input" => "pad.invalid",
+        "edge crossing blocked" => "pad.blocked",
+        _ => "pad.unavailable",
+    };
+    CString::new(crate::language::text(key)).unwrap()
 }
 
 fn open_note(path: &str) -> io::Result<File> {
@@ -89,6 +91,7 @@ impl Window {
             _note_lock: path.map(open_note).transpose()?,
         };
         if unsafe {
+            cd_ui_localize(crate::language::panel().as_ptr());
             cd_ui_open(
                 i32::from(role == Role::Controller),
                 name.as_ref().map_or(std::ptr::null(), |n| n.as_ptr()),
@@ -125,10 +128,14 @@ impl Window {
             }
             Notice::FileSupport(enabled) => unsafe { cd_ui_inbox(i32::from(enabled)) },
             Notice::DropTargetReady => unsafe {
-                cd_ui_message(c"松开以发送到对端收件箱".as_ptr())
+                cd_ui_message(
+                    CString::new(crate::language::text("pad.release"))
+                        .unwrap()
+                        .as_ptr(),
+                )
             },
             Notice::File { sent, path, bytes } => {
-                let verb = if sent { "已发送" } else { "已保存" };
+                let verb = crate::language::text(if sent { "pad.sent" } else { "pad.saved" });
                 let name = path.file_name().unwrap_or_default();
                 out.file(sent, bytes, &path, peer, true);
                 let message = CString::new(format!("{verb} · {}", name.to_string_lossy()))
@@ -138,7 +145,8 @@ impl Window {
             Notice::FileError(error) => {
                 out.event(json!({"event":"file_error","message":error}));
                 eprintln!("file transfer: {error}");
-                let message = CString::new(error).map_err(io::Error::other)?;
+                let message = CString::new(crate::language::advice(&error.to_string()))
+                    .map_err(io::Error::other)?;
                 unsafe { cd_ui_message(message.as_ptr()) };
             }
             Notice::Input(event) => match event {

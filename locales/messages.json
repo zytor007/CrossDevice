@@ -1,4 +1,8 @@
 {
+  "cli.commands": {
+    "en-US": "Session commands",
+    "zh-CN": "协作命令"
+  },
   "cli.denied": {
     "en-US": "Permission denied. Both devices must confirm again.",
     "zh-CN": "这次操作未获授权。请双方重新确认。"
@@ -7,6 +11,10 @@
     "en-US": "Disconnected. Reconnect and request permission again.",
     "zh-CN": "连接已断开。请重新连接并再次申请授权。"
   },
+  "cli.drop": {
+    "en-US": "Drop the file to send it.",
+    "zh-CN": "松开以发送文件。"
+  },
   "cli.fallback": {
     "en-US": "Operation failed. Check arguments, connection and device permissions.",
     "zh-CN": "操作失败。请检查参数、连接和设备权限。"
@@ -14,6 +22,10 @@
   "cli.help": {
     "en-US": "Place --events before the profile directory for newline-delimited JSON. Use --lang zh-CN or --lang en-US to override the language.",
     "zh-CN": "在资料目录前加 --events 可输出逐行 JSON。用 --lang zh-CN 或 --lang en-US 临时选择语言。"
+  },
+  "cli.inbox": {
+    "en-US": "The receiver has enabled its file inbox.",
+    "zh-CN": "对方已开启收件箱。"
   },
   "cli.invalid": {
     "en-US": "Invalid arguments. See --help for usage.",
@@ -26,6 +38,10 @@
   "cli.saved": {
     "en-US": "File saved",
     "zh-CN": "文件已保存"
+  },
+  "cli.summary": {
+    "en-US": "Run pair-listen on one device and pair on the other. Confirm the six digits on both, then use serve to receive and send to transfer files.",
+    "zh-CN": "先在一端运行 pair-listen，另一端使用 pair。双方核对六位数字后，使用 serve 收件，使用 send 发送文件。"
   },
   "cli.too_large": {
     "en-US": "File exceeds the 4 GiB limit.",
@@ -110,6 +126,194 @@
   "language.write_failed": {
     "en-US": "Could not save language. Check profile permissions.",
     "zh-CN": "语言设置未能保存。请检查资料目录权限。"
+  },
+  "pad.allow_once": {
+    "en-US": "Allow once",
+    "zh-CN": "允许本次交接"
+  },
+  "pad.awaiting_consent": {
+    "en-US": "Awaiting consent",
+    "zh-CN": "等待接收端确认"
+  },
+  "pad.blocked": {
+    "en-US": "Choose Request control to edit.",
+    "zh-CN": "可使用「申请交接」按钮请求编辑"
+  },
+  "pad.busy": {
+    "en-US": "Wait for the current file to finish.",
+    "zh-CN": "上一个文件仍在发送，完成后可再拖入文件"
+  },
+  "pad.controls_only_the_peer_s": {
+    "en-US": "Controls only the peer’s shared note",
+    "zh-CN": "输入面板只控制对方共享的便笺"
+  },
+  "pad.copy": {
+    "en-US": "Copy",
+    "zh-CN": "拷贝"
+  },
+  "pad.crossdevice_input_panel": {
+    "en-US": "CrossDevice · Input panel",
+    "zh-CN": "CrossDevice · 输入面板"
+  },
+  "pad.cut": {
+    "en-US": "Cut",
+    "zh-CN": "剪切"
+  },
+  "pad.decline": {
+    "en-US": "Decline",
+    "zh-CN": "拒绝"
+  },
+  "pad.drop_a_file_or_request": {
+    "en-US": "Drop a file or request control to type",
+    "zh-CN": "可拖入一个文件，或申请交接后输入"
+  },
+  "pad.drop_one_file_at_a": {
+    "en-US": "Drop one file at a time",
+    "zh-CN": "每次可拖入一个文件"
+  },
+  "pad.drop_one_file_to_send": {
+    "en-US": "Drop one file to send to the peer’s inbox",
+    "zh-CN": "拖入单个文件以发送到对端收件箱"
+  },
+  "pad.edit": {
+    "en-US": "Edit",
+    "zh-CN": "编辑"
+  },
+  "pad.editing_peer_s_note": {
+    "en-US": "Editing peer’s note",
+    "zh-CN": "正在控制对方便笺"
+  },
+  "pad.end_session": {
+    "en-US": "End session",
+    "zh-CN": "结束会话"
+  },
+  "pad.in_control_type_here_esc": {
+    "en-US": "In control · Type here · Esc to return",
+    "zh-CN": "已交接 · 在面板中输入，Esc 收回"
+  },
+  "pad.invalid": {
+    "en-US": "Send one line, up to 4096 bytes.",
+    "zh-CN": "请发送一行文字，每次最多 4096 字节"
+  },
+  "pad.local_control_autosave_on": {
+    "en-US": "Local control · Autosave on",
+    "zh-CN": "本机控制 · 便笺自动保存"
+  },
+  "pad.move_click_or_scroll": {
+    "en-US": "Move, click or scroll",
+    "zh-CN": "移动指针、点击或滚动"
+  },
+  "pad.move_to_the_colored_edge": {
+    "en-US": "Move to the colored edge to request · Esc to take back",
+    "zh-CN": "移到彩色边缘申请交接 · Esc 收回"
+  },
+  "pad.no_inbox": {
+    "en-US": "The peer’s inbox is off.",
+    "zh-CN": "对方尚未开启收件箱"
+  },
+  "pad.note_changed_elsewhere_reopen_it": {
+    "en-US": "Note changed elsewhere. Reopen it.",
+    "zh-CN": "便笺已在其他程序中修改，请重新打开"
+  },
+  "pad.notes_save_automatically_on_this": {
+    "en-US": "Notes save automatically on this device",
+    "zh-CN": "便笺的更改会自动保存到本机"
+  },
+  "pad.paste": {
+    "en-US": "Paste",
+    "zh-CN": "粘贴"
+  },
+  "pad.peer_editing_edit_here_to": {
+    "en-US": "Peer editing · Edit here to take back",
+    "zh-CN": "对端正在编辑 · 在便笺中操作可收回控制"
+  },
+  "pad.peer_requests_access_to_this": {
+    "en-US": "Peer requests access to this note",
+    "zh-CN": "对端请求编辑这份便笺"
+  },
+  "pad.pointer_area": {
+    "en-US": "Pointer area",
+    "zh-CN": "触控区域"
+  },
+  "pad.release": {
+    "en-US": "Release to send to the peer’s inbox",
+    "zh-CN": "松开以发送到对端收件箱"
+  },
+  "pad.request_control": {
+    "en-US": "Request control",
+    "zh-CN": "申请交接"
+  },
+  "pad.request_control_to_move_click": {
+    "en-US": "Request control to move, click or scroll",
+    "zh-CN": "申请交接后可移动、点击和滚动"
+  },
+  "pad.request_control_to_start_esc": {
+    "en-US": "Request control to start · Esc to take back",
+    "zh-CN": "点「申请交接」开始 · Esc 收回"
+  },
+  "pad.return_control": {
+    "en-US": "Return control",
+    "zh-CN": "归还控制"
+  },
+  "pad.returning_control": {
+    "en-US": "Returning control",
+    "zh-CN": "正在归还控制"
+  },
+  "pad.saved": {
+    "en-US": "Saved",
+    "zh-CN": "已保存"
+  },
+  "pad.select_all": {
+    "en-US": "Select all",
+    "zh-CN": "全选"
+  },
+  "pad.send": {
+    "en-US": "Send",
+    "zh-CN": "发送"
+  },
+  "pad.send_file": {
+    "en-US": "Send file…",
+    "zh-CN": "发送文件…"
+  },
+  "pad.send_one_line_up_to": {
+    "en-US": "Send one line, up to 4096 bytes",
+    "zh-CN": "每次可发送一行、最多 4096 字节的文字"
+  },
+  "pad.send_to_peer_inbox": {
+    "en-US": "Send to peer inbox",
+    "zh-CN": "发送到对方收件箱"
+  },
+  "pad.sending": {
+    "en-US": "Sending · ",
+    "zh-CN": "正在发送 · "
+  },
+  "pad.sent": {
+    "en-US": "Sent",
+    "zh-CN": "已发送"
+  },
+  "pad.session_paused": {
+    "en-US": "Session paused",
+    "zh-CN": "会话已挂起"
+  },
+  "pad.shared_note_pointer_area": {
+    "en-US": "Shared note pointer area",
+    "zh-CN": "远程便笺触控区域"
+  },
+  "pad.take_back": {
+    "en-US": "Take back",
+    "zh-CN": "收回控制"
+  },
+  "pad.the_note_must_use_utf": {
+    "en-US": "The note must use UTF-8",
+    "zh-CN": "便笺需要使用 UTF-8 编码"
+  },
+  "pad.type_or_paste_one_line": {
+    "en-US": "Type or paste one line. Press Return to send.",
+    "zh-CN": "输入或粘贴一行文字，按回车发送"
+  },
+  "pad.unavailable": {
+    "en-US": "Action unavailable. Check the handoff status.",
+    "zh-CN": "当前操作不可用，请查看交接状态"
   },
   "queue.one": {
     "en-US": "{0} item · {1}",

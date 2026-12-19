@@ -151,7 +151,7 @@ fn terminal_commands(tx: mpsc::Sender<Command>) -> tokio::sync::oneshot::Receive
                     return;
                 }
             } else {
-                eprintln!("{COMMANDS}");
+                eprintln!("{}\n{COMMANDS}", super::language::text("cli.commands"));
             }
         }
         let _ = closed.send(super::PipeEnd::Closed);
@@ -192,7 +192,7 @@ pub(super) async fn run(
     }
     let rx = commands.unwrap_or_else(|| {
         if !out.events {
-            eprintln!("{COMMANDS}");
+            eprintln!("{}\n{COMMANDS}", super::language::text("cli.commands"));
         }
         workspace_commands().0
     });
@@ -227,9 +227,9 @@ pub(super) async fn run(
                     json!({"event":"ignored", "message":reason}),
                     format_args!("IGNORED {reason}"),
                 ),
-                Notice::FileSupport(true) => eprintln!("The receiver has enabled its file inbox."),
+                Notice::FileSupport(true) => eprintln!("{}", super::language::text("cli.inbox")),
                 Notice::FileSupport(false) => {}
-                Notice::DropTargetReady => eprintln!("Drop the file to send it."),
+                Notice::DropTargetReady => eprintln!("{}", super::language::text("cli.drop")),
                 Notice::File { sent, path, bytes } => {
                     out.file(sent, bytes, &path, &session.peer_fingerprint, true);
                 }

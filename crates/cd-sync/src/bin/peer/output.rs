@@ -91,7 +91,13 @@ impl Output {
         if self.events {
             self.event(json!({"event":"error", "message":message.to_string()}));
         } else {
-            eprintln!("{message}");
+            let detail = message.to_string();
+            if detail == super::USAGE {
+                eprintln!("{}\n{}", super::language::text("cli.usage"), super::USAGE);
+            } else {
+                eprintln!("{}", super::language::advice(&detail));
+                eprintln!("{detail}");
+            }
         }
     }
 

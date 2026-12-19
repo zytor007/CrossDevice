@@ -14,6 +14,8 @@ mod clipboard;
 mod discovery;
 #[path = "peer/input.rs"]
 mod input;
+#[path = "peer/language.rs"]
+mod language;
 #[path = "peer/output.rs"]
 mod output;
 use output::Output;
@@ -87,10 +89,7 @@ async fn approve(prompt: PairingPrompt, out: Output, pipe: Option<Answer>) -> bo
         format_args!("COMPARE {} {}", prompt.code, prompt.peer_fingerprint),
     );
     if !out.events {
-        eprintln!(
-            "Enter the six digits shown on the other device ({:?}), or press Enter to decline.",
-            prompt.device_name
-        );
+        eprintln!("{}", language::text("cli.pair"));
     }
     if io::stdout().flush().is_err() {
         return false;
@@ -148,7 +147,9 @@ async fn main() -> std::process::ExitCode {
     let out = Output {
         events: args.next_if(|arg| arg == "--events").is_some(),
     };
-    match run(args.collect(), out).await {
+    let mut args: Vec<String> = args.collect();
+    language::setup(&mut args);
+    match run(args, out).await {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
             out.error(&e);
@@ -163,7 +164,12 @@ async fn run(args: Vec<String>, out: Output) -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     if matches!(args.as_slice(), [help] if help == "--help" || help == "-h") {
-        println!("{USAGE}\nUse --events before <profile-dir> for newline-delimited JSON.");
+        println!(
+            "{}\n{}\n{USAGE}\n{}",
+            language::text("cli.summary"),
+            language::text("cli.usage"),
+            language::text("cli.help")
+        );
         return Ok(());
     }
     let [directory, name, operation, rest @ ..] = args.as_slice() else {
