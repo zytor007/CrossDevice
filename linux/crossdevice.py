@@ -26,7 +26,9 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 # The installed launcher uses -I. Import only from its own installation.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cd_desktop import Job, SessionGuard, StatusItem, TextSync, tr  # noqa: E402
+import cd_i18n as i18n  # noqa: E402
+from cd_i18n import tr  # noqa: E402
+from cd_desktop import Job, SessionGuard, StatusItem, TextSync  # noqa: E402
 
 sys.path.pop(0)
 
@@ -90,7 +92,7 @@ def read_settings(path):
             for item in value.get("history", [])
         )
     ):
-        raise ValueError(tr("Invalid workspace settings", "工作台设置格式异常"))
+        raise ValueError(tr("ui.invalid_workspace_settings"))
     return value
 
 
@@ -124,15 +126,12 @@ class EdgePreview:
 
     def hint(self):
         if not self.valid:
-            return tr(
-                "Overlap below 25% of shorter edge. Reduce the offset or center.",
-                "重叠不足短边的 25%，请减小偏移或居中",
-            )
+            return tr("ui.overlap_below_of_shorter_edge_reduce_2")
         span = f"{self.usable_lo:.1%}–{self.usable_hi:.1%}"
         return (
-            tr("Preview ", "预计可交接 ")
+            tr("ui.preview")
             + span
-            + ("" if self.lands else tr(" · Point outside range", " · 试算点在范围外"))
+            + ("" if self.lands else tr("ui.point_outside_range"))
         )
 
 
@@ -224,9 +223,31 @@ def row(*widgets, vertical=False):
     return box
 
 
+def localized(factory, **kwargs):
+    widget = factory(**kwargs)
+    for prop, value in kwargs.items():
+        if isinstance(value, i18n.Caption):
+            widget.caption = (prop, value)
+    return widget
+
+
+def refresh_captions(widget):
+    if hasattr(widget, "caption"):
+        prop, previous = widget.caption
+        # Never replace an edited field, file name or a dynamic status.
+        if widget.get_property(prop) == previous:
+            current = tr(*previous.source)
+            widget.set_property(prop, current)
+            widget.caption = (prop, current)
+    child = widget.get_first_child()
+    while child:
+        refresh_captions(child)
+        child = child.get_next_sibling()
+
+
 def text(value="", style=None):
-    label = Gtk.Label(
-        label=value, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR
+    label = localized(
+        Gtk.Label, label=value, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR
     )
     label.set_max_width_chars(64)
     if style:
@@ -235,7 +256,12 @@ def text(value="", style=None):
 
 
 def button(title, action, primary=False):
-    widget = Gtk.Button(label=title)
+    widget = localized(Gtk.Button, label=title)
+    label = widget.get_child()
+    if isinstance(label, Gtk.Label):
+        label.set_wrap(True)
+        label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        label.set_max_width_chars(28)
     widget.connect("clicked", lambda _: action())
     if primary:
         widget.add_css_class("suggested-action")
@@ -307,16 +333,13 @@ def style():
 def layout_caption(event):
     span = event.get("usable")
     if not span:
-        return tr(
-            "Overlap below 25% of shorter edge. Reduce the offset or center and save.",
-            "重叠不足短边的 25%，边缘未启用。请减小偏移或居中后再保存。",
-        )
-    usable = tr("Usable edge ", "可交接 ") + f"{span[0]:.1f}%–{span[1]:.1f}%"
+        return tr("ui.overlap_below_of_shorter_edge_reduce")
+    usable = tr("ui.usable_edge") + f"{span[0]:.1f}%–{span[1]:.1f}%"
     xy = event.get("entry")
     if not xy:
-        return usable + tr(" · Preview outside range", " · 试算点在范围外")
-    estimate = tr(" · estimated", " · 估算") if event.get("estimated") else ""
-    return usable + tr(" · Entry ", " · 落点 ") + str(tuple(xy)) + estimate
+        return usable + tr("ui.preview_outside_range")
+    estimate = tr("ui.estimated") if event.get("estimated") else ""
+    return usable + tr("ui.entry") + str(tuple(xy)) + estimate
 
 
 class Workspace(Gtk.ApplicationWindow):
@@ -333,6 +356,9 @@ class Workspace(Gtk.ApplicationWindow):
         super().__init__(
             application=app, title="CrossDevice", default_width=960, default_height=720
         )
+        self.profile_dir = profile
+        self.language_choice = i18n.read_choice(profile)
+        i18n.select(os.environ.get("CROSSDEVICE_LANG") or self.language_choice)
         self.command = [str(peer), "--events", str(profile), name]
         self.metadata = profile / "gtk.json"
         self.jobs = {}
@@ -372,7 +398,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.identity.set_focusable(False)
         self.local_ip = text("", "address")
         self.local_ip.set_max_width_chars(20)
-        self.inbox_status = text(tr("Inbox off", "收件已关闭"), "light")
+        self.inbox_status = text(tr("ui.inbox_off"), "light")
         self.inbox_status.set_max_width_chars(21)
         self.status = {key: text() for key in ("pair", "send", "serve")}
         for label in self.status.values():
@@ -391,40 +417,40 @@ class Workspace(Gtk.ApplicationWindow):
         sidebar.set_size_request(188, -1)
         sidebar.add_css_class("cd-sidebar")
         for key, title, icon, page in [
-            ("pair", tr("Devices", "配对设备"), "computer-symbolic", self.pair_page()),
+            ("pair", tr("ui.devices"), "computer-symbolic", self.pair_page()),
             (
                 "send",
-                tr("Send files", "发送文件"),
+                tr("ui.send_files"),
                 "mail-send-symbolic",
                 self.send_page(),
             ),
             (
                 "serve",
-                tr("Inbox", "本机收件箱"),
+                tr("ui.inbox"),
                 "folder-download-symbolic",
                 self.inbox_page(),
             ),
             (
                 "control",
-                tr("Collaboration", "应用内协作"),
+                tr("ui.collaboration"),
                 "input-keyboard-symbolic",
                 self.input_page(),
             ),
             (
                 "clipboard",
-                tr("Clipboard", "剪贴板"),
+                tr("ui.clipboard"),
                 "edit-paste-symbolic",
                 self.clipboard_page(),
             ),
             (
                 "history",
-                tr("Activity", "活动记录"),
+                tr("ui.activity"),
                 "document-open-recent-symbolic",
                 self.history_page(),
             ),
             (
                 "settings",
-                tr("This device", "本机资料"),
+                tr("ui.this_device"),
                 "preferences-system-symbolic",
                 self.settings_page(),
             ),
@@ -494,9 +520,7 @@ class Workspace(Gtk.ApplicationWindow):
         if ips == self.ips:
             return GLib.SOURCE_CONTINUE
         self.ips = ips
-        self.local_ip.set_text(
-            self.ips[0] if self.ips else tr("No LAN address", "暂无局域网地址")
-        )
+        self.local_ip.set_text(self.ips[0] if self.ips else tr("ui.no_lan_address"))
         self.lan.set_text("  ·  ".join(self.ips) or self.local_ip.get_text())
 
         for key, (bind, previous) in self.listeners.items():
@@ -508,11 +532,11 @@ class Workspace(Gtk.ApplicationWindow):
         if bind.startswith("0.0.0.0:"):
             port = bind.rsplit(":", 1)[1]
             addr = "  ·  ".join(f"{ip}:{port}" for ip in self.ips) or tr(
-                f"No LAN address · UDP {port}", f"暂无局域网地址 · UDP {port}"
+                "ui.no_lan_address_udp", port
             )
         if key == "serve":
             self.bound.set_text(addr)
-        message = tr("Listening on ", "正在监听 ") + addr
+        message = tr("ui.listening_on") + addr
         # Do not replace progress, comparison prompts or error details.
         status = self.status[key]
         if previous is None or status.get_text() == previous:
@@ -548,10 +572,10 @@ class Workspace(Gtk.ApplicationWindow):
         self.direction = Gtk.DropDown(
             model=Gtk.StringList.new(
                 [
-                    tr("Left", "左侧"),
-                    tr("Above", "上方"),
-                    tr("Right", "右侧"),
-                    tr("Below", "下方"),
+                    tr("ui.left"),
+                    tr("ui.above"),
+                    tr("ui.right"),
+                    tr("ui.below"),
                 ]
             )
         )
@@ -568,8 +592,8 @@ class Workspace(Gtk.ApplicationWindow):
         self.remote_screen = Gtk.Label(ellipsize=Pango.EllipsizeMode.END)
         self.remote_screen.add_css_class("screen-remote")
         self.remote_screen.set_cursor_from_name("move")
-        self.home_screen = Gtk.Label(
-            label=tr("This device", "本机"), ellipsize=Pango.EllipsizeMode.END
+        self.home_screen = localized(
+            Gtk.Label, label=tr("ui.this_device_2"), ellipsize=Pango.EllipsizeMode.END
         )
         self.home_screen.add_css_class("screen-local")
         self.screen_rows.put(self.home_screen, 0, 0)
@@ -596,37 +620,36 @@ class Workspace(Gtk.ApplicationWindow):
         for widget in [self.choose_screen, self.target_screen]:
             widget.connect("notify::selected", lambda *_: self.place_screen())
         self.refresh_monitors()
-        self.target_row = row(Gtk.Label(label=tr("Peer", "对端")), self.target_screen)
+        self.target_row = row(
+            localized(Gtk.Label, label=tr("ui.peer")), self.target_screen
+        )
         self.layout_box = section(
-            text(tr("Screen layout", "屏幕布局"), "title-3"),
-            row(Gtk.Label(label=tr("Local", "本机")), self.choose_screen),
+            text(tr("ui.screen_layout"), "title-3"),
+            row(localized(Gtk.Label, label=tr("ui.local")), self.choose_screen),
             self.target_row,
             self.screen_hint,
             self.screen_rows,
             row(
                 text(
-                    tr(
-                        "Green · usable   Orange · dead zone   Gray · no overlap   ● Landing",
-                        "绿线 可交接　橙线 死区\n灰线 未重叠　蓝点 预计落点",
-                    ),
+                    tr("ui.green_usable_orange_dead_zone_gray"),
                     "dim-label",
                 ),
-                button(tr("Center", "居中"), lambda: self.offset.set_value(0)),
-                button(tr("Reset", "恢复默认"), self.reset_screen),
+                button(tr("ui.center"), lambda: self.offset.set_value(0)),
+                button(tr("ui.reset"), self.reset_screen),
             ),
             self.range_hint,
             row(
                 self.direction,
-                Gtk.Label(label=tr("Offset %", "偏移 %")),
+                localized(Gtk.Label, label=tr("ui.offset")),
                 self.offset,
-                Gtk.Label(label=tr("Dead zone %", "两端死区 %")),
+                localized(Gtk.Label, label=tr("ui.dead_zone")),
                 self.dead,
             ),
             row(
-                Gtk.Label(label=tr("Point %", "试算点 %")),
+                localized(Gtk.Label, label=tr("ui.point")),
                 self.edge,
-                button(tr("Save & preview", "保存并预览"), self.preview_screen),
-                button(tr("Disable edge", "停用边缘"), self.clear_mapping),
+                button(tr("ui.save_preview"), self.preview_screen),
+                button(tr("ui.disable_edge"), self.clear_mapping),
             ),
             self.status["layout"],
         )
@@ -652,9 +675,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.control_command(f"unmap {self.map_request}")
         self.edge_armed = False
         self.status["layout"].set_text("")
-        self.pad_hint.set_text(
-            tr("Pointer area · Esc takes back control", "指针区 · Esc 立即收回")
-        )
+        self.pad_hint.set_text(tr("ui.pointer_area_esc_takes_back_control"))
 
     def remote_monitors(self, samples, revision):
         self.clear_mapping()
@@ -668,15 +689,9 @@ class Workspace(Gtk.ApplicationWindow):
             )
         )
         self.screen_hint.set_text(
-            tr(
-                "Drag to place the peer. Save to enable the joining pad edge.",
-                "拖动对方屏幕调整方向和偏移。保存后启用加入方指针区边缘。",
-            )
+            tr("ui.drag_to_place_the_peer_save")
             if samples
-            else tr(
-                "No exchange or older peer. Same-size estimate only.",
-                "未交换或对方版本较旧，按同尺寸估算。",
-            )
+            else tr("ui.no_exchange_or_older_peer_same")
         )
         self.restore_screen()
 
@@ -800,7 +815,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.direction.get_selected(), self.offset.get_value()
         )
         self.peer_origin = peer
-        self.home_screen.set_label(tr("This device", "本机") + f" {local + 1}")
+        self.home_screen.set_label(tr("ui.this_device_2") + f" {local + 1}")
         if self.remote_screen.get_tooltip_text():
             number = remote + 1 if remote < len(self.remote_samples) else 1
             self.remote_screen.set_label(
@@ -913,7 +928,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.map_pending = True
             self.mapped_side = None
             self.edge_armed = False
-            self.status["layout"].set_text(tr("Checking layout…", "正在确认布局…"))
+            self.status["layout"].set_text(tr("ui.checking_layout"))
             sample["request"] = self.map_request
             self.control_command("map " + json.dumps(sample))
         else:
@@ -932,10 +947,10 @@ class Workspace(Gtk.ApplicationWindow):
             transient_for=self,
             modal=True,
             buttons=Gtk.ButtonsType.YES_NO,
-            text=tr("Discard this local checkpoint?", "清理这项本地续传进度？"),
+            text=tr("ui.discard_this_local_checkpoint"),
             secondary_text=event["id"]
             + " · "
-            + tr("The original and saved files are kept.", "保留源文件和已保存文件。"),
+            + tr("ui.the_original_and_saved_files_are"),
         )
         dialog.set_default_response(Gtk.ResponseType.NO)
 
@@ -947,7 +962,62 @@ class Workspace(Gtk.ApplicationWindow):
         dialog.connect("response", answer)
         dialog.present()
 
+    def change_language(self, *_):
+        choice = i18n.CHOICES[self.language_menu.get_selected()]
+        if choice == self.language_choice:
+            return
+        try:
+            i18n.save_choice(self.profile_dir, choice)
+        except OSError:
+            self.language_menu.set_selected(i18n.CHOICES.index(self.language_choice))
+            self.problem.set_text(tr("language.write_failed"))
+            return
+        self.language_choice = choice
+        i18n.select(choice)
+        refresh_captions(self.get_child())
+        for menu, labels in [
+            (self.theme, [tr("ui.system"), tr("ui.light"), tr("ui.dark")]),
+            (self.filter, [tr("ui.all"), tr("ui.sent"), tr("ui.received")]),
+            (
+                self.direction,
+                [tr("ui.left"), tr("ui.above"), tr("ui.right"), tr("ui.below")],
+            ),
+        ]:
+            old = menu.get_selected()
+            with menu.freeze_notify():
+                menu.set_model(Gtk.StringList.new(labels))
+                menu.set_selected(old)
+        # GtkDropDown still owns the active list item while emitting selected.
+        # Replacing that model from the callback can free it under GTK.
+        GLib.idle_add(self.refresh_language_menu)
+        self.ips = None
+        self.refresh_addresses()
+        self.history_dirty = True
+
+    def refresh_language_menu(self):
+        if not self.closed:
+            with self.language_menu.freeze_notify():
+                self.language_menu.set_model(Gtk.StringList.new(self.language_names()))
+                self.language_menu.set_selected(
+                    i18n.CHOICES.index(self.language_choice)
+                )
+        return GLib.SOURCE_REMOVE
+
+    @staticmethod
+    def language_names():
+        return [
+            tr("language.system"),
+            i18n.MESSAGES["language.chinese"]["zh-CN"],
+            i18n.MESSAGES["language.english"]["en-US"],
+            tr("language.test"),
+        ]
+
     def settings_page(self):
+        self.language_menu = Gtk.DropDown(
+            model=Gtk.StringList.new(self.language_names())
+        )
+        self.language_menu.set_selected(i18n.CHOICES.index(self.language_choice))
+        self.language_menu.connect("notify::selected", self.change_language)
         self.partial_list = row(vertical=True)
         self.status["partials"] = self.status["discard"] = text("", "dim-label")
         self.lan = text()
@@ -957,43 +1027,37 @@ class Workspace(Gtk.ApplicationWindow):
             hexpand=True, max_length=40, text=self.data.get("label", "")
         )
         self.theme = Gtk.DropDown(
-            model=Gtk.StringList.new(
-                [tr("System", "跟随系统"), tr("Light", "浅色"), tr("Dark", "深色")]
-            )
+            model=Gtk.StringList.new([tr("ui.system"), tr("ui.light"), tr("ui.dark")])
         )
         self.theme.set_selected({"light": 1, "dark": 2}.get(self.data.get("theme"), 0))
         self.change_theme()
         self.theme.connect("notify::selected", self.change_theme)
         return row(
-            text(tr("This device", "本机资料"), "headline"),
+            text(tr("ui.this_device"), "headline"),
+            row(text(tr("language.title")), self.language_menu),
             section(
-                text(
-                    tr("Certificate name and fingerprint", "证书名称与指纹"), "title-3"
-                ),
+                text(tr("ui.certificate_name_and_fingerprint"), "title-3"),
                 self.cert_name,
                 self.identity,
             ),
             section(
-                text(tr("Local display name", "本机显示名"), "title-3"),
-                row(self.local_label, button(tr("Save", "保存"), self.set_label, True)),
+                text(tr("ui.local_display_name"), "title-3"),
+                row(self.local_label, button(tr("ui.save"), self.set_label, True)),
                 text(
-                    tr(
-                        "Only affects this workspace. Your certificate and trust stay the same.",
-                        "仅用于本机显示，证书与配对记录保持不变。",
-                    ),
+                    tr("ui.only_affects_this_workspace_your_certificate"),
                     "dim-label",
                 ),
             ),
             section(
                 row(
-                    text(tr("Transfer checkpoints", "续传检查点"), "title-3"),
-                    button(tr("Check", "查看检查点"), self.checkpoints),
+                    text(tr("ui.transfer_checkpoints"), "title-3"),
+                    button(tr("ui.check"), self.checkpoints),
                 ),
                 self.status["partials"],
                 self.partial_list,
             ),
-            section(text(tr("LAN addresses", "局域网地址"), "title-3"), self.lan),
-            row(Gtk.Label(label=tr("Appearance", "外观")), self.theme),
+            section(text(tr("ui.lan_addresses"), "title-3"), self.lan),
+            row(localized(Gtk.Label, label=tr("ui.appearance")), self.theme),
             vertical=True,
         )
 
@@ -1028,8 +1092,9 @@ class Workspace(Gtk.ApplicationWindow):
             self.presence[peer] = text("", "dim-label")
             fp = text(peer, "dim-label")
             fp.set_selectable(True)
-            alias = Gtk.Entry(
-                placeholder_text=tr("Local label", "本机备注"),
+            alias = localized(
+                Gtk.Entry,
+                placeholder_text=tr("ui.local_label"),
                 text=self.contacts.get(peer, {}).get("alias", ""),
                 max_length=40,
                 hexpand=True,
@@ -1037,17 +1102,17 @@ class Workspace(Gtk.ApplicationWindow):
             card = section(
                 row(
                     info,
-                    button(tr("Send", "发送文件"), lambda p=peer: self.pick_device(p)),
+                    button(tr("ui.send"), lambda p=peer: self.pick_device(p)),
                 ),
                 self.presence[peer],
                 fp,
                 row(
                     alias,
                     button(
-                        tr("Save", "保存备注"),
+                        tr("ui.save_2"),
                         lambda p=peer, a=alias: self.rename(p, a.get_text()),
                     ),
-                    button(tr("Revoke", "撤销信任"), lambda p=peer: self.ask_forget(p)),
+                    button(tr("ui.revoke"), lambda p=peer: self.ask_forget(p)),
                 ),
             )
             target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
@@ -1102,10 +1167,7 @@ class Workspace(Gtk.ApplicationWindow):
             transient_for=self,
             modal=True,
             buttons=Gtk.ButtonsType.YES_NO,
-            text=tr(
-                f"Revoke trust for {self.label(peer)}?",
-                f"撤销对「{self.label(peer)}」的信任？",
-            ),
+            text=tr("ui.revoke_trust_for", self.label(peer)),
             secondary_text=peer,
         )
         dialog.set_default_response(Gtk.ResponseType.NO)
@@ -1137,7 +1199,7 @@ class Workspace(Gtk.ApplicationWindow):
         item = self.devices.get_selected_item()
         peer = item.get_string() if item else ""
         self.peer_label.set_text(
-            self.label(peer) if peer else tr("Pair a device first", "请先配对设备")
+            self.label(peer) if peer else tr("ui.pair_a_device_first")
         )
         if not (peer and self.manual_route and peer == self.data.get("selected")):
             self.suggest_address(peer)
@@ -1173,9 +1235,7 @@ class Workspace(Gtk.ApplicationWindow):
         choices = self.inbox_routes(peer)
         self.routes.popdown()
         self.routes.set_visible(bool(choices))
-        self.routes.set_label(
-            tr(f"Nearby addresses · {len(choices)}", f"附近收件地址 · {len(choices)}")
-        )
+        self.routes.set_label(tr("ui.nearby_addresses", len(choices)))
         clear(self.route_rows)
         for route in choices:
             self.route_rows.append(
@@ -1238,10 +1298,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.refresh_routes(peer)
         clear(self.nearby_rows)
         self.scan_status.set_text(
-            tr(
-                "No services found. Manual IP is available.",
-                "未发现在线服务，可手动填写地址。",
-            )
+            tr("ui.no_services_found_manual_ip_is")
             if not devices and self.scan.get_active()
             else ""
         )
@@ -1253,21 +1310,19 @@ class Workspace(Gtk.ApplicationWindow):
                 + " · "
                 + item["platform"]
                 + " · "
-                + (tr("Paired", "已配对") if paired else tr("Unpaired", "未配对"))
+                + (tr("ui.paired") if paired else tr("ui.unpaired"))
             )
             label.set_tooltip_text("  ·  ".join(item["addresses"]))
             label.set_hexpand(True)
             if item["service"] == "pair":
                 action = button(
-                    tr("Use pairing address", "填入配对地址"),
+                    tr("ui.use_pairing_address"),
                     lambda a=item["address"]: self.target.set_text(a),
                 )
             elif paired:
-                action = button(
-                    tr("Send files", "发送文件"), lambda p=fp: self.pick_device(p)
-                )
+                action = button(tr("ui.send_files_2"), lambda p=fp: self.pick_device(p))
             else:
-                action = text(tr("Inbox online", "收件在线"), "dim-label")
+                action = text(tr("ui.inbox_online"), "dim-label")
             self.nearby_rows.append(row(label, action))
         self.update_presence()
 
@@ -1278,18 +1333,14 @@ class Workspace(Gtk.ApplicationWindow):
                 x["fingerprint"] == peer and x["service"] == "files"
                 for x in self.sightings
             )
-            state = (
-                tr("Inbox online", "收件在线")
-                if online
-                else tr("Inbox not detected", "未发现收件服务")
-            )
+            state = tr("ui.inbox_online") if online else tr("ui.inbox_not_detected")
             label.set_text(
                 "   ·   ".join(
                     filter(
                         None,
                         [
                             state if self.scan.get_active() else "",
-                            tr("Recent ", "最近活动 ") + last if last else "",
+                            tr("ui.recent") + last if last else "",
                         ],
                     )
                 )
@@ -1299,21 +1350,16 @@ class Workspace(Gtk.ApplicationWindow):
     def pair_page(self):
         self.target = address(49180)
         self.connect_peer = button(
-            tr("Connect", "连接对方"),
+            tr("ui.connect"),
             lambda: self.run_peer("pair", self.target.get_text().strip()),
             True,
         )
         self.wait_peer = button(
-            tr("Wait on this device", "在本机等待"),
+            tr("ui.wait_on_this_device"),
             lambda: self.run_peer("pair-listen", self.pair_bind),
         )
         self.start_pair = row(
-            text(
-                tr(
-                    "Enter the other device’s pairing address, or wait here for up to 60 seconds.",
-                    "输入对方的配对地址，或在本机等待连接。等待时间为 60 秒。",
-                )
-            ),
+            text(tr("ui.enter_the_other_device_s_pairing")),
             row(self.target, self.connect_peer),
             self.wait_peer,
             vertical=True,
@@ -1323,11 +1369,9 @@ class Workspace(Gtk.ApplicationWindow):
             max_length=6,
             input_purpose=Gtk.InputPurpose.DIGITS,
             hexpand=True,
-            placeholder_text=tr(
-                "Six digits on the other screen", "输入对方屏幕上的六位数字"
-            ),
+            placeholder_text=tr("ui.six_digits_on_the_other_screen"),
         )
-        self.approve = button(tr("Confirm", "确认配对"), self.confirm, True)
+        self.approve = button(tr("ui.confirm"), self.confirm, True)
         self.digits.connect(
             "changed",
             lambda entry: self.approve.set_sensitive(
@@ -1340,47 +1384,35 @@ class Workspace(Gtk.ApplicationWindow):
         self.digits.connect("activate", lambda _: self.confirm())
         self.challenge = row(
             self.code,
-            text(
-                tr(
-                    "Compare both screens. If the codes differ, cancel.",
-                    "请核对两端屏幕，数字不一致时请取消。",
-                )
-            ),
+            text(tr("ui.compare_both_screens_if_the_codes")),
             row(self.digits, self.approve),
             vertical=True,
         )
-        self.cancel = button(
-            tr("Cancel pairing", "取消配对"), lambda: self.jobs["pair"].stop()
-        )
+        self.cancel = button(tr("ui.cancel_pairing"), lambda: self.jobs["pair"].stop())
         self.challenge.set_visible(False)
         self.cancel.set_visible(False)
-        self.no_devices = text(
-            tr("No paired devices yet", "暂无已配对设备"), "dim-label"
-        )
+        self.no_devices = text(tr("ui.no_paired_devices_yet"), "dim-label")
         self.device_rows = row(vertical=True)
-        self.scan = Gtk.CheckButton(label=tr("Nearby devices", "附近设备"))
+        self.scan = localized(Gtk.CheckButton, label=tr("ui.nearby_devices"))
         self.scan.connect("toggled", self.discovery)
-        self.rescan = button(tr("Refresh", "刷新"), self.discovery)
+        self.rescan = button(tr("ui.refresh"), self.discovery)
         self.rescan.set_sensitive(False)
         self.nearby_rows = row(vertical=True)
         self.scan_status = text("", "dim-label")
         self.status["discover"] = self.scan_status
         return row(
-            text(tr("Devices", "配对设备"), "headline"),
+            text(tr("ui.devices"), "headline"),
             section(
                 row(self.scan, self.rescan),
                 text(
-                    tr(
-                        "When enabled, share name and OS while pairing or receiving.",
-                        "开启后在等待配对和收件时广播本机名称及平台。",
-                    ),
+                    tr("ui.when_enabled_share_name_and_os"),
                     "dim-label",
                 ),
                 self.nearby_rows,
                 self.scan_status,
             ),
             section(self.start_pair, self.challenge, self.cancel, self.status["pair"]),
-            text(tr("Trusted devices", "已配对设备"), "title-3"),
+            text(tr("ui.trusted_devices"), "title-3"),
             self.no_devices,
             self.device_rows,
             vertical=True,
@@ -1393,13 +1425,9 @@ class Workspace(Gtk.ApplicationWindow):
         self.destination_focus.connect("leave", self.update_suggestion)
         self.destination.add_controller(self.destination_focus)
         self.manual_route = False
-        self.auto_route = button(
-            tr("Use suggested", "恢复推荐地址"), self.restore_address
-        )
+        self.auto_route = button(tr("ui.use_suggested"), self.restore_address)
         self.auto_route.set_visible(False)
-        self.auto_route.set_tooltip_text(
-            tr("Manual address pinned", "当前已固定手动地址")
-        )
+        self.auto_route.set_tooltip_text(tr("ui.manual_address_pinned"))
         self.destination.connect("changed", self.manual_address)
         self.routes = Gtk.MenuButton(visible=False)
         self.route_rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -1411,20 +1439,14 @@ class Workspace(Gtk.ApplicationWindow):
         self.device_selection = self.devices.connect(
             "notify::selected", self.select_device
         )
-        self.select = button(
-            tr("Choose files…", "选择文件…"), lambda: self.choose(False)
-        )
-        self.recover = button(
-            tr("Restore unfinished", "恢复未完成项"), self.restore_queue
-        )
-        self.ignore = button(tr("Dismiss", "忽略"), self.dismiss_queue)
+        self.select = button(tr("ui.choose_files"), lambda: self.choose(False))
+        self.recover = button(tr("ui.restore_unfinished"), self.restore_queue)
+        self.ignore = button(tr("ui.dismiss"), self.dismiss_queue)
         self.recovery = row(self.recover, self.ignore)
-        self.send = button(tr("Send queue", "发送队列"), self.send_file, True)
-        self.pause_send = button(
-            tr("Pause queue", "暂停队列"), lambda: self.cancel_batch(True)
-        )
+        self.send = button(tr("ui.send_queue"), self.send_file, True)
+        self.pause_send = button(tr("ui.pause_queue"), lambda: self.cancel_batch(True))
         self.pause_send.set_visible(False)
-        self.stop_send = button(tr("Cancel sending", "取消发送"), self.cancel_batch)
+        self.stop_send = button(tr("ui.cancel_sending"), self.cancel_batch)
         self.stop_send.set_visible(False)
         self.file_rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         self.drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
@@ -1434,12 +1456,9 @@ class Workspace(Gtk.ApplicationWindow):
         self.list_scroll.set_max_content_height(168)
         self.file_actions = row(
             self.select,
-            button(tr("Clear", "清空"), self.clear_queue),
+            button(tr("ui.clear"), self.clear_queue),
             text(
-                tr(
-                    "Drop files here · 4 GiB per file",
-                    "将文件拖到此处 · 单个文件上限 4 GiB",
-                ),
+                tr("ui.drop_files_here_gib_per_file"),
                 "dim-label",
             ),
         )
@@ -1454,7 +1473,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.peer_label,
             self.devices,
             row(
-                Gtk.Label(label=tr("Remote inbox", "对方收件地址")),
+                localized(Gtk.Label, label=tr("ui.remote_inbox")),
                 self.destination,
                 self.auto_route,
                 self.routes,
@@ -1470,7 +1489,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.batch_summary = text()
         self.render_queue()
         return row(
-            text(tr("Send files", "发送文件"), "headline"),
+            text(tr("ui.send_files"), "headline"),
             self.send_form,
             self.batch_summary,
             self.batch_progress,
@@ -1516,7 +1535,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.recovery.set_visible(
             bool(count and peer in self.trusted and not self.queue)
         )
-        self.recover.set_label(tr("Restore unfinished", "恢复未完成项") + f" ({count})")
+        self.recover.set_label(tr("ui.restore_unfinished") + f" ({count})")
 
     def restore_queue(self):
         peer = self.data.get("selected")
@@ -1527,9 +1546,7 @@ class Workspace(Gtk.ApplicationWindow):
             for item in self.unfinished.get(peer, [])
         ]
         self.render_queue()
-        self.status["send"].set_text(
-            tr("Review before sending.", "请核对设备、地址和文件后发送。")
-        )
+        self.status["send"].set_text(tr("ui.review_before_sending"))
 
     def dismiss_queue(self):
         self.unfinished.pop(self.data.get("selected"), None)
@@ -1555,13 +1572,10 @@ class Workspace(Gtk.ApplicationWindow):
             return
         saved = sum(item.saved for item in self.queue)
         self.batch_progress.set_fraction(saved / count)
-        label = tr(
-            f"Saved {saved}/{count} · {count - saved} unsaved",
-            f"已保存 {saved}/{count} 项 · 未保存 {count - saved} 项",
-        )
+        label = tr("ui.saved_unsaved", saved, count, count - saved)
         if all(item.size is not None for item in self.queue):
             size = sum(item.size for item in self.queue)
-            label += tr(f" · {size:,} B total", f" · 共 {size:,} B")
+            label += tr("ui.b_total", f"{size:,}")
             if event and event.get("rate") and count - saved == len(self.pending) + 1:
                 left = (
                     sum(item.size for item in self.queue if not item.saved)
@@ -1569,7 +1583,7 @@ class Workspace(Gtk.ApplicationWindow):
                 )
                 if left > 0:
                     eta = math.ceil(left / event["rate"])
-                    label += tr(f" · Queue ~{eta}s", f" · 队列传输约剩 {eta} 秒")
+                    label += tr("ui.queue_s", eta)
         self.batch_summary.set_text(label)
 
     def got_size(self, file, result, item):
@@ -1614,7 +1628,7 @@ class Workspace(Gtk.ApplicationWindow):
                 )
                 filename.set_tooltip_text(str(item.path))
                 icon = text("✓", "saved") if item.saved else text("·")
-                label = text(item.status or tr("Queued", "排队中"))
+                label = text(item.status or tr("ui.queued"))
                 if self.current:
                     # A draft may share its name and path with a retry.
                     self.batch_rows[id(item)] = (icon, label)
@@ -1626,7 +1640,7 @@ class Workspace(Gtk.ApplicationWindow):
                 "changed", lambda entry, d=item: setattr(d, "name", entry.get_text())
             )
             send = button(
-                tr("Retry", "重试") if item.status else tr("Send only", "仅发此项"),
+                tr("ui.retry") if item.status else tr("ui.send_only"),
                 lambda d=item: self.send_file(d),
             )
             line = row(name, send)
@@ -1650,20 +1664,20 @@ class Workspace(Gtk.ApplicationWindow):
         if event["event"] == "preparing":
             phase = event["phase"]
             message = {
-                "scanning": tr("Checking file", "正在检查文件"),
-                "hashing": tr("Verifying source", "正在校验源文件"),
-                "connecting": tr("Connecting", "正在连接对方"),
-                "negotiating": tr("Waiting for inbox", "等待对方确认收件"),
-                "verifying": tr("Verifying checkpoint", "正在核对续传数据"),
-            }.get(phase, tr("Preparing", "正在准备发送"))
+                "scanning": tr("ui.checking_file"),
+                "hashing": tr("ui.verifying_source"),
+                "connecting": tr("ui.connecting_2"),
+                "negotiating": tr("ui.waiting_for_inbox"),
+                "verifying": tr("ui.verifying_checkpoint"),
+            }.get(phase, tr("ui.preparing"))
             if event["total"]:
                 message += f" · {event['bytes'] * 100 // event['total']}%"
         elif event["bytes"] == event["total"]:
-            message = tr("Waiting for save receipt", "等待保存回执")
+            message = tr("ui.waiting_for_save_receipt")
         elif event["event"] == "waiting":
-            message = tr("Waiting for progress", "等待传输继续")
+            message = tr("ui.waiting_for_progress")
         else:
-            message = tr("Sending…", "正在发送…")
+            message = tr("ui.sending")
         self.current.status = message
         if self.active_status:
             self.active_status.set_text(message)
@@ -1675,15 +1689,10 @@ class Workspace(Gtk.ApplicationWindow):
         items = [only] if only else [d for d in self.queue if not d.saved]
         addr = self.destination.get_text().strip()
         if not selected or not items or not addr:
-            self.status["send"].set_text(
-                tr(
-                    "Check device, address and files.",
-                    "请先选择设备、填写收件地址并添加文件。",
-                )
-            )
+            self.status["send"].set_text(tr("ui.check_device_address_and_files"))
             return
         self.paused = False
-        self.send.set_label(tr("Send queue", "发送队列"))
+        self.send.set_label(tr("ui.send_queue"))
         self.pending = items
         self.batch_peer = selected.get_string()
         self.batch_address = addr
@@ -1700,7 +1709,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.current = self.pending.pop(0)
             self.progress.set_fraction(0)
             item = self.current
-            item.status = tr("Checking file", "正在检查文件")
+            item.status = tr("ui.checking_file")
             if self.run_peer(
                 "send",
                 self.batch_address,
@@ -1743,10 +1752,7 @@ class Workspace(Gtk.ApplicationWindow):
                 self.tray = StatusItem(app.get_dbus_connection(), self.present)
             except GLib.Error:
                 self.problem.set_text(
-                    tr(
-                        "Tray unavailable. Reopen from the launcher.",
-                        "托盘不可用，可从应用菜单重新打开。",
-                    )
+                    tr("ui.tray_unavailable_reopen_from_the_launcher")
                 )
 
     def quit_workspace(self):
@@ -1755,30 +1761,18 @@ class Workspace(Gtk.ApplicationWindow):
 
     def notify_received(self):
         if self.notices.get_active():
-            message = Gio.Notification.new(
-                tr("CrossDevice received a file", "CrossDevice 已收到文件")
-            )
-            message.set_body(
-                tr(
-                    "Verified and saved. Open the inbox to view it.",
-                    "文件已校验并保存。打开收件目录查看。",
-                )
-            )
+            message = Gio.Notification.new(tr("ui.crossdevice_received_a_file"))
+            message.set_body(tr("ui.verified_and_saved_open_the_inbox"))
             message.set_default_action("app.show")
             self.get_application().send_notification("inbox", message)
 
     def inbox_page(self):
         self.tray = None
-        self.background = Gtk.CheckButton(
-            label=tr(
-                "Keep transfers running on close for this session",
-                "仅本次关窗后保留文件收发",
-            )
+        self.background = localized(
+            Gtk.CheckButton, label=tr("ui.keep_transfers_running_on_close_for")
         )
-        self.notices = Gtk.CheckButton(
-            label=tr(
-                "Notify on receipt without filenames", "收件后通知我（隐藏文件名）"
-            )
+        self.notices = localized(
+            Gtk.CheckButton, label=tr("ui.notify_on_receipt_without_filenames")
         )
         app = self.get_application()
         available = bool(app.get_application_id() and app.get_dbus_connection())
@@ -1787,48 +1781,33 @@ class Workspace(Gtk.ApplicationWindow):
         self.background.connect("toggled", self.tray_changed)
         self.folder = text(str(self.inbox))
         self.folder.set_selectable(True)
-        self.browse = button(
-            tr("Choose folder…", "选择目录…"), lambda: self.choose(True)
-        )
-        self.receive = button(
-            tr("Start receiving", "开启收件"), self.toggle_inbox, True
-        )
+        self.browse = button(tr("ui.choose_folder"), lambda: self.choose(True))
+        self.receive = button(tr("ui.start_receiving"), self.toggle_inbox, True)
         self.incoming = Gtk.ProgressBar()
         self.bound = text("", "title-3")
         self.bound.set_selectable(True)
         return row(
-            text(tr("Local inbox", "本机收件箱"), "headline"),
+            text(tr("ui.local_inbox"), "headline"),
             text(
-                tr(
-                    "Any paired device can send to this folder while the inbox is open. Existing files are kept.",
-                    "开启后，所有已配对设备都可发来文件。同名文件会被拒收。",
-                ),
+                tr("ui.any_paired_device_can_send_to"),
                 "dim-label",
             ),
             section(
-                text(tr("Save to", "保存位置"), "title-3"),
+                text(tr("ui.save_to"), "title-3"),
                 self.folder,
-                row(
-                    self.browse, button(tr("Open folder", "打开目录"), self.open_folder)
-                ),
+                row(self.browse, button(tr("ui.open_folder"), self.open_folder)),
             ),
             section(self.bound, self.receive, self.incoming, self.status["serve"]),
             section(
                 self.notices,
                 self.background,
                 text(
-                    tr(
-                        "Restore from the tray or app launcher. Hiding ends pairing, clipboard and input.",
-                        "关窗时停止配对、剪贴板和输入。可从托盘或应用菜单恢复。",
-                    )
+                    tr("ui.restore_from_the_tray_or_app")
                     if available
-                    else tr(
-                        "Session bus unavailable. Closing exits.",
-                        "会话总线不可用，关窗即退出。",
-                    ),
+                    else tr("ui.session_bus_unavailable_closing_exits"),
                     "dim-label",
                 ),
-                button(tr("Quit CrossDevice", "退出 CrossDevice"), self.quit_workspace),
+                button(tr("ui.quit_crossdevice"), self.quit_workspace),
             ),
             vertical=True,
         )
@@ -1847,9 +1826,7 @@ class Workspace(Gtk.ApplicationWindow):
             else Gtk.FileChooserAction.OPEN
         )
         dialog = Gtk.FileChooserNative.new(
-            tr("Inbox folder", "收件目录")
-            if folder
-            else tr("Choose files", "选择文件"),
+            tr("ui.inbox_folder") if folder else tr("ui.choose_files_2"),
             self,
             action,
             None,
@@ -1887,18 +1864,15 @@ class Workspace(Gtk.ApplicationWindow):
         self.control_join = False
         self.input_devices = Gtk.DropDown(model=Gtk.StringList.new([]))
         self.input_address = address(49182)
-        self.input_status = text(tr("Session off", "会话已关闭"), "title-3")
+        self.input_status = text(tr("ui.session_off"), "title-3")
         self.status["control"] = self.input_status
         self.input_bind = "0.0.0.0:49182"
         self.input_label = text("", "title-3")
         self.input_peer = text("", "dim-label")
         self.input_devices.connect("notify::selected", self.input_selection)
         self.input_guard = None
-        self.exchange = Gtk.CheckButton(
-            label=tr(
-                "Exchange display geometry for this session only",
-                "仅本次交换显示器位置、尺寸、缩放与旋转",
-            )
+        self.exchange = localized(
+            Gtk.CheckButton, label=tr("ui.exchange_display_geometry_for_this_session")
         )
         self.input_form = section(
             self.input_label,
@@ -1906,34 +1880,28 @@ class Workspace(Gtk.ApplicationWindow):
             self.input_address,
             self.exchange,
             row(
-                button(
-                    tr("Host", "共享本机协作区"), lambda: self.start_input(True), True
-                ),
-                button(tr("Join", "加入对方"), lambda: self.start_input(False)),
+                button(tr("ui.host"), lambda: self.start_input(True), True),
+                button(tr("ui.join"), lambda: self.start_input(False)),
             ),
         )
         self.input_request = button(
-            tr("Request control", "申请交接"),
+            tr("ui.request_control"),
             lambda: self.control_command("handoff"),
             True,
         )
         self.input_accept = button(
-            tr("Allow this request", "允许本次交接"),
+            tr("ui.allow_this_request"),
             lambda: self.accept_input(True),
             True,
         )
-        self.input_reject = button(
-            tr("Reject", "拒绝"), lambda: self.accept_input(False)
-        )
-        self.input_take = button(tr("Take back", "本机收回"), self.take_input)
-        self.input_end = button(tr("End session", "结束会话"), self.stop_input)
+        self.input_reject = button(tr("ui.reject"), lambda: self.accept_input(False))
+        self.input_take = button(tr("ui.take_back"), self.take_input)
+        self.input_end = button(tr("ui.end_session"), self.stop_input)
         self.input_line = Gtk.Entry(
             hexpand=True,
-            placeholder_text=tr(
-                "Send one line while controlling", "交接后可发送一行文字"
-            ),
+            placeholder_text=tr("ui.send_one_line_while_controlling"),
         )
-        self.input_send = button(tr("Send text", "发送文字"), self.send_input)
+        self.input_send = button(tr("ui.send_text"), self.send_input)
         self.input_line.connect("activate", lambda _: self.send_input())
         self.input_buffer = Gtk.TextBuffer()
         self.input_editor = Gtk.TextView(
@@ -1970,12 +1938,9 @@ class Workspace(Gtk.ApplicationWindow):
         self.add_controller(escape)
         self.control_widgets()
         return row(
-            text(tr("App collaboration", "应用内协作"), "headline"),
+            text(tr("ui.app_collaboration"), "headline"),
             text(
-                tr(
-                    "Input stays in this workspace. Each request needs approval. No global keyboard or mouse control.",
-                    "输入仅作用于本页协作区，每次交接均需接收端确认。未开启系统键鼠控制。",
-                ),
+                tr("ui.input_stays_in_this_workspace_each"),
                 "dim-label",
             ),
             self.input_form,
@@ -2008,7 +1973,7 @@ class Workspace(Gtk.ApplicationWindow):
         item = self.input_devices.get_selected_item()
         peer = item.get_string() if item else ""
         self.input_label.set_text(
-            self.label(peer) if peer else tr("Pair a device first", "请先配对设备")
+            self.label(peer) if peer else tr("ui.pair_a_device_first")
         )
         addr = self.contacts.get(peer, {}).get("address", "")
         self.input_address.set_text(
@@ -2068,7 +2033,7 @@ class Workspace(Gtk.ApplicationWindow):
             # No logind on e.g. nested X servers. App-only focus guard still applies.
             self.input_guard = None
         except ValueError:
-            self.input_status.set_text(tr("Session is locked", "当前会话已锁定"))
+            self.input_status.set_text(tr("ui.session_is_locked"))
             return
         self.control_join = not receive
         self.control_peer = peer
@@ -2077,7 +2042,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.control_phase = "connecting"
         self.control_serial = 0
         self.blocked_serial = 0
-        self.input_status.set_text(tr("Connecting…", "正在连接…"))
+        self.input_status.set_text(tr("ui.connecting"))
         self.control_widgets()
         if not self.run_peer(
             "control-listen" if receive else "control",
@@ -2133,7 +2098,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.control_phase = "local"
             self.control_widgets()
             self.control_command("take")
-            self.input_status.set_text(tr("Local control", "本机控制"))
+            self.input_status.set_text(tr("ui.local_control"))
             self.marker.set_visible(False)
 
     def send_input(self):
@@ -2150,12 +2115,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.input_line.set_text("")
 
         elif self.control_phase == "remote":
-            self.input_status.set_text(
-                tr(
-                    "Use one line of up to 4096 UTF-8 bytes.",
-                    "每次可发送一行，最多 4096 个 UTF-8 字节。",
-                )
-            )
+            self.input_status.set_text(tr("ui.use_one_line_of_up_to"))
 
     def move_input(self, controller, x, y):
         if (
@@ -2234,18 +2194,15 @@ class Workspace(Gtk.ApplicationWindow):
             )
             self.input_status.set_text(
                 {
-                    "local": tr("Local control", "本机控制"),
-                    "pending": tr("Awaiting consent", "等待接收端确认"),
-                    "remote": tr(
-                        "Peer controls this area"
+                    "local": tr("ui.local_control"),
+                    "pending": tr("ui.awaiting_consent"),
+                    "remote": (
+                        tr("ui.peer_controls_this_area")
                         if not self.control_join
-                        else "Controlling the peer area",
-                        "对方正在控制本页协作区"
-                        if not self.control_join
-                        else "正在控制对方协作区",
+                        else tr("ui.controlling_the_peer_area")
                     ),
-                    "suspended": tr("Session suspended", "会话已暂停"),
-                    "returning": tr("Returning control", "正在归还控制"),
+                    "suspended": tr("ui.session_suspended"),
+                    "returning": tr("ui.returning_control"),
                 }.get(self.control_phase, self.control_phase)
             )
             if self.control_phase != "remote":
@@ -2286,7 +2243,7 @@ class Workspace(Gtk.ApplicationWindow):
 
     def clipboard_page(self):
         self.sync = None
-        self.both = Gtk.CheckButton(label=tr("Two-way", "双向同步"))
+        self.both = localized(Gtk.CheckButton, label=tr("ui.two_way"))
         self.clip_reader = None
         self.clip_tag = ""
         self.clip_until = 0
@@ -2303,53 +2260,40 @@ class Workspace(Gtk.ApplicationWindow):
             self.clip_address,
             row(
                 button(
-                    tr("Send text…", "发送剪贴板文本…"),
+                    tr("ui.send_text_2"),
                     lambda: self.authorize_clip(False),
                     True,
                 ),
-                button(
-                    tr("Receive once…", "接收一次…"), lambda: self.authorize_clip(True)
-                ),
+                button(tr("ui.receive_once"), lambda: self.authorize_clip(True)),
             ),
             row(
                 self.both,
                 button(
-                    tr("Host sync…", "等待同步…"),
+                    tr("ui.host_sync"),
                     lambda: self.authorize_clip(True, True),
                 ),
                 button(
-                    tr("Join sync…", "加入同步…"),
+                    tr("ui.join_sync"),
                     lambda: self.authorize_clip(False, True),
                 ),
             ),
             text(
-                tr(
-                    "Host receives, joiner sends. Both can opt into two-way sync.",
-                    "默认等待端接收、加入端发送。双向同步需两端都勾选。",
-                ),
+                tr("ui.host_receives_joiner_sends_both_can"),
                 "dim-label",
             ),
         )
-        self.clip_cancel = button(tr("Cancel permission", "取消授权"), self.stop_clip)
+        self.clip_cancel = button(tr("ui.cancel_permission"), self.stop_clip)
         self.clip_cancel.set_visible(False)
         self.status["clipboard"] = text()
         self.status["clipboard"].set_selectable(True)
         self.clip_watch = None
         return row(
-            text(tr("Clipboard", "剪贴板"), "headline"),
+            text(tr("ui.clipboard"), "headline"),
             text(
-                tr(
-                    "Off by default. Authorize one device for 60 seconds. Plain text only, up to 4 KiB. Never send passwords or verification codes.",
-                    "默认关闭。只授权指定设备一次，60 秒后过期。仅限 4 KiB 以内的纯文本，请勿传送密码或验证码。",
-                ),
+                tr("ui.off_by_default_authorize_one_device"),
                 "dim-label",
             ),
-            text(
-                tr(
-                    "Start receiving first, then enter that address on the sender.",
-                    "接收端先开启一次接收，发送端填写对方显示的地址。",
-                )
-            ),
+            text(tr("ui.start_receiving_first_then_enter_that")),
             self.clip_form,
             self.clip_cancel,
             self.status["clipboard"],
@@ -2360,7 +2304,7 @@ class Workspace(Gtk.ApplicationWindow):
         item = self.clip_devices.get_selected_item()
         peer = item.get_string() if item else ""
         self.clip_label.set_text(
-            self.label(peer) if peer else tr("Pair a device first", "请先配对设备")
+            self.label(peer) if peer else tr("ui.pair_a_device_first")
         )
         addr = self.contacts.get(peer, {}).get("address", "")
         self.clip_address.set_text(
@@ -2379,20 +2323,11 @@ class Workspace(Gtk.ApplicationWindow):
             transient_for=self,
             modal=True,
             buttons=Gtk.ButtonsType.YES_NO,
-            text=tr(
-                "Sync new copies for 60 seconds? Filters cannot detect every secret.",
-                "允许自动同步新复制的文本 60 秒？无法识别全部敏感内容。",
-            )
+            text=tr("ui.sync_new_copies_for_seconds_filters")
             if auto
-            else tr(
-                "Allow this device to replace your clipboard once?",
-                "允许此设备覆盖本机剪贴板一次？",
-            )
+            else tr("ui.allow_this_device_to_replace_your")
             if receive
-            else tr(
-                "Send current clipboard text to this device once?",
-                "将当前剪贴板文本发送给此设备一次？",
-            ),
+            else tr("ui.send_current_clipboard_text_to_this"),
             secondary_text=f"{self.label(peer)}\n{peer}"
             + ("\n" + TextSync.mode(receive, self.both.get_active()) if auto else ""),
         )
@@ -2421,10 +2356,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.sync = TextSync(self, peer, host, both)
         except (GLib.Error, ValueError):
             self.status["clipboard"].set_text(
-                tr(
-                    "Session lock status unavailable. Use one-time mode.",
-                    "无法确认桌面锁定状态，请用单次授权。",
-                )
+                tr("ui.session_lock_status_unavailable_use_one")
             )
             return
         self.clip_peer = peer
@@ -2462,10 +2394,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.sync.stop()
             self.sync = None
             self.status["clipboard"].set_text(
-                tr(
-                    "Sync ended. Authorize again to reconnect.",
-                    "自动同步已结束，重新连接需要再次授权。",
-                )
+                tr("ui.sync_ended_authorize_again_to_reconnect")
             )
         self.unwatch()
         self.clip_form.set_sensitive(True)
@@ -2512,7 +2441,7 @@ class Workspace(Gtk.ApplicationWindow):
                 "application/x-keepassxc",
             )
         ):
-            status.set_text(tr("Protected clipboard", "拒绝发送敏感剪贴板内容。"))
+            status.set_text(tr("ui.protected_clipboard"))
             self.end_clip()
             return
         request = Gio.Cancellable()
@@ -2532,12 +2461,7 @@ class Workspace(Gtk.ApplicationWindow):
                 or self.clip_changed != self.clip_generation
                 or time.monotonic() >= self.clip_deadline
             ):
-                status.set_text(
-                    tr(
-                        "Copy up to 4 KiB of plain text and try again.",
-                        "请重新复制 4 KiB 以内的纯文本。",
-                    )
-                )
+                status.set_text(tr("ui.copy_up_to_kib_of_plain"))
                 self.end_clip()
                 return
             grant["text"] = content
@@ -2567,35 +2491,29 @@ class Workspace(Gtk.ApplicationWindow):
             self.clip_tag = event["digest"]
             self.clip_until = time.monotonic() + 10
             self.status["clipboard"].set_text(
-                tr("Applied locally", "已写入本机剪贴板")
+                tr("ui.applied_locally")
                 if self.clip_receiving
-                else tr("Applied by peer", "对方已写入剪贴板")
+                else tr("ui.applied_by_peer")
             )
 
     def history_page(self):
-        self.search = Gtk.SearchEntry(
-            placeholder_text=tr(
-                "Search file, device or status", "搜索文件、设备或状态"
-            ),
+        self.search = localized(
+            Gtk.SearchEntry,
+            placeholder_text=tr("ui.search_file_device_or_status"),
             hexpand=True,
         )
         self.search.connect("search-changed", lambda *_: self.show_history())
         self.filter = Gtk.DropDown(
-            model=Gtk.StringList.new(
-                [tr("All", "全部"), tr("Sent", "发送"), tr("Received", "接收")]
-            )
+            model=Gtk.StringList.new([tr("ui.all"), tr("ui.sent"), tr("ui.received")])
         )
         self.filter.connect("notify::selected", lambda *_: self.show_history())
         self.history_rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         self.visible_history = {}
-        self.no_history = text(tr("No transfers yet", "暂无收发记录"), "dim-label")
+        self.no_history = text(tr("ui.no_transfers_yet"), "dim-label")
         return row(
-            text(tr("Activity", "活动记录"), "headline"),
+            text(tr("ui.activity"), "headline"),
             text(
-                tr(
-                    "Last 100 transfers, stored on this device.",
-                    "最近 100 条收发记录，仅保存在本机。",
-                ),
+                tr("ui.last_transfers_stored_on_this_device"),
                 "dim-label",
             ),
             row(self.search, self.filter),
@@ -2663,9 +2581,7 @@ class Workspace(Gtk.ApplicationWindow):
             title.set_tooltip_text(item["path"])
             top = row(title)
             if retry:
-                top.append(
-                    button(tr("Send again", "再次发送"), lambda i=item: self.retry(i))
-                )
+                top.append(button(tr("ui.send_again"), lambda i=item: self.retry(i)))
             meta = f"{item['time']}   ·   {name}"
             widget = Gtk.ListBoxRow(
                 child=section(top, text(item["status"]), text(meta, "dim-label"))
@@ -2680,19 +2596,12 @@ class Workspace(Gtk.ApplicationWindow):
         if peer not in self.trusted or self.current:
             return
         if any(not d.saved for d in self.queue) and peer != self.data.get("selected"):
-            self.status["send"].set_text(
-                tr("Finish the current queue first.", "请先处理当前设备的队列。")
-            )
+            self.status["send"].set_text(tr("ui.finish_the_current_queue_first"))
             return
         self.pick_device(peer)
         self.queue.append(Draft(Path(item["path"]), item["file"]))
         self.render_queue()
-        self.status["send"].set_text(
-            tr(
-                "Added to queue. Check the address and file name.",
-                "已添加到队列，请核对收件地址与文件名。",
-            )
-        )
+        self.status["send"].set_text(tr("ui.added_to_queue_check_the_address"))
 
     def toggle_inbox(self):
         if "serve" in self.jobs:
@@ -2705,9 +2614,7 @@ class Workspace(Gtk.ApplicationWindow):
         if self.challenge.is_visible() and self.approve.is_sensitive():
             self.jobs["pair"].answer(self.digits.get_text())
             self.clear_code()
-            self.status["pair"].set_text(
-                tr("Waiting for confirmation…", "等待对方确认…")
-            )
+            self.status["pair"].set_text(tr("ui.waiting_for_confirmation"))
 
     def clear_code(self):
         self.challenge.set_visible(False)
@@ -2723,12 +2630,10 @@ class Workspace(Gtk.ApplicationWindow):
             self.browse.set_sensitive(not active)
             self.receive.set_sensitive(True)
             self.receive.set_label(
-                tr("Stop receiving", "停止收件")
-                if active
-                else tr("Start receiving", "开启收件")
+                tr("ui.stop_receiving") if active else tr("ui.start_receiving")
             )
             if not active:
-                self.inbox_status.set_text(tr("Inbox off", "收件已关闭"))
+                self.inbox_status.set_text(tr("ui.inbox_off"))
                 self.incoming.set_fraction(0)
         elif key == "send":
             self.stop_send.set_visible(active)
@@ -2769,9 +2674,7 @@ class Workspace(Gtk.ApplicationWindow):
         self.busy(key, True)
         if key != "peers":
             status.set_text(
-                tr("Checking file", "正在检查文件")
-                if key == "send"
-                else tr("Connecting…", "正在连接…")
+                tr("ui.checking_file") if key == "send" else tr("ui.connecting")
             )
         return True
 
@@ -2780,19 +2683,14 @@ class Workspace(Gtk.ApplicationWindow):
         self.listeners.pop(key, None)
         if key in ("discard", "partials"):
             if code:
-                status.set_text(
-                    tr(
-                        "In use or changed. Refresh and try again.",
-                        "检查点正在使用、已变化或不可用，请刷新。",
-                    )
-                )
+                status.set_text(tr("ui.in_use_or_changed_refresh_and"))
             elif key == "discard":
                 self.checkpoints()
             else:
                 status.set_text(
                     ""
                     if self.partial_list.get_first_child()
-                    else tr("No checkpoints", "暂无检查点")
+                    else tr("ui.no_checkpoints")
                 )
             return
         if key == "discover":
@@ -2800,37 +2698,22 @@ class Workspace(Gtk.ApplicationWindow):
             if job.cancelled and self.scan.get_active():
                 self.discovery()
             elif not job.cancelled:
-                self.scan_status.set_text(
-                    tr(
-                        "Discovery unavailable. Use manual IP.",
-                        "发现不可用，请使用手动地址。",
-                    )
-                )
+                self.scan_status.set_text(tr("ui.discovery_unavailable_use_manual_ip"))
             return
         if key in ("serve", "pair"):
             self.publish("files" if key == "serve" else "pair")
         if job.cancelled and not (key == "send" and self.current.saved):
             if key == "send" and self.paused:
-                self.send.set_label(tr("Resume queue", "继续队列"))
-                status.set_text(
-                    tr(
-                        "Paused · resume rechecks the file and device",
-                        "已暂停 · 继续时会重新核对源文件及设备",
-                    )
-                )
+                self.send.set_label(tr("ui.resume_queue"))
+                status.set_text(tr("ui.paused_resume_rechecks_the_file_and"))
             else:
-                status.set_text(tr("Stopped", "已停止"))
+                status.set_text(tr("ui.stopped"))
         elif code and not job.error and key != "send":
-            status.set_text(tr("cd-peer exited unexpectedly", "cd-peer 意外退出"))
+            status.set_text(tr("ui.cd_peer_exited_unexpectedly"))
         if key == "send":
             if not self.current.saved:
                 if not job.error and not job.cancelled:
-                    status.set_text(
-                        tr(
-                            "Transfer interrupted. Check the inbox, then retry with the same name.",
-                            "发送中断。请先核对对方收件箱，保留原名重试。",
-                        )
-                    )
+                    status.set_text(tr("ui.transfer_interrupted_check_the_inbox_then"))
                 self.current.status = status.get_text()
                 self.record(
                     self.current.path,
@@ -2843,9 +2726,9 @@ class Workspace(Gtk.ApplicationWindow):
                 # Keep the persisted drafts, but do not launch more helpers.
                 if not job.can_continue_batch and self.pending:
                     for draft in self.pending:
-                        draft.status = tr("Not attempted", "尚未发送")
+                        draft.status = tr("ui.not_attempted")
                     self.pending.clear()
-                    self.send.set_label(tr("Retry unsaved", "重试未保存项"))
+                    self.send.set_label(tr("ui.retry_unsaved"))
             self.next_item()
             return
         self.busy(key, False)
@@ -2870,13 +2753,10 @@ class Workspace(Gtk.ApplicationWindow):
             self.input_line.set_text("")
             if job.stale_input:
                 self.input_status.set_text(
-                    tr(
-                        "Delayed input discarded. Request control again after reconnecting.",
-                        "已丢弃延迟的协作事件。请重新连接并申请交接。",
-                    )
+                    tr("ui.delayed_input_discarded_request_control_again")
                 )
             elif not code and not job.cancelled and not job.error:
-                self.input_status.set_text(tr("Session ended", "会话已结束"))
+                self.input_status.set_text(tr("ui.session_ended"))
             self.control_widgets()
         elif key == "forget" and not code:
             self.trusted.remove(self.forgetting)
@@ -2885,7 +2765,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.refresh_devices()
             self.show_history()
             self.persist()
-            status.set_text(tr("Trust revoked", "已撤销信任"))
+            status.set_text(tr("ui.trust_revoked"))
         elif key == "pair":
             self.prompt = None
         elif key == "serve":
@@ -2903,14 +2783,14 @@ class Workspace(Gtk.ApplicationWindow):
             return
         if key == "partials" and kind == "partial":
             kind_label = (
-                tr("Incoming", "接收暂存")
+                tr("ui.incoming")
                 if event["id"].startswith("inc-")
-                else tr("Outgoing record", "发送记录")
+                else tr("ui.outgoing_record")
             )
             self.partial_list.append(
                 row(
                     text(f"{kind_label} · {event['id'][4:14]} · {event['bytes']:,} B"),
-                    button(tr("Discard", "清理"), lambda: self.confirm_discard(event)),
+                    button(tr("ui.discard"), lambda: self.confirm_discard(event)),
                 )
             )
             return
@@ -2938,14 +2818,14 @@ class Workspace(Gtk.ApplicationWindow):
                 self.mapped_side = event["side"]
                 self.edge_armed = False
                 if self.mapped_side:
-                    label = {"top": "上", "right": "右", "left": "左", "bottom": "下"}[
-                        self.mapped_side
-                    ]
+                    label = {
+                        "top": tr("ui.above"),
+                        "right": tr("ui.right"),
+                        "left": tr("ui.left"),
+                        "bottom": tr("ui.below"),
+                    }[self.mapped_side]
                     self.pad_hint.set_text(
-                        tr(
-                            f"Cross the {self.mapped_side} edge to request · Esc to take back",
-                            f"移到{label}侧边缘申请交接 · Esc 立即收回",
-                        )
+                        tr("ui.cross_the_edge_to_request_esc", label)
                     )
                 self.range_hint.set_visible(False)
                 self.status["layout"].set_text(layout_caption(event))
@@ -2981,7 +2861,7 @@ class Workspace(Gtk.ApplicationWindow):
             self.refresh_devices(peer)
             self.show_history()
             self.persist()
-            status.set_text(tr("Paired · ", "已配对 · ") + self.label(peer))
+            status.set_text(tr("ui.paired_2") + self.label(peer))
             self.clear_code()
         elif kind in ("state", "input") and key == "control":
             # Match the helper's 750 ms liveness limit. Stale grants and input
@@ -3013,37 +2893,25 @@ class Workspace(Gtk.ApplicationWindow):
             port = addr.rsplit(":", 1)[1]
             self.refresh_addresses()
             if key == "serve":
-                self.inbox_status.set_text(tr("Inbox · UDP ", "正在收件 · UDP ") + port)
+                self.inbox_status.set_text(tr("ui.inbox_udp") + port)
             self.show_listener(key, addr)
         elif kind == "preparing" and key == "send" and self.current:
             self.transfer_status(event)
             message = self.current.status
             if event.get("delayed"):
                 message = (
-                    tr(
-                        "Still waiting. Check the network and inbox or pause and retry.",
-                        "等待超过 5 秒。请检查网络和对方收件箱，或暂停后再继续。",
-                    )
+                    tr("ui.still_waiting_check_the_network_and")
                     if event["phase"] in ("connecting", "negotiating")
-                    else tr(
-                        "Slow read. Check the source drive or pause and retry.",
-                        "读取较慢。请检查源文件所在磁盘，或暂停后再继续。",
-                    )
+                    else tr("ui.slow_read_check_the_source_drive")
                 )
             status.set_text(message)
         elif kind == "waiting" and key == "send":
             self.update_batch()
             self.transfer_status(event)
             status.set_text(
-                tr(
-                    "Still waiting for a save receipt. Check the inbox before retrying.",
-                    "仍在等待保存回执。重试前请先核对对方收件箱。",
-                )
+                tr("ui.still_waiting_for_a_save_receipt")
                 if event["bytes"] == event["total"]
-                else tr(
-                    "No new progress. Check the network and inbox. You can wait or pause and resume later.",
-                    "发送进度暂未更新。请检查网络和对方收件箱。可以继续等待，或暂停后再继续。",
-                )
+                else tr("ui.no_new_progress_check_the_network")
             )
         elif kind in ("progress", "receiving"):
             bar = self.progress if key == "send" else self.incoming
@@ -3058,20 +2926,12 @@ class Workspace(Gtk.ApplicationWindow):
             if event.get("rate") and event.get("eta"):
                 speed = event["rate"] / 1048576
                 eta = event["eta"]
-                message += tr(
-                    f" · {speed:.1f} MiB/s · ~{eta}s left",
-                    f" · {speed:.1f} MiB/s · 剩余约 {eta} 秒",
-                )
+                message += tr("ui.mib_s_s_left", f"{speed:.1f}", eta)
             if event["bytes"] == event["total"]:
-                message += tr(" · Waiting for receipt", " · 等待保存回执")
+                message += tr("ui.waiting_for_receipt")
             status.set_text(message)
         elif kind == "reconfirmed" and key == "serve":
-            status.set_text(
-                tr(
-                    "Receipt confirmed again · no new file",
-                    "已补发保存回执，未新增文件",
-                )
-            )
+            status.set_text(tr("ui.receipt_confirmed_again_no_new_file"))
         elif kind in ("sent", "received"):
             sent = kind == "sent"
             peer = event["fingerprint"]
@@ -3079,13 +2939,9 @@ class Workspace(Gtk.ApplicationWindow):
             if sent and (peer != self.batch_peer or path != self.current.path):
                 return
             (self.progress if sent else self.incoming).set_fraction(1)
-            saved = (
-                tr("Saved by receiver", "对方已保存")
-                if sent
-                else tr("Saved locally", "本机已保存")
-            )
+            saved = tr("ui.saved_by_receiver") if sent else tr("ui.saved_locally")
             if sent and event.get("reconfirmed"):
-                saved = tr("Previous save confirmed", "已核实上次保存")
+                saved = tr("ui.previous_save_confirmed")
             result = f"{saved} · {event['bytes']:,} B"
             name = self.current.name if sent else path.name
             status.set_text(f"{result} · {name}\n{peer}")
@@ -3114,57 +2970,35 @@ class Workspace(Gtk.ApplicationWindow):
                     )
                 )
             if "previously saved file moved or removed" in message:
-                message = tr(
-                    "Previously saved file moved or removed. Check before renaming.",
-                    "已保存的文件被移动或删除。请核对后再改名发送。",
-                )
+                message = tr("ui.previously_saved_file_moved_or_removed")
             elif "source changed" in message:
-                message = tr(
-                    "Source changed. Check the file before sending with a new name.",
-                    "源文件已改变。请核对内容后改名发送。",
-                )
+                message = tr("ui.source_changed_check_the_file_before")
             elif (
                 "denied" in message
                 or "trust was revoked" in message
                 or "pair this peer" in message
             ):
-                message = tr(
-                    "Authorization lost. Check pairing on both devices.",
-                    "授权已失效，请在两端核对配对状态。",
-                )
+                message = tr("ui.authorization_lost_check_pairing_on_both")
             elif "missing saved receipt" in message:
-                message = tr(
-                    "No receipt. Check the inbox, then retry with the same name.",
-                    "未收到回执。请先核对收件箱，保留原名重试。",
-                )
+                message = tr("ui.no_receipt_check_the_inbox_then")
             elif key == "control" and any(
                 reason in message
                 for reason in ("connection lost", "timed out", "elapsed")
             ):
-                message = tr(
-                    "Session interrupted. Request control again after reconnecting.",
-                    "协作连接已中断。请重新连接并申请交接。",
-                )
+                message = tr("ui.session_interrupted_request_control_again_after")
             elif key == "send" and any(
                 reason in message
                 for reason in ("connection lost", "timed out", "elapsed")
             ):
-                message = tr(
-                    "Connection interrupted. Check the inbox before resuming.",
-                    "连接已中断。请核对对方收件箱，确认未保存后再恢复发送。",
-                )
+                message = tr("ui.connection_interrupted_check_the_inbox_before")
             elif "insufficient disk space" in message or "No space left" in message:
-                message = tr(
-                    "Free space for the checkpoint and the final file.",
-                    "本机空间不足，请检查资料目录和收件目录所在磁盘。"
+                message = (
+                    tr("ui.free_space_for_the_checkpoint_and")
                     if key == "serve" or "No space left" in message
-                    else "对方磁盘空间不足，请为暂存和最终保存预留空间。",
+                    else tr("ui.free_space_for_the_checkpoint_and_2")
                 )
             elif "already exists" in message:
-                message = tr(
-                    "A file already exists. Retry with a new name.",
-                    "同名文件已存在，请改名重试。",
-                )
+                message = tr("ui.a_file_already_exists_retry_with")
             job.error = message
             status.set_text(message)
             if key == "pair":
@@ -3206,7 +3040,7 @@ def default_inbox():
 
 def main():
     peer = Path(__file__).resolve().with_name("cd-peer")
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=tr("gtk.description"))
     parser.add_argument("--peer", type=Path, default=peer)
     parser.add_argument(
         "--profile",

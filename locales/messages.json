@@ -1,0 +1,3094 @@
+{
+  "cli.denied": {
+    "en-US": "Permission denied. Both devices must confirm again.",
+    "zh-CN": "这次操作未获授权。请双方重新确认。"
+  },
+  "cli.disconnected": {
+    "en-US": "Disconnected. Reconnect and request permission again.",
+    "zh-CN": "连接已断开。请重新连接并再次申请授权。"
+  },
+  "cli.fallback": {
+    "en-US": "Operation failed. Check arguments, connection and device permissions.",
+    "zh-CN": "操作失败。请检查参数、连接和设备权限。"
+  },
+  "cli.help": {
+    "en-US": "Place --events before the profile directory for newline-delimited JSON. Use --lang zh-CN or --lang en-US to override the language.",
+    "zh-CN": "在资料目录前加 --events 可输出逐行 JSON。用 --lang zh-CN 或 --lang en-US 临时选择语言。"
+  },
+  "cli.invalid": {
+    "en-US": "Invalid arguments. See --help for usage.",
+    "zh-CN": "参数无效。请使用 --help 查看用法。"
+  },
+  "cli.pair": {
+    "en-US": "Enter the six digits shown on the other device, or press Enter to decline.",
+    "zh-CN": "输入另一台设备上显示的六位数字，直接按回车拒绝。"
+  },
+  "cli.saved": {
+    "en-US": "File saved",
+    "zh-CN": "文件已保存"
+  },
+  "cli.too_large": {
+    "en-US": "File exceeds the 4 GiB limit.",
+    "zh-CN": "文件超过 4 GiB 上限。"
+  },
+  "cli.usage": {
+    "en-US": "Usage",
+    "zh-CN": "用法"
+  },
+  "control.expired": {
+    "en-US": "Delayed input discarded. Reconnect and request control again.",
+    "zh-CN": "已丢弃过期输入。请重新连接并申请交接。"
+  },
+  "control.off": {
+    "en-US": "System input is off",
+    "zh-CN": "系统输入已关闭"
+  },
+  "control.revoked": {
+    "en-US": "Control withdrawn. A new handoff needs fresh approval.",
+    "zh-CN": "已收回控制。再次交接需要重新批准。"
+  },
+  "devices.one": {
+    "en-US": "{0} device",
+    "zh-CN": "{0} 台设备"
+  },
+  "gtk.description": {
+    "en-US": "Open the CrossDevice workspace.",
+    "zh-CN": "启动 CrossDevice 工作台。"
+  },
+  "history.delete_one": {
+    "en-US": "Delete {0} entry",
+    "zh-CN": "删除 {0} 条记录"
+  },
+  "history.one": {
+    "en-US": "{0} result",
+    "zh-CN": "{0} 条"
+  },
+  "inbox.one": {
+    "en-US": "Received {0} file · {1}",
+    "zh-CN": "已接收 {0} 个文件 · {1}"
+  },
+  "install.comment": {
+    "en-US": "Pair trusted devices, transfer files and edit text together",
+    "zh-CN": "配对可信设备、收发文件和协作文字"
+  },
+  "install.complete": {
+    "en-US": "Workspace installed",
+    "zh-CN": "已安装工作台"
+  },
+  "install.description": {
+    "en-US": "Install the workspace and cd-peer for the current user.",
+    "zh-CN": "为当前用户安装工作台和 cd-peer。"
+  },
+  "install.failed": {
+    "en-US": "Cannot install the workspace. Check the package and write permissions.",
+    "zh-CN": "未能安装工作台。请检查安装文件和写入权限。"
+  },
+  "install.network": {
+    "en-US": "Connect to paired devices on your network to transfer files and edit shared notes.",
+    "zh-CN": "连接同一网络中与你配对的设备，以传送文件和协作编辑便笺。"
+  },
+  "language.chinese": {
+    "en-US": "Simplified Chinese",
+    "zh-CN": "简体中文"
+  },
+  "language.english": {
+    "en-US": "English",
+    "zh-CN": "英文"
+  },
+  "language.system": {
+    "en-US": "System default",
+    "zh-CN": "跟随系统"
+  },
+  "language.test": {
+    "en-US": "Pseudo-localized",
+    "zh-CN": "伪本地化"
+  },
+  "language.title": {
+    "en-US": "Language",
+    "zh-CN": "界面语言"
+  },
+  "language.write_failed": {
+    "en-US": "Could not save language. Check profile permissions.",
+    "zh-CN": "语言设置未能保存。请检查资料目录权限。"
+  },
+  "queue.one": {
+    "en-US": "{0} item · {1}",
+    "zh-CN": "{0} 项 · {1}"
+  },
+  "ui.a_file_already_exists_retry_with": {
+    "en-US": "A file already exists. Retry with a new name.",
+    "zh-CN": "同名文件已存在，请改名重试。"
+  },
+  "ui.a_file_with_this_name_already": {
+    "en-US": "A file with this name already exists. Rename and try again.",
+    "zh-CN": "收件箱已有同名文件。请改名后再发送。"
+  },
+  "ui.above": {
+    "en-US": "Above",
+    "zh-CN": "上方"
+  },
+  "ui.above_2": {
+    "en-US": "Above",
+    "zh-CN": "上"
+  },
+  "ui.accept_attachments_in_this_session": {
+    "en-US": "Accept attachments in this session",
+    "zh-CN": "允许在会话内接收附件"
+  },
+  "ui.active": {
+    "en-US": "Active",
+    "zh-CN": "进行中"
+  },
+  "ui.active_2": {
+    "en-US": ", active",
+    "zh-CN": "，进行中"
+  },
+  "ui.activity": {
+    "en-US": "Activity",
+    "zh-CN": "活动记录"
+  },
+  "ui.add": {
+    "en-US": "Add",
+    "zh-CN": "添加"
+  },
+  "ui.add_another_device": {
+    "en-US": "Add another device",
+    "zh-CN": "把另一台设备接入你的工作台"
+  },
+  "ui.add_device": {
+    "en-US": "Add device",
+    "zh-CN": "添加设备"
+  },
+  "ui.add_files": {
+    "en-US": "Add files…",
+    "zh-CN": "添加文件…"
+  },
+  "ui.add_to_queue_again": {
+    "en-US": "Add to queue again",
+    "zh-CN": "重新添加到队列"
+  },
+  "ui.added_to_queue_check_the_address": {
+    "en-US": "Added to queue. Check the address and file name.",
+    "zh-CN": "已添加到队列，请核对收件地址与文件名。"
+  },
+  "ui.address_to_share": {
+    "en-US": "Address to share",
+    "zh-CN": "交给对方的地址"
+  },
+  "ui.adds_to_the_queue_only_check": {
+    "en-US": "Adds to the queue only. Check the files and peer before sending.",
+    "zh-CN": "只加入队列。请核对源文件和设备后发送。"
+  },
+  "ui.after_both_sides_confirm_select_a": {
+    "en-US": "After both sides confirm, select a peer to collaborate.",
+    "zh-CN": "完成双方核对后，就可以选择对方进行协作。"
+  },
+  "ui.after_pairing_select_the_peer_enable": {
+    "en-US": "After pairing, select the peer, enable its inbox and send a file.",
+    "zh-CN": "配对后选择对方，开启收件箱，再发送文件。"
+  },
+  "ui.alias": {
+    "en-US": "Alias",
+    "zh-CN": "备注"
+  },
+  "ui.alias_updated": {
+    "en-US": "Alias updated",
+    "zh-CN": "已更新设备备注"
+  },
+  "ui.all": {
+    "en-US": "All",
+    "zh-CN": "全部"
+  },
+  "ui.all_files_saved_by_peer": {
+    "en-US": "All files saved by peer",
+    "zh-CN": "对方已保存全部文件"
+  },
+  "ui.all_paired_devices_can_send_files": {
+    "en-US": "All paired devices can send files while the inbox is open. Stop receiving or quit to close it.",
+    "zh-CN": "开启后，所有已配对设备都能发来文件。停止收件或退出工作台即可关闭监听。"
+  },
+  "ui.all_results": {
+    "en-US": "All results",
+    "zh-CN": "全部结果"
+  },
+  "ui.all_types": {
+    "en-US": "All types",
+    "zh-CN": "全部类型"
+  },
+  "ui.allow_automatic_sync_for_seconds": {
+    "en-US": "Allow automatic sync for 60 seconds?",
+    "zh-CN": "允许自动同步 60 秒？"
+  },
+  "ui.allow_handoff_or_edit_directly_in": {
+    "en-US": "Allow handoff or edit directly in the note window.",
+    "zh-CN": "在已打开的便笺窗口中允许交接或直接编辑。"
+  },
+  "ui.allow_one_receipt": {
+    "en-US": "Allow one receipt",
+    "zh-CN": "允许接收一次"
+  },
+  "ui.allow_this_device_to_replace_your": {
+    "en-US": "Allow this device to replace your clipboard once?",
+    "zh-CN": "允许此设备覆盖本机剪贴板一次？"
+  },
+  "ui.allow_this_request": {
+    "en-US": "Allow this request",
+    "zh-CN": "允许本次交接"
+  },
+  "ui.already_running": {
+    "en-US": "Already running.",
+    "zh-CN": "此操作正在进行。"
+  },
+  "ui.an_alias_is_stored_here_the": {
+    "en-US": "An alias is stored here. The other device keeps its name.",
+    "zh-CN": "备注只保存在本机，不会修改对方的设备名称。"
+  },
+  "ui.any_paired_device_can_send_to": {
+    "en-US": "Any paired device can send to this folder while the inbox is open. Existing files are kept.",
+    "zh-CN": "开启后，所有已配对设备都可发来文件。同名文件会被拒收。"
+  },
+  "ui.app_collaboration": {
+    "en-US": "App collaboration",
+    "zh-CN": "应用内协作"
+  },
+  "ui.appearance": {
+    "en-US": "Appearance",
+    "zh-CN": "外观"
+  },
+  "ui.applied_by_peer": {
+    "en-US": "Applied by peer",
+    "zh-CN": "对方已写入剪贴板"
+  },
+  "ui.applied_by_peer_2": {
+    "en-US": "Applied by peer",
+    "zh-CN": "对方已写入"
+  },
+  "ui.applied_by_peer_3": {
+    "en-US": " · Applied by peer",
+    "zh-CN": " · 对方已写入"
+  },
+  "ui.applied_locally": {
+    "en-US": "Applied locally",
+    "zh-CN": "已写入本机剪贴板"
+  },
+  "ui.ask_the_peer_to_share_a": {
+    "en-US": "Ask the peer to share a note and copy the session address.",
+    "zh-CN": "请对方先共享便笺，复制显示的会话地址。"
+  },
+  "ui.assuming_equal_sizes_layout_unavailable_or": {
+    "en-US": "Assuming equal sizes. Layout unavailable or peer uses an older version.",
+    "zh-CN": "未交换布局或对方为旧版，按同尺寸估算。"
+  },
+  "ui.assuming_equal_sizes_to_exchange_layouts": {
+    "en-US": "Assuming equal sizes. To exchange layouts, both sides must opt in for this note session.",
+    "zh-CN": "未交换布局或对方版本较旧，按同尺寸估算。双方可在协作便笺中勾选本次交换。"
+  },
+  "ui.authorization_lost_check_pairing_on_both": {
+    "en-US": "Authorization lost. Check pairing on both devices.",
+    "zh-CN": "授权已失效，请在两端核对配对状态。"
+  },
+  "ui.auto_receive": {
+    "en-US": "Auto-receive…",
+    "zh-CN": "自动接收…"
+  },
+  "ui.auto_send": {
+    "en-US": "Auto-send…",
+    "zh-CN": "自动发送…"
+  },
+  "ui.auto_sync": {
+    "en-US": "Auto-sync · {0} · {1} · {2}",
+    "zh-CN": "自动同步 · {0} · {1} · {2}"
+  },
+  "ui.auto_sync_for_seconds_the_host": {
+    "en-US": "Auto-sync for 60 seconds. The host receives and the guest sends. Both must agree to two-way sync.",
+    "zh-CN": "60 秒自动同步 · 等待端接收，加入端发送。双向需双方勾选。"
+  },
+  "ui.awaiting_consent": {
+    "en-US": "Awaiting consent",
+    "zh-CN": "等待接收端确认"
+  },
+  "ui.b_total": {
+    "en-US": " · {0} B total",
+    "zh-CN": " · 共 {0} B"
+  },
+  "ui.back_to_workspace": {
+    "en-US": "Back to workspace",
+    "zh-CN": "返回工作台"
+  },
+  "ui.back_to_workspace_keep_running": {
+    "en-US": "Back to workspace, keep running",
+    "zh-CN": "返回工作台，操作继续进行"
+  },
+  "ui.below": {
+    "en-US": "Below",
+    "zh-CN": "下方"
+  },
+  "ui.below_2": {
+    "en-US": "Below",
+    "zh-CN": "下"
+  },
+  "ui.both_device_identities_verified": {
+    "en-US": "Both device identities verified",
+    "zh-CN": "已核对双方设备身份"
+  },
+  "ui.both_sides_must_agree_screen_content": {
+    "en-US": "Both sides must agree. Screen content stays private.",
+    "zh-CN": "双方勾选后生效。仅交换布局，不共享画面。"
+  },
+  "ui.broadcast_finds_addresses_identity_is_verified": {
+    "en-US": "Broadcast finds addresses. Identity is verified on connection.",
+    "zh-CN": "局域网广播仅用于查找地址，连接时会验证身份。"
+  },
+  "ui.broadcast_unavailable_the_peer_can_still": {
+    "en-US": "Broadcast unavailable. The peer can still enter the address above.",
+    "zh-CN": "本机无法广播。对方仍可输入上方地址连接。"
+  },
+  "ui.calculating": {
+    "en-US": "Calculating…",
+    "zh-CN": "正在计算…"
+  },
+  "ui.cancel": {
+    "en-US": "Cancel",
+    "zh-CN": "取消"
+  },
+  "ui.cancel_2": {
+    "en-US": "Cancel",
+    "zh-CN": "取消操作"
+  },
+  "ui.cancel_pairing": {
+    "en-US": "Cancel pairing",
+    "zh-CN": "取消配对"
+  },
+  "ui.cancel_permission": {
+    "en-US": "Cancel permission",
+    "zh-CN": "取消授权"
+  },
+  "ui.cancel_sending": {
+    "en-US": "Cancel sending",
+    "zh-CN": "取消发送"
+  },
+  "ui.cancelled": {
+    "en-US": "Cancelled",
+    "zh-CN": "已取消"
+  },
+  "ui.cancelled_2": {
+    "en-US": "Cancelled",
+    "zh-CN": "操作已取消"
+  },
+  "ui.cancelled_3": {
+    "en-US": "{0} cancelled",
+    "zh-CN": "{0}已取消"
+  },
+  "ui.cancelled_check_the_inbox": {
+    "en-US": "Cancelled. Check the inbox",
+    "zh-CN": "已取消，请核对收件箱"
+  },
+  "ui.cannot_access_this_file_or_folder": {
+    "en-US": "Cannot access this file or folder. Check permissions or choose another location.",
+    "zh-CN": "无法访问所选文件或目录。请检查访问权限，或选择其他位置。"
+  },
+  "ui.cannot_lock_workspace_data": {
+    "en-US": "Cannot lock workspace data.",
+    "zh-CN": "无法锁定工作台记录。"
+  },
+  "ui.cannot_preview_refresh_devices": {
+    "en-US": "Cannot preview. Refresh devices.",
+    "zh-CN": "无法预览，请刷新设备"
+  },
+  "ui.cannot_read_checkpoints": {
+    "en-US": "Cannot read checkpoints.",
+    "zh-CN": "无法读取检查点。"
+  },
+  "ui.cannot_read_displays_turn_off_layout": {
+    "en-US": "Cannot read displays. Turn off layout exchange and retry.",
+    "zh-CN": "无法读取显示器，请取消布局交换后重试。"
+  },
+  "ui.cannot_read_file_remove_it_and": {
+    "en-US": "Cannot read file. Remove it and choose again. Zip folders first.",
+    "zh-CN": "找不到可读的文件。请移除后重新选择，文件夹需先压缩。"
+  },
+  "ui.cannot_read_workspace_data_check_workspace": {
+    "en-US": "Cannot read workspace data. Check workspace.json under This device.",
+    "zh-CN": "无法读取工作台记录。可在「本机资料」中打开目录检查 workspace.json。"
+  },
+  "ui.cannot_read_workspace_settings": {
+    "en-US": "Cannot read workspace settings.",
+    "zh-CN": "无法读取工作台设置。"
+  },
+  "ui.cannot_save_workspace_data": {
+    "en-US": "Cannot save workspace data. {0}",
+    "zh-CN": "工作台记录未能保存。{0}"
+  },
+  "ui.cannot_start_cd_peer": {
+    "en-US": "Cannot start cd-peer. {0}",
+    "zh-CN": "无法启动 cd-peer。{0}"
+  },
+  "ui.cannot_start_crossdevice": {
+    "en-US": "Cannot start CrossDevice",
+    "zh-CN": "无法启动 CrossDevice"
+  },
+  "ui.cannot_verify_device_identity_check_the": {
+    "en-US": "Cannot verify device identity. Check the profile under This device.",
+    "zh-CN": "设备身份无法读取或验证。请在「本机资料」检查所选资料目录。"
+  },
+  "ui.cannot_write_to_the_profile_folder": {
+    "en-US": "Cannot write to the profile folder.",
+    "zh-CN": "无法写入资料目录。"
+  },
+  "ui.cd_peer_exited": {
+    "en-US": "cd-peer exited ({0})",
+    "zh-CN": "cd-peer 退出 ({0})"
+  },
+  "ui.cd_peer_exited_unexpectedly": {
+    "en-US": "cd-peer exited unexpectedly",
+    "zh-CN": "cd-peer 意外退出"
+  },
+  "ui.center": {
+    "en-US": "Center",
+    "zh-CN": "居中"
+  },
+  "ui.certificate_name_and_fingerprint": {
+    "en-US": "Certificate name and fingerprint",
+    "zh-CN": "证书名称与指纹"
+  },
+  "ui.change_folder": {
+    "en-US": "Change folder…",
+    "zh-CN": "更改目录…"
+  },
+  "ui.check": {
+    "en-US": "Check",
+    "zh-CN": "查看检查点"
+  },
+  "ui.check_both_screens_and_enter_the": {
+    "en-US": "Check both screens and enter the peer’s six digits. Cancel if they differ or the source is unknown.",
+    "zh-CN": "核对两端数字并输入对方的六位码。若不一致或来源不明，请取消。"
+  },
+  "ui.check_both_six_digit_codes": {
+    "en-US": "Check both six-digit codes",
+    "zh-CN": "核对两边屏幕上的六位数字"
+  },
+  "ui.check_codes": {
+    "en-US": "Check codes",
+    "zh-CN": "核对数字"
+  },
+  "ui.check_device_address_and_files": {
+    "en-US": "Check device, address and files.",
+    "zh-CN": "请先选择设备、填写收件地址并添加文件。"
+  },
+  "ui.check_for_sensitive_information": {
+    "en-US": "{0}\n{1}\n{2}\nCheck for sensitive information.",
+    "zh-CN": "{0}\n{1}\n{2}\n请确认内容不含敏感信息。"
+  },
+  "ui.check_pairing_code": {
+    "en-US": "Check pairing code",
+    "zh-CN": "核对配对码"
+  },
+  "ui.check_profile": {
+    "en-US": "Check profile",
+    "zh-CN": "检查本机资料"
+  },
+  "ui.check_that_this_contains_no_sensitive": {
+    "en-US": "{0}\n{1}\nCheck that this contains no sensitive information.",
+    "zh-CN": "{0}\n{1}\n请确认内容不含敏感信息。"
+  },
+  "ui.check_the_network_and_peer_s": {
+    "en-US": "Check the network and peer’s inbox. Wait or pause and resume later.",
+    "zh-CN": "请检查网络和对方收件箱。可以继续等待，或暂停后再继续。"
+  },
+  "ui.checking_file": {
+    "en-US": "Checking file",
+    "zh-CN": "正在检查文件"
+  },
+  "ui.checking_layout": {
+    "en-US": "Checking layout…",
+    "zh-CN": "正在确认布局…"
+  },
+  "ui.checksum_mismatch_nothing_saved_clear_the": {
+    "en-US": "Checksum mismatch. Nothing saved. Clear the damaged checkpoint and retry.",
+    "zh-CN": "文件校验不一致，未保存。请清理损坏的续传任务再试。"
+  },
+  "ui.choose": {
+    "en-US": "Choose",
+    "zh-CN": "选择"
+  },
+  "ui.choose_a_device": {
+    "en-US": "Choose a device",
+    "zh-CN": "选择一台设备"
+  },
+  "ui.choose_a_device_and_add_files": {
+    "en-US": "Choose a device and add files.",
+    "zh-CN": "请先选择设备并添加文件。"
+  },
+  "ui.choose_a_device_to_send_files": {
+    "en-US": "Choose a device to send files or share a note.",
+    "zh-CN": "选择设备开始发送文件或协作便笺。"
+  },
+  "ui.choose_a_paired_device": {
+    "en-US": "Choose a paired device.",
+    "zh-CN": "请先选择一台已配对设备。"
+  },
+  "ui.choose_a_paired_device_2": {
+    "en-US": "Choose a paired device.",
+    "zh-CN": "请先选择已配对的设备。"
+  },
+  "ui.choose_a_profile_containing_identity_json": {
+    "en-US": "Choose a profile containing identity.json.",
+    "zh-CN": "请选择包含 identity.json 的设备资料目录。"
+  },
+  "ui.choose_a_readable_writable_text_file": {
+    "en-US": "Choose a readable, writable text file.",
+    "zh-CN": "请选择可读写的纯文本文件。"
+  },
+  "ui.choose_a_utf_plain_text_file": {
+    "en-US": "Choose a UTF-8 plain text file.",
+    "zh-CN": "请选择 UTF-8 编码的纯文本文件。"
+  },
+  "ui.choose_an_existing_device_profile": {
+    "en-US": "Choose an existing device profile",
+    "zh-CN": "选择已有设备资料"
+  },
+  "ui.choose_an_existing_utf_note": {
+    "en-US": "Choose an existing UTF-8 note",
+    "zh-CN": "选择已有 UTF-8 文本便笺"
+  },
+  "ui.choose_an_inbox_folder": {
+    "en-US": "Choose an inbox folder.",
+    "zh-CN": "请选择接收文件的目录。"
+  },
+  "ui.choose_an_inbox_outside_the_device": {
+    "en-US": "Choose an inbox outside the device profile.",
+    "zh-CN": "请选择独立于设备资料目录的收件箱。"
+  },
+  "ui.choose_existing": {
+    "en-US": "Choose existing…",
+    "zh-CN": "选择已有…"
+  },
+  "ui.choose_files": {
+    "en-US": "Choose files…",
+    "zh-CN": "选择文件…"
+  },
+  "ui.choose_files_2": {
+    "en-US": "Choose files",
+    "zh-CN": "选择文件"
+  },
+  "ui.choose_files_3": {
+    "en-US": "Choose files",
+    "zh-CN": "选择发送文件"
+  },
+  "ui.choose_files_or_drop_them_here": {
+    "en-US": "Choose files or drop them here",
+    "zh-CN": "选择文件，或拖放到此处"
+  },
+  "ui.choose_files_to_send": {
+    "en-US": "Choose files to send",
+    "zh-CN": "选择要发送的文件"
+  },
+  "ui.choose_files_to_send_2": {
+    "en-US": "Choose files to send.",
+    "zh-CN": "请选择要发送的文件。"
+  },
+  "ui.choose_folder": {
+    "en-US": "Choose folder…",
+    "zh-CN": "选择目录…"
+  },
+  "ui.choose_inbox_folder": {
+    "en-US": "Choose inbox folder",
+    "zh-CN": "选择收件箱目录"
+  },
+  "ui.choose_or_create_a_utf_text": {
+    "en-US": "Choose or create a UTF-8 text note.",
+    "zh-CN": "请选择或新建一份 UTF-8 文本便笺。"
+  },
+  "ui.choose_pairing_address": {
+    "en-US": "Choose pairing address",
+    "zh-CN": "选择配对地址"
+  },
+  "ui.choose_request_control_in_the_input": {
+    "en-US": "Choose “Request control” in the input panel to edit.",
+    "zh-CN": "在输入面板中点击「申请交接」开始编辑。"
+  },
+  "ui.choose_wait_to_pair_on_one": {
+    "en-US": "Choose “Wait to pair” on one device and “Connect” on the other.",
+    "zh-CN": "一台设备点「等待配对」，另一台点「连接设备」。"
+  },
+  "ui.clear": {
+    "en-US": "Clear",
+    "zh-CN": "清空"
+  },
+  "ui.clear_checkpoint": {
+    "en-US": "Clear checkpoint",
+    "zh-CN": "清理检查点"
+  },
+  "ui.clear_local_progress_only_original_and": {
+    "en-US": "Clear local progress only. Original and saved files stay in place.",
+    "zh-CN": "仅清理本地进度。源文件和已保存文件会保留。"
+  },
+  "ui.clear_local_resume_progress_only_original": {
+    "en-US": "Clear local resume progress only. Original and saved files stay in place.",
+    "zh-CN": "清理仅移除本机的续传进度，保留源文件和已保存文件。"
+  },
+  "ui.clear_results": {
+    "en-US": "Clear results",
+    "zh-CN": "清除当前结果"
+  },
+  "ui.clear_search": {
+    "en-US": "Clear search",
+    "zh-CN": "清除搜索"
+  },
+  "ui.clear_selected": {
+    "en-US": "Clear selected",
+    "zh-CN": "清理所选项"
+  },
+  "ui.clear_this_progress_cannot_be_recovered": {
+    "en-US": "Clear {0}? This progress cannot be recovered.",
+    "zh-CN": "清理 {0}？这部分进度将无法恢复。"
+  },
+  "ui.click_to_switch": {
+    "en-US": "Click to switch",
+    "zh-CN": "点按切换"
+  },
+  "ui.clipboard": {
+    "en-US": "Clipboard",
+    "zh-CN": "剪贴板"
+  },
+  "ui.clipboard_busy_skipped": {
+    "en-US": "{0} · Clipboard busy, skipped",
+    "zh-CN": "{0} · 已跳过占用中的剪贴板"
+  },
+  "ui.clipboard_changed_confirm_again": {
+    "en-US": "Clipboard changed. Confirm again.",
+    "zh-CN": "剪贴板内容已变更，请重新确认。"
+  },
+  "ui.clipboard_device": {
+    "en-US": "Clipboard device",
+    "zh-CN": "剪贴板设备"
+  },
+  "ui.close": {
+    "en-US": "Close",
+    "zh-CN": "关闭"
+  },
+  "ui.close_inbox": {
+    "en-US": "Close inbox",
+    "zh-CN": "关闭收件箱"
+  },
+  "ui.close_panel": {
+    "en-US": "Close panel",
+    "zh-CN": "关闭面板"
+  },
+  "ui.closing_stops_pairing_notes_and_clipboard": {
+    "en-US": "Closing stops pairing, notes and clipboard. Reopen or quit from the menu bar.",
+    "zh-CN": "关窗时停止配对、便笺和剪贴板。可从菜单栏重新打开工作台或退出。"
+  },
+  "ui.collaborate_with": {
+    "en-US": "Collaborate with",
+    "zh-CN": "协作设备"
+  },
+  "ui.collaboration": {
+    "en-US": "Collaboration",
+    "zh-CN": "应用内协作"
+  },
+  "ui.collaboration_2": {
+    "en-US": "Collaboration",
+    "zh-CN": "协作"
+  },
+  "ui.compare_both_screens_if_the_codes": {
+    "en-US": "Compare both screens. If the codes differ, cancel.",
+    "zh-CN": "请核对两端屏幕，数字不一致时请取消。"
+  },
+  "ui.completed": {
+    "en-US": "Completed",
+    "zh-CN": "已完成"
+  },
+  "ui.confirm": {
+    "en-US": "Confirm",
+    "zh-CN": "确认配对"
+  },
+  "ui.confirm_both_codes_to_establish_trust": {
+    "en-US": "Confirm both codes to establish trust",
+    "zh-CN": "使用双向数字核对建立信任"
+  },
+  "ui.confirm_only_the_digits_you_see": {
+    "en-US": "Confirm only the digits you see on the other screen.",
+    "zh-CN": "只有你们亲自看到并确认的代码，才能完成配对。"
+  },
+  "ui.confirm_send": {
+    "en-US": "Confirm send",
+    "zh-CN": "确认发送"
+  },
+  "ui.confirming": {
+    "en-US": "Confirming…",
+    "zh-CN": "正在确认…"
+  },
+  "ui.connect": {
+    "en-US": "Connect",
+    "zh-CN": "连接对方"
+  },
+  "ui.connect_2": {
+    "en-US": "Connect",
+    "zh-CN": "连接设备"
+  },
+  "ui.connect_3": {
+    "en-US": "Connect",
+    "zh-CN": "建立连接"
+  },
+  "ui.connect_to_a_device": {
+    "en-US": "Connect to a device",
+    "zh-CN": "连接另一台设备"
+  },
+  "ui.connected_new_copies_only": {
+    "en-US": "Connected · new copies only",
+    "zh-CN": "已连接，仅同步新复制的文本"
+  },
+  "ui.connected_new_copies_only_2": {
+    "en-US": " · Connected · new copies only",
+    "zh-CN": " · 已连接，仅同步新复制的文本"
+  },
+  "ui.connecting": {
+    "en-US": "Connecting…",
+    "zh-CN": "正在连接…"
+  },
+  "ui.connecting_2": {
+    "en-US": "Connecting",
+    "zh-CN": "正在连接对方"
+  },
+  "ui.connection_interrupted_check_the_inbox_before": {
+    "en-US": "Connection interrupted. Check the inbox before resuming.",
+    "zh-CN": "连接已中断。请核对对方收件箱，确认未保存后再恢复发送。"
+  },
+  "ui.connection_timed_out_check_the_network": {
+    "en-US": "Connection timed out. Check the network, address, port and service on the peer.",
+    "zh-CN": "连接超时。请确认两台设备在同一网络，对方已开启相应功能，地址和端口一致。"
+  },
+  "ui.continue": {
+    "en-US": "Continue",
+    "zh-CN": "继续"
+  },
+  "ui.controlling_the_peer_area": {
+    "en-US": "Controlling the peer area",
+    "zh-CN": "正在控制对方协作区"
+  },
+  "ui.copied": {
+    "en-US": "Copied",
+    "zh-CN": "已复制"
+  },
+  "ui.copy_address": {
+    "en-US": "Copy address",
+    "zh-CN": "复制地址"
+  },
+  "ui.copy_fingerprint": {
+    "en-US": "Copy fingerprint",
+    "zh-CN": "复制设备指纹"
+  },
+  "ui.copy_fingerprint_2": {
+    "en-US": "Copy fingerprint",
+    "zh-CN": "复制指纹"
+  },
+  "ui.copy_inbox_address": {
+    "en-US": "Copy inbox address",
+    "zh-CN": "复制收件地址"
+  },
+  "ui.copy_up_to_kib_of_non": {
+    "en-US": "Copy up to 4 KiB of non-sensitive plain text and try again.",
+    "zh-CN": "仅支持 4 KiB 以内的非敏感纯文本，请重新复制后再试。"
+  },
+  "ui.copy_up_to_kib_of_plain": {
+    "en-US": "Copy up to 4 KiB of plain text and try again.",
+    "zh-CN": "请重新复制 4 KiB 以内的纯文本。"
+  },
+  "ui.could_not_finish_check_the_device": {
+    "en-US": "Could not finish. Check the device and selected location, then retry.",
+    "zh-CN": "操作未完成，请检查设备状态和所选位置后重试。"
+  },
+  "ui.could_not_save_local_settings": {
+    "en-US": "Could not save local settings. ",
+    "zh-CN": "无法保存本机设置。 "
+  },
+  "ui.could_not_send_files": {
+    "en-US": "Could not send files",
+    "zh-CN": "文件未能发送"
+  },
+  "ui.could_not_start_clipboard_transfer": {
+    "en-US": "Could not start clipboard transfer.",
+    "zh-CN": "无法启动剪贴板传送。"
+  },
+  "ui.could_not_start_sync": {
+    "en-US": "Could not start sync.",
+    "zh-CN": "无法启动同步。"
+  },
+  "ui.cross_the_edge_to_request_esc": {
+    "en-US": "Cross the {0} edge to request · Esc to take back",
+    "zh-CN": "移到{0}侧边缘申请交接 · Esc 立即收回"
+  },
+  "ui.crossdevice_is_already_running": {
+    "en-US": "CrossDevice is already running.",
+    "zh-CN": "CrossDevice 已在运行。"
+  },
+  "ui.crossdevice_received_a_file": {
+    "en-US": "CrossDevice received a file",
+    "zh-CN": "CrossDevice 已收到文件"
+  },
+  "ui.current": {
+    "en-US": "Current",
+    "zh-CN": "当前"
+  },
+  "ui.current_device": {
+    "en-US": "Current device",
+    "zh-CN": "当前设备"
+  },
+  "ui.current_task": {
+    "en-US": "Current task",
+    "zh-CN": "当前任务"
+  },
+  "ui.dark": {
+    "en-US": "Dark",
+    "zh-CN": "深色"
+  },
+  "ui.dead_zone": {
+    "en-US": "Dead zone %",
+    "zh-CN": "两端死区 %"
+  },
+  "ui.dead_zone_2": {
+    "en-US": "━ Dead zone",
+    "zh-CN": "━ 死区"
+  },
+  "ui.dead_zone_3": {
+    "en-US": "Dead zone {0}%",
+    "zh-CN": "两端死区 {0}%"
+  },
+  "ui.delayed_input_discarded_request_control_again": {
+    "en-US": "Delayed input discarded. Request control again after reconnecting.",
+    "zh-CN": "已丢弃延迟的协作事件。请重新连接并申请交接。"
+  },
+  "ui.delete_entries": {
+    "en-US": "Delete {0} entries",
+    "zh-CN": "删除 {0} 条记录"
+  },
+  "ui.delete_the_activities_shown": {
+    "en-US": "Delete the activities shown?",
+    "zh-CN": "删除显示的活动记录？"
+  },
+  "ui.destination_name": {
+    "en-US": "Destination name",
+    "zh-CN": "接收后的文件名"
+  },
+  "ui.destination_name_2": {
+    "en-US": "Destination name",
+    "zh-CN": "收件文件名"
+  },
+  "ui.device_alias": {
+    "en-US": "Device alias",
+    "zh-CN": "设备备注"
+  },
+  "ui.device_identity": {
+    "en-US": "Device identity",
+    "zh-CN": "本机设备身份"
+  },
+  "ui.device_identity_unavailable": {
+    "en-US": "Device identity unavailable",
+    "zh-CN": "本机身份尚未就绪"
+  },
+  "ui.device_identity_unavailable_refresh_the_workspace": {
+    "en-US": "Device identity unavailable. Refresh the workspace.",
+    "zh-CN": "本机身份尚未就绪，请返回工作台刷新。"
+  },
+  "ui.device_name": {
+    "en-US": "Device name",
+    "zh-CN": "设备名称"
+  },
+  "ui.device_ready": {
+    "en-US": "Device ready",
+    "zh-CN": "此设备已就绪"
+  },
+  "ui.device_removed": {
+    "en-US": "Device removed",
+    "zh-CN": "已移除设备"
+  },
+  "ui.device_removed_or_source_file_missing": {
+    "en-US": "Device removed or source file missing.",
+    "zh-CN": "设备已移除或源文件已不存在。"
+  },
+  "ui.devices": {
+    "en-US": "Devices",
+    "zh-CN": "配对设备"
+  },
+  "ui.devices_2": {
+    "en-US": "{0} devices",
+    "zh-CN": "{0} 台设备"
+  },
+  "ui.devices_3": {
+    "en-US": "{0} devices",
+    "zh-CN": "{0} 台"
+  },
+  "ui.devices_4": {
+    "en-US": "Devices",
+    "zh-CN": "设备"
+  },
+  "ui.direction": {
+    "en-US": "Direction",
+    "zh-CN": "方向"
+  },
+  "ui.disable_edge": {
+    "en-US": "Disable edge",
+    "zh-CN": "停用边缘"
+  },
+  "ui.discard": {
+    "en-US": "Discard",
+    "zh-CN": "清理"
+  },
+  "ui.discard_this_local_checkpoint": {
+    "en-US": "Discard this local checkpoint?",
+    "zh-CN": "清理这项本地续传进度？"
+  },
+  "ui.disconnected_check_the_other_device_network": {
+    "en-US": "Disconnected. Check the other device, network and address before retrying.",
+    "zh-CN": "连接已断开。请确认对方仍在等待，核对网络和地址后重试。"
+  },
+  "ui.discovery_off_ask_the_peer_to": {
+    "en-US": "Discovery off. Ask the peer to enter the address manually.",
+    "zh-CN": "附近发现已关闭，请对方手动输入地址。"
+  },
+  "ui.discovery_off_enter_the_ip_address": {
+    "en-US": "Discovery off. Enter the IP address and port manually.",
+    "zh-CN": "发现已关闭，可手动填写 IP 和端口。"
+  },
+  "ui.discovery_stopped_refresh_to_retry": {
+    "en-US": "Discovery stopped. Refresh to retry.",
+    "zh-CN": "发现已停止，可刷新重试。"
+  },
+  "ui.discovery_unavailable_connect_manually": {
+    "en-US": "Discovery unavailable. Connect manually. {0}",
+    "zh-CN": "搜索不可用，可手动连接。{0}"
+  },
+  "ui.discovery_unavailable_enter_a_pairing_address": {
+    "en-US": "Discovery unavailable. Enter a pairing address.",
+    "zh-CN": "附近设备搜索不可用，请输入配对地址。"
+  },
+  "ui.discovery_unavailable_enter_the_address_manually": {
+    "en-US": "Discovery unavailable. Enter the address manually.",
+    "zh-CN": "搜索不可用，可手动输入地址。"
+  },
+  "ui.discovery_unavailable_use_manual_ip": {
+    "en-US": "Discovery unavailable. Use manual IP.",
+    "zh-CN": "发现不可用，请使用手动地址。"
+  },
+  "ui.dismiss": {
+    "en-US": "Dismiss",
+    "zh-CN": "忽略"
+  },
+  "ui.dismiss_2": {
+    "en-US": "Dismiss",
+    "zh-CN": "关闭提示"
+  },
+  "ui.displays_changed_reconnect_to_the_note": {
+    "en-US": "Displays changed. Reconnect to the note and check the layout.",
+    "zh-CN": "显示器布局已变化，请重新连接便笺并确认布局。"
+  },
+  "ui.done": {
+    "en-US": "Done",
+    "zh-CN": "完成"
+  },
+  "ui.drag_the_peer_display_and_save": {
+    "en-US": "Drag the peer display and save. Move to the colored edge to request control. Esc takes it back.",
+    "zh-CN": "拖动对端屏幕并保存。在输入面板移到彩色边缘申请交接，Esc 收回。"
+  },
+  "ui.drag_the_peer_display_to_adjust": {
+    "en-US": "Drag the peer display to adjust direction and offset. Save to enable the edge for the joining side.",
+    "zh-CN": "拖动对方屏幕调整方向与偏移。保存后启用加入方指针区边缘。"
+  },
+  "ui.drag_the_peer_display_to_preview": {
+    "en-US": "Drag the peer display to preview. The joining side sets the edge. You approve each handoff.",
+    "zh-CN": "拖动对端屏幕预览。由加入方设置输入面板边缘，交接仍需你逐次批准。"
+  },
+  "ui.drag_to_place_the_peer_save": {
+    "en-US": "Drag to place the peer. Save to enable the joining pad edge.",
+    "zh-CN": "拖动对方屏幕调整方向和偏移。保存后启用加入方指针区边缘。"
+  },
+  "ui.drop_files_here": {
+    "en-US": "Drop files here",
+    "zh-CN": "拖文件到此处"
+  },
+  "ui.drop_files_here_gib_per_file": {
+    "en-US": "Drop files here · 4 GiB per file",
+    "zh-CN": "将文件拖到此处 · 单个文件上限 4 GiB"
+  },
+  "ui.drop_or_select_files_your_originals": {
+    "en-US": "Drop or select files. Your originals stay here.",
+    "zh-CN": "拖入文件，或选择要发送的文件。原文件会保留在本机。"
+  },
+  "ui.each_file_must_be_gib_or": {
+    "en-US": "Each file must be 4 GiB or less.",
+    "zh-CN": "单个文件不能超过 4 GiB。"
+  },
+  "ui.each_handoff_requires_approval_only_text": {
+    "en-US": "Each handoff requires approval. Only text and the pointer in this page are shared. Leaving ends the session.",
+    "zh-CN": "接收端逐次确认。只共享本页文字和指针，不会控制其他应用。切换页面将结束会话。"
+  },
+  "ui.edit_layout_peer_displays": {
+    "en-US": "Edit layout · Peer displays {0}",
+    "zh-CN": "编辑屏幕布局 · 对方有 {0} 块屏幕"
+  },
+  "ui.edit_text_together_with_a_paired": {
+    "en-US": "Edit text together with a paired device",
+    "zh-CN": "与已配对设备共写一份文本"
+  },
+  "ui.enable_one_time_receipt_first_enter": {
+    "en-US": "Enable one-time receipt first. Enter the address shown on the receiver. Limit 4 KiB.",
+    "zh-CN": "接收端先开启一次接收，发送端填写对方显示的地址。最多 4 KiB。"
+  },
+  "ui.enable_secure_receipt_on_this_mac": {
+    "en-US": "Enable secure receipt on this Mac",
+    "zh-CN": "在这台 Mac 开启安全接收"
+  },
+  "ui.end_active_sessions_before_switching_profiles": {
+    "en-US": "End active sessions before switching profiles.",
+    "zh-CN": "正在协作，未切换设备资料。请结束操作后重试。"
+  },
+  "ui.end_exchange_and_session": {
+    "en-US": "End exchange and session",
+    "zh-CN": "停止交换并结束会话"
+  },
+  "ui.end_session": {
+    "en-US": "End session",
+    "zh-CN": "结束会话"
+  },
+  "ui.ending": {
+    "en-US": "Ending",
+    "zh-CN": "正在结束"
+  },
+  "ui.enter_a_valid_ip_address_and": {
+    "en-US": "Enter a valid IP address and port, such as 192.168.1.12:{0}.",
+    "zh-CN": "请输入有效的 IP 地址和端口，如 192.168.1.12:{0}。"
+  },
+  "ui.enter_the_other_device_s_clipboard": {
+    "en-US": "Enter the other device’s clipboard IP address and port.",
+    "zh-CN": "请填写对方的剪贴板 IP 和端口。"
+  },
+  "ui.enter_the_other_device_s_pairing": {
+    "en-US": "Enter the other device’s pairing address, or wait here for up to 60 seconds.",
+    "zh-CN": "输入对方的配对地址，或在本机等待连接。等待时间为 60 秒。"
+  },
+  "ui.enter_the_peer_s_clipboard_address": {
+    "en-US": "Enter the peer’s clipboard address.",
+    "zh-CN": "请填写对方剪贴板地址。"
+  },
+  "ui.enter_the_peer_s_inbox_ip": {
+    "en-US": "Enter the peer’s inbox IP address and port.",
+    "zh-CN": "请填写对方的收件 IP 和端口。"
+  },
+  "ui.enter_the_six_digits_on_the": {
+    "en-US": "Enter the six digits on the other screen",
+    "zh-CN": "双方输入实际看到的六位码"
+  },
+  "ui.enter_the_six_digits_shown_on": {
+    "en-US": "Enter the six digits shown on the other device.",
+    "zh-CN": "请输入对方屏幕上的六位数字。"
+  },
+  "ui.enter_this_address_under_send_files": {
+    "en-US": "Enter this address under “Send files” on the other device.",
+    "zh-CN": "对方在「发送文件」中输入此地址。"
+  },
+  "ui.entry": {
+    "en-US": " · Entry ",
+    "zh-CN": " · 落点 "
+  },
+  "ui.entry_2": {
+    "en-US": "{0} · Entry ({1}, {2})",
+    "zh-CN": "{0} · 落点 ({1}, {2})"
+  },
+  "ui.entry_3": {
+    "en-US": "● Entry",
+    "zh-CN": "● 预计落点"
+  },
+  "ui.estimated": {
+    "en-US": " · estimated",
+    "zh-CN": " · 估算"
+  },
+  "ui.example": {
+    "en-US": "Example 192.168.1.12:{0}",
+    "zh-CN": "例如 192.168.1.12:{0}"
+  },
+  "ui.example_2": {
+    "en-US": "Example 192.168.1.20:49180",
+    "zh-CN": "例如 192.168.1.20:49180"
+  },
+  "ui.example_3": {
+    "en-US": "Example 192.168.1.20:49182",
+    "zh-CN": "例如 192.168.1.20:49182"
+  },
+  "ui.exchange_display_geometry_for_this_session": {
+    "en-US": "Exchange display geometry for this session only",
+    "zh-CN": "仅本次交换显示器位置、尺寸、缩放与旋转"
+  },
+  "ui.exchange_display_positions_sizes_scaling_and": {
+    "en-US": "Exchange display positions, sizes, scaling and rotation for this session",
+    "zh-CN": "本次与所选设备交换显示器位置、尺寸、缩放和旋转"
+  },
+  "ui.exchange_display_positions_sizes_scaling_and_2": {
+    "en-US": "Exchange display positions, sizes, scaling and rotation this session",
+    "zh-CN": "仅本次交换显示器位置、尺寸、缩放和旋转"
+  },
+  "ui.file_already_exists_on_the_peer": {
+    "en-US": "File already exists on the peer. Rename and retry",
+    "zh-CN": "对方已有同名文件，请改名重试"
+  },
+  "ui.file_or_folder_missing_choose_again": {
+    "en-US": "File or folder missing. Choose again.",
+    "zh-CN": "找不到文件或目录，请重新选择。"
+  },
+  "ui.file_received": {
+    "en-US": "File received",
+    "zh-CN": "已收到文件"
+  },
+  "ui.file_size_changed_during_transfer_finish": {
+    "en-US": "File size changed during transfer. Finish editing and resend.",
+    "zh-CN": "发送期间文件大小发生变化。请先完成编辑，再次发送。"
+  },
+  "ui.file_verification_failed_nothing_saved_send": {
+    "en-US": "File verification failed. Nothing saved. Send again.",
+    "zh-CN": "文件校验未通过，未保存文件。请重新发送。"
+  },
+  "ui.files": {
+    "en-US": "Files",
+    "zh-CN": "文件"
+  },
+  "ui.files_send_one_at_a_time": {
+    "en-US": "Files send one at a time, up to 4 GiB each. Duplicate names will be rejected.",
+    "zh-CN": "逐个发送，每份文件最大 4 GiB。收件端会拒收同名文件。"
+  },
+  "ui.files_travel_only_between_the_devices": {
+    "en-US": "Files travel only between the devices you select",
+    "zh-CN": "文件仅在你选择的设备间传输"
+  },
+  "ui.find_a_waiting_device_or_paste": {
+    "en-US": "Find a waiting device or paste the address it shows.",
+    "zh-CN": "查找正在等待的设备，也可以粘贴对方显示的配对地址。"
+  },
+  "ui.find_and_connect": {
+    "en-US": "Find and connect",
+    "zh-CN": "查找并连接"
+  },
+  "ui.fingerprint": {
+    "en-US": "Fingerprint",
+    "zh-CN": "设备指纹"
+  },
+  "ui.finish_active_tasks_before_switching_profiles": {
+    "en-US": "Finish active tasks before switching profiles.",
+    "zh-CN": "结束正在进行的操作后可切换资料。"
+  },
+  "ui.finish_or_cancel_pairing_first": {
+    "en-US": "Finish or cancel pairing first.",
+    "zh-CN": "请先完成或取消配对。"
+  },
+  "ui.finish_the_current_clipboard_task_first": {
+    "en-US": "Finish the current clipboard task first.",
+    "zh-CN": "请先完成当前剪贴板任务。"
+  },
+  "ui.finish_the_current_queue_first": {
+    "en-US": "Finish the current queue first.",
+    "zh-CN": "请先处理当前设备的队列。"
+  },
+  "ui.finish_the_current_queue_first_2": {
+    "en-US": "Finish the current queue first.",
+    "zh-CN": "请先处理当前设备的发送队列。"
+  },
+  "ui.fix_invalid_names_or_remove_unreadable": {
+    "en-US": "Fix invalid names or remove unreadable files first.",
+    "zh-CN": "请修正文件名或移除不可读取的文件后再发送。"
+  },
+  "ui.free_space_for_the_checkpoint_and": {
+    "en-US": "Free space on this device for the profile and inbox.",
+    "zh-CN": "本机空间不足，请检查资料目录和收件目录所在磁盘。"
+  },
+  "ui.free_space_for_the_checkpoint_and_2": {
+    "en-US": "Free space on the peer for the checkpoint and final file.",
+    "zh-CN": "对方磁盘空间不足，请为暂存和最终保存预留空间。"
+  },
+  "ui.getting_started": {
+    "en-US": "Getting started",
+    "zh-CN": "开始使用"
+  },
+  "ui.green_usable_orange_dead_zone_gray": {
+    "en-US": "Green · usable   Orange · dead zone   Gray · no overlap   ● Landing",
+    "zh-CN": "绿线 可交接　橙线 死区\n灰线 未重叠　蓝点 预计落点"
+  },
+  "ui.guide": {
+    "en-US": "Guide",
+    "zh-CN": "使用指南"
+  },
+  "ui.hiding_stops_pairing_clipboard_and_collaboration": {
+    "en-US": "Hiding stops pairing, clipboard and collaboration. Double-click the tray icon to restore or right-click to quit.",
+    "zh-CN": "隐藏时停止配对、剪贴板和协作。双击托盘图标恢复，右键菜单可退出。"
+  },
+  "ui.host": {
+    "en-US": "Host",
+    "zh-CN": "共享本机协作区"
+  },
+  "ui.host_receives_joiner_sends_both_can": {
+    "en-US": "Host receives, joiner sends. Both can opt into two-way sync.",
+    "zh-CN": "默认等待端接收、加入端发送。双向同步需两端都勾选。"
+  },
+  "ui.host_sync": {
+    "en-US": "Host sync…",
+    "zh-CN": "等待同步…"
+  },
+  "ui.identity_unavailable": {
+    "en-US": "Identity unavailable",
+    "zh-CN": "身份未就绪"
+  },
+  "ui.if_discovery_is_unavailable_enter_the": {
+    "en-US": "If discovery is unavailable, enter the IP address shown by the peer. On each device, enter the six digits displayed on the other screen.",
+    "zh-CN": "附近搜索不可用时，仍可输入对方显示的 IP 地址。配对前，请在两台设备上分别核对实际显示的六位数字。"
+  },
+  "ui.in_use_or_changed_refresh_and": {
+    "en-US": "In use or changed. Refresh and try again.",
+    "zh-CN": "检查点正在使用、已变化或不可用，请刷新。"
+  },
+  "ui.inbox": {
+    "en-US": "Inbox",
+    "zh-CN": "本机收件箱"
+  },
+  "ui.inbox_address": {
+    "en-US": "Inbox address",
+    "zh-CN": "收件地址"
+  },
+  "ui.inbox_folder": {
+    "en-US": "Inbox folder",
+    "zh-CN": "收件目录"
+  },
+  "ui.inbox_not_detected": {
+    "en-US": "Inbox not detected",
+    "zh-CN": "未发现收件服务"
+  },
+  "ui.inbox_off": {
+    "en-US": "Inbox off",
+    "zh-CN": "收件已关闭"
+  },
+  "ui.inbox_off_2": {
+    "en-US": "Inbox off",
+    "zh-CN": "收件箱已关闭"
+  },
+  "ui.inbox_on": {
+    "en-US": "Inbox on",
+    "zh-CN": "收件箱已开启"
+  },
+  "ui.inbox_on_received": {
+    "en-US": "Inbox on · Received {0}",
+    "zh-CN": "正在收件 · 已收 {0} 份"
+  },
+  "ui.inbox_online": {
+    "en-US": "Inbox online",
+    "zh-CN": "收件在线"
+  },
+  "ui.inbox_online_2": {
+    "en-US": "Inbox online · {0}",
+    "zh-CN": "收件在线 · {0}"
+  },
+  "ui.inbox_online_3": {
+    "en-US": " Inbox online",
+    "zh-CN": "   收件在线"
+  },
+  "ui.inbox_stopped": {
+    "en-US": "Inbox stopped",
+    "zh-CN": "已停止收件"
+  },
+  "ui.inbox_udp": {
+    "en-US": "Inbox · UDP ",
+    "zh-CN": "正在收件 · UDP "
+  },
+  "ui.incoming": {
+    "en-US": "Incoming",
+    "zh-CN": "接收暂存"
+  },
+  "ui.incomplete": {
+    "en-US": "Incomplete",
+    "zh-CN": "未完成"
+  },
+  "ui.incomplete_2": {
+    "en-US": "{0} incomplete",
+    "zh-CN": "{0}未完成"
+  },
+  "ui.input_stays_in_this_workspace_each": {
+    "en-US": "Input stays in this workspace. Each request needs approval. No global keyboard or mouse control.",
+    "zh-CN": "输入仅作用于本页协作区，每次交接均需接收端确认。未开启系统键鼠控制。"
+  },
+  "ui.invalid_event": {
+    "en-US": "Invalid event",
+    "zh-CN": "无效事件"
+  },
+  "ui.invalid_workspace_settings": {
+    "en-US": "Invalid workspace settings",
+    "zh-CN": "工作台设置格式异常"
+  },
+  "ui.item": {
+    "en-US": "Item {0}/{1} · {2}",
+    "zh-CN": "第 {0} / {1} 项 · {2}"
+  },
+  "ui.items": {
+    "en-US": "{0} items · {1}",
+    "zh-CN": "{0} 项 · {1}"
+  },
+  "ui.join": {
+    "en-US": "Join",
+    "zh-CN": "加入对方"
+  },
+  "ui.join_a_shared_note": {
+    "en-US": "Join a shared note",
+    "zh-CN": "加入对方便笺"
+  },
+  "ui.join_note": {
+    "en-US": "Join note",
+    "zh-CN": "加入便笺"
+  },
+  "ui.join_sync": {
+    "en-US": "Join sync…",
+    "zh-CN": "加入同步…"
+  },
+  "ui.join_two_way_sync": {
+    "en-US": "Join two-way sync…",
+    "zh-CN": "加入双向同步…"
+  },
+  "ui.keep_both_devices_online_start_on": {
+    "en-US": "Keep both devices online. Start on one and join from the other.",
+    "zh-CN": "两台设备需要同时在线。选一台发起，再由另一台加入。"
+  },
+  "ui.keep_original_and_saved_files": {
+    "en-US": "Keep original and saved files.\n",
+    "zh-CN": "保留源文件和已保存文件。\n"
+  },
+  "ui.keep_this_folder_private_to_reuse": {
+    "en-US": "Keep this folder private. To reuse an identity and its pairings, select an existing folder containing identity.json.",
+    "zh-CN": "此目录含本机私钥，请妥善保管。可选择含 identity.json 的已有目录，沿用对应的身份和配对。"
+  },
+  "ui.keep_transfers_running_in_the_tray": {
+    "en-US": "Keep transfers running in the tray after closing",
+    "zh-CN": "关窗后在系统托盘保留文件收发"
+  },
+  "ui.keep_transfers_running_on_close_for": {
+    "en-US": "Keep transfers running on close for this session",
+    "zh-CN": "仅本次关窗后保留文件收发"
+  },
+  "ui.kept_local_copy": {
+    "en-US": "Kept local copy",
+    "zh-CN": "保留了本机内容"
+  },
+  "ui.kept_local_copy_2": {
+    "en-US": "Kept local copy",
+    "zh-CN": "已保留本机内容"
+  },
+  "ui.lan_addresses": {
+    "en-US": "LAN addresses",
+    "zh-CN": "局域网地址"
+  },
+  "ui.last_active": {
+    "en-US": "Last active {0}",
+    "zh-CN": "最近活动 {0}"
+  },
+  "ui.last_active_2": {
+    "en-US": " · Last active {0}",
+    "zh-CN": "   ·   最近活动 {0}"
+  },
+  "ui.last_received": {
+    "en-US": "Last received · ",
+    "zh-CN": "最近收到 · "
+  },
+  "ui.last_transfers_stored_on_this_device": {
+    "en-US": "Last 100 transfers, stored on this device.",
+    "zh-CN": "最近 100 条收发记录，仅保存在本机。"
+  },
+  "ui.layout_preview_unavailable": {
+    "en-US": "Layout preview unavailable",
+    "zh-CN": "无法预览此布局"
+  },
+  "ui.left": {
+    "en-US": "Left",
+    "zh-CN": "左侧"
+  },
+  "ui.left_2": {
+    "en-US": "Left",
+    "zh-CN": "左"
+  },
+  "ui.let_another_device_connect_to_this": {
+    "en-US": "Let another device connect to this Mac",
+    "zh-CN": "让另一台设备连接这台 Mac"
+  },
+  "ui.light": {
+    "en-US": "Light",
+    "zh-CN": "浅色"
+  },
+  "ui.listen_port": {
+    "en-US": "Listen port · ",
+    "zh-CN": "监听端口 · "
+  },
+  "ui.listen_port_2": {
+    "en-US": "Listen port",
+    "zh-CN": "监听端口"
+  },
+  "ui.listening_on": {
+    "en-US": "Listening on ",
+    "zh-CN": "正在监听 "
+  },
+  "ui.loading": {
+    "en-US": "Loading",
+    "zh-CN": "正在读取"
+  },
+  "ui.loading_2": {
+    "en-US": "Loading…",
+    "zh-CN": "正在读取…"
+  },
+  "ui.local": {
+    "en-US": "Local",
+    "zh-CN": "本机"
+  },
+  "ui.local_2": {
+    "en-US": "Local {0}",
+    "zh-CN": "本机 {0}"
+  },
+  "ui.local_addresses": {
+    "en-US": "Local addresses",
+    "zh-CN": "本机网络地址"
+  },
+  "ui.local_control": {
+    "en-US": "Local control",
+    "zh-CN": "本机控制"
+  },
+  "ui.local_display_name": {
+    "en-US": "Local display name",
+    "zh-CN": "本机显示名"
+  },
+  "ui.local_display_name_updated": {
+    "en-US": "Local display name updated",
+    "zh-CN": "已更新本机显示名"
+  },
+  "ui.local_inbox": {
+    "en-US": "Local inbox",
+    "zh-CN": "本机收件箱"
+  },
+  "ui.local_label": {
+    "en-US": "Local label",
+    "zh-CN": "本机备注"
+  },
+  "ui.loopback_addresses_work_only_on_this": {
+    "en-US": "Loopback addresses work only on this Mac.",
+    "zh-CN": "回环地址仅供同一台 Mac 使用。"
+  },
+  "ui.make_current": {
+    "en-US": "Make current",
+    "zh-CN": "设为当前"
+  },
+  "ui.manage_identity_network_addresses_and_inbox": {
+    "en-US": "Manage identity, network addresses and inbox",
+    "zh-CN": "管理设备身份、网络地址和接收目录"
+  },
+  "ui.manage_inbox": {
+    "en-US": "Manage inbox",
+    "zh-CN": "管理收件箱"
+  },
+  "ui.manual_address_pinned": {
+    "en-US": "Manual address pinned",
+    "zh-CN": "当前已固定手动地址"
+  },
+  "ui.manual_address_pinned_discovery_will_keep": {
+    "en-US": "Manual address pinned. Discovery will keep your choice.",
+    "zh-CN": "已固定手动地址，附近设备变化时不会覆盖。"
+  },
+  "ui.maximum_size_is_gib_choose_a": {
+    "en-US": "Maximum size is 4 GiB. Choose a smaller file.",
+    "zh-CN": "单个文件最大为 4 GiB，请选择较小的文件。"
+  },
+  "ui.mib_s_about_s_left": {
+    "en-US": " · {0} MiB/s · about {1} s left",
+    "zh-CN": "   ·   {0} MiB/s   ·   剩余约 {1} 秒"
+  },
+  "ui.mib_s_s_left": {
+    "en-US": " · {0} MiB/s · ~{1}s left",
+    "zh-CN": " · {0} MiB/s · 剩余约 {1} 秒"
+  },
+  "ui.mode": {
+    "en-US": "Mode",
+    "zh-CN": "协作方式"
+  },
+  "ui.more_device_actions": {
+    "en-US": "More device actions",
+    "zh-CN": "更多设备操作"
+  },
+  "ui.move_to_the_edge_to_request": {
+    "en-US": "Move to the {0} edge to request control · Esc to take back",
+    "zh-CN": "移到{0}侧边缘申请交接 · Esc 立即收回"
+  },
+  "ui.multiple_files_up_to_gib_each": {
+    "en-US": "Multiple files, up to 4 GiB each",
+    "zh-CN": "支持多个文件，每个文件最大 4 GiB"
+  },
+  "ui.nearby_addresses": {
+    "en-US": "Nearby addresses · {0}",
+    "zh-CN": "附近收件地址 · {0}"
+  },
+  "ui.nearby_devices": {
+    "en-US": "Nearby devices",
+    "zh-CN": "附近设备"
+  },
+  "ui.network_address": {
+    "en-US": "Network address",
+    "zh-CN": "网络地址"
+  },
+  "ui.new_note": {
+    "en-US": "New note…",
+    "zh-CN": "新建便笺…"
+  },
+  "ui.new_shared_note": {
+    "en-US": "New shared note",
+    "zh-CN": "新建协作便笺"
+  },
+  "ui.no_active_inbox_found_check_the": {
+    "en-US": "No active inbox found. Check the address and ask the peer to open its inbox.",
+    "zh-CN": "未发现在线收件服务。请核对地址，并让对方开启收件箱。"
+  },
+  "ui.no_active_services_found_enter_an": {
+    "en-US": "No active services found. Enter an address manually.",
+    "zh-CN": "未发现在线服务，可手动输入地址。"
+  },
+  "ui.no_activity_yet": {
+    "en-US": "No activity yet",
+    "zh-CN": "还没有活动记录"
+  },
+  "ui.no_address_available": {
+    "en-US": "No address available",
+    "zh-CN": "尚无可用地址"
+  },
+  "ui.no_checkpoints": {
+    "en-US": "No checkpoints",
+    "zh-CN": "暂无检查点"
+  },
+  "ui.no_clipboard_receipt": {
+    "en-US": "No clipboard receipt.",
+    "zh-CN": "未收到剪贴板写入回执。"
+  },
+  "ui.no_displays": {
+    "en-US": "No displays",
+    "zh-CN": "暂无显示器"
+  },
+  "ui.no_exchange_or_older_peer_same": {
+    "en-US": "No exchange or older peer. Same-size estimate only.",
+    "zh-CN": "未交换或对方版本较旧，按同尺寸估算。"
+  },
+  "ui.no_lan_address": {
+    "en-US": "No LAN address",
+    "zh-CN": "暂无局域网地址"
+  },
+  "ui.no_lan_address_this_updates_when": {
+    "en-US": "No LAN address. This updates when you connect.",
+    "zh-CN": "暂无局域网地址。连接网络后，这里会自动更新。"
+  },
+  "ui.no_lan_address_udp": {
+    "en-US": "No LAN address · UDP {0}",
+    "zh-CN": "暂无局域网地址 · UDP {0}"
+  },
+  "ui.no_local_fingerprint_received": {
+    "en-US": "No local fingerprint received.",
+    "zh-CN": "未收到本机指纹。"
+  },
+  "ui.no_matching_activity": {
+    "en-US": "No matching activity",
+    "zh-CN": "没有匹配的活动"
+  },
+  "ui.no_new_progress_check_the_network": {
+    "en-US": "No new progress. Check the network and inbox. You can wait or pause and resume later.",
+    "zh-CN": "发送进度暂未更新。请检查网络和对方收件箱。可以继续等待，或暂停后再继续。"
+  },
+  "ui.no_overlap": {
+    "en-US": "━ No overlap",
+    "zh-CN": "━ 未重叠"
+  },
+  "ui.no_paired_devices": {
+    "en-US": "No paired devices",
+    "zh-CN": "尚未配对设备"
+  },
+  "ui.no_paired_devices_yet": {
+    "en-US": "No paired devices yet",
+    "zh-CN": "暂无已配对设备"
+  },
+  "ui.no_progress_update": {
+    "en-US": "No progress update",
+    "zh-CN": "发送进度暂未更新"
+  },
+  "ui.no_receipt_check_the_inbox_then": {
+    "en-US": "No receipt. Check the inbox, then retry with the same name.",
+    "zh-CN": "未收到回执。请先核对收件箱，保留原名重试。"
+  },
+  "ui.no_save_receipt_check_the_inbox": {
+    "en-US": "No save receipt. Check the inbox.",
+    "zh-CN": "缺少保存回执，请核对收件箱。"
+  },
+  "ui.no_services_found_manual_ip_is": {
+    "en-US": "No services found. Manual IP is available.",
+    "zh-CN": "未发现在线服务，可手动填写地址。"
+  },
+  "ui.no_transfers_yet": {
+    "en-US": "No transfers yet",
+    "zh-CN": "暂无收发记录"
+  },
+  "ui.none_selected": {
+    "en-US": "None selected",
+    "zh-CN": "尚未选择"
+  },
+  "ui.not_attempted": {
+    "en-US": "Not attempted",
+    "zh-CN": "尚未发送"
+  },
+  "ui.not_enough_disk_space_free_space": {
+    "en-US": "Not enough disk space. Free space or choose another inbox.",
+    "zh-CN": "磁盘空间不足，请释放空间或选择其他接收目录。"
+  },
+  "ui.not_listening": {
+    "en-US": "Not listening",
+    "zh-CN": "尚未监听"
+  },
+  "ui.not_loaded": {
+    "en-US": "Not loaded",
+    "zh-CN": "尚未读取"
+  },
+  "ui.note_already_open_end_the_other": {
+    "en-US": "Note already open. End the other session or choose another file.",
+    "zh-CN": "这份便笺已被占用。请结束其他编辑会话，或选择另一份文件。"
+  },
+  "ui.note_connected": {
+    "en-US": "Note connected",
+    "zh-CN": "便笺会话已连接"
+  },
+  "ui.note_paused": {
+    "en-US": "Note paused",
+    "zh-CN": "便笺会话已暂停"
+  },
+  "ui.note_session": {
+    "en-US": "Note session",
+    "zh-CN": "便笺会话"
+  },
+  "ui.note_session_ended": {
+    "en-US": "Note session ended",
+    "zh-CN": "便笺会话已结束"
+  },
+  "ui.notes": {
+    "en-US": "Notes",
+    "zh-CN": "便笺"
+  },
+  "ui.notes_require_utf_plain_text_check": {
+    "en-US": "Notes require UTF-8 plain text. Check the file format.",
+    "zh-CN": "便笺需要使用 UTF-8 编码的纯文本。请检查文件格式。"
+  },
+  "ui.notifications_disabled_enable_them_for_crossdevice": {
+    "en-US": "Notifications disabled. Enable them for CrossDevice in System Settings.",
+    "zh-CN": "系统未允许通知。可在系统设置中为 CrossDevice 开启通知。"
+  },
+  "ui.notify_me_when_files_arrive_hide": {
+    "en-US": "Notify me when files arrive (hide file names)",
+    "zh-CN": "收到文件后通知我（隐藏文件名）"
+  },
+  "ui.notify_on_receipt_without_filenames": {
+    "en-US": "Notify on receipt without filenames",
+    "zh-CN": "收件后通知我（隐藏文件名）"
+  },
+  "ui.off": {
+    "en-US": "Off",
+    "zh-CN": "已关闭"
+  },
+  "ui.off_by_default_authorize_one_device": {
+    "en-US": "Off by default. Authorize one device for 60 seconds. Plain text only, up to 4 KiB. Never send passwords or verification codes.",
+    "zh-CN": "默认关闭。只授权指定设备一次，60 秒后过期。仅限 4 KiB 以内的纯文本，请勿传送密码或验证码。"
+  },
+  "ui.off_by_default_each_grant_applies": {
+    "en-US": "Off by default. Each grant applies only to the selected device for 60 seconds. Keep passwords, codes and other secrets private.",
+    "zh-CN": "默认关闭。每次授权只对选定的设备生效，60 秒后过期。请勿传送密码、验证码或其他秘密。"
+  },
+  "ui.off_by_default_each_grant_covers": {
+    "en-US": "Off by default. Each grant covers one device for 60 seconds. Send only plain text up to 4 KiB. Keep passwords, codes and secrets private.",
+    "zh-CN": "默认关闭。一次授权仅对指定设备生效，60 秒后过期。只发送 4 KiB 以内的纯文本，请勿传送密码、验证码或其他秘密。"
+  },
+  "ui.offset": {
+    "en-US": "Offset %",
+    "zh-CN": "偏移 %"
+  },
+  "ui.offset_2": {
+    "en-US": "Offset {0}%",
+    "zh-CN": "偏移 {0}%"
+  },
+  "ui.on_the_other_device_go_to": {
+    "en-US": "On the other device, go to Devices and choose “Connect”.",
+    "zh-CN": "对方在「配对设备」中选择「连接对方」。"
+  },
+  "ui.on_the_other_device_open_shared": {
+    "en-US": "On the other device, open Shared note and choose “Join a shared note”.",
+    "zh-CN": "对方在「协作便笺」中选择「加入对方便笺」。"
+  },
+  "ui.on_the_same_lan_wait_on": {
+    "en-US": "On the same LAN, wait on one device and enter its pairing address on the other. You have 60 seconds.",
+    "zh-CN": "在同一局域网内，一台设备等待，另一台输入配对地址。等待时间为 60 秒。"
+  },
+  "ui.one_device_waits_the_other_joins": {
+    "en-US": "One device waits, the other joins",
+    "zh-CN": "一台等待，另一台加入"
+  },
+  "ui.one_line_to_send": {
+    "en-US": "One line to send",
+    "zh-CN": "发给对方的一行文字"
+  },
+  "ui.one_time_permission": {
+    "en-US": "One-time permission",
+    "zh-CN": "单次授权"
+  },
+  "ui.only_activity_entries_will_be_removed": {
+    "en-US": "Only activity entries will be removed. Sent and received files stay in place.",
+    "zh-CN": "只会删除活动记录，不会更改已发送或接收的文件。"
+  },
+  "ui.only_affects_this_workspace_your_certificate": {
+    "en-US": "Only affects this workspace. Your certificate and trust stay the same.",
+    "zh-CN": "仅用于本机显示，证书与配对记录保持不变。"
+  },
+  "ui.only_local_files_can_be_added": {
+    "en-US": "Only local files can be added.",
+    "zh-CN": "只能添加本机文件。"
+  },
+  "ui.only_loopback_connections_are_available": {
+    "en-US": "Only loopback connections are available",
+    "zh-CN": "当前仅支持本机回环连接"
+  },
+  "ui.only_new_copies_sync_for_up": {
+    "en-US": "Only new copies sync for up to 60 seconds. Leaving this page or locking the screen stops sync.",
+    "zh-CN": "只同步连接后新复制的文本，最长 60 秒。切换页面或锁屏后停止。"
+  },
+  "ui.only_one_line_is_supported": {
+    "en-US": "Only one line is supported.",
+    "zh-CN": "仅支持一行文字。"
+  },
+  "ui.only_plain_text_up_to_kib": {
+    "en-US": "Only plain text up to 4 KiB is supported.",
+    "zh-CN": "只支持 4 KiB 以内的纯文本。"
+  },
+  "ui.only_plain_text_without_a_sensitive": {
+    "en-US": "Only plain text without a sensitive marker can be sent.",
+    "zh-CN": "只能发送未标记为敏感内容的纯文本。"
+  },
+  "ui.only_the_local_display_changes_certificate": {
+    "en-US": "Only the local display changes. Certificate name, fingerprint and pairings stay the same.",
+    "zh-CN": "只更改本机界面显示。证书名称、指纹和配对记录保持不变。"
+  },
+  "ui.open_folder": {
+    "en-US": "Open folder",
+    "zh-CN": "打开目录"
+  },
+  "ui.open_folder_2": {
+    "en-US": "Open folder",
+    "zh-CN": "打开接收目录"
+  },
+  "ui.open_in_finder": {
+    "en-US": "Open in Finder",
+    "zh-CN": "在访达中打开"
+  },
+  "ui.open_inbox": {
+    "en-US": "Open inbox",
+    "zh-CN": "开启收件箱"
+  },
+  "ui.open_inbox_folder": {
+    "en-US": "Open inbox folder",
+    "zh-CN": "打开收件目录"
+  },
+  "ui.or_paste_the_pairing_address_shown": {
+    "en-US": "Or paste the pairing address shown on the other device.",
+    "zh-CN": "也可以粘贴另一台设备显示的配对地址。"
+  },
+  "ui.original_name": {
+    "en-US": "Original name {0}",
+    "zh-CN": "原文件名 {0}"
+  },
+  "ui.other_device": {
+    "en-US": "Other device",
+    "zh-CN": "另一台设备"
+  },
+  "ui.outgoing_record": {
+    "en-US": "Outgoing record",
+    "zh-CN": "发送记录"
+  },
+  "ui.overlap_below_of_shorter_edge_reduce": {
+    "en-US": "Overlap below 25% of shorter edge. Reduce the offset or center and save.",
+    "zh-CN": "重叠不足短边的 25%，边缘未启用。请减小偏移或居中后再保存。"
+  },
+  "ui.overlap_below_of_shorter_edge_reduce_2": {
+    "en-US": "Overlap below 25% of shorter edge. Reduce the offset or center.",
+    "zh-CN": "重叠不足短边的 25%，请减小偏移或居中"
+  },
+  "ui.pair_a_device_first": {
+    "en-US": "Pair a device first",
+    "zh-CN": "请先配对设备"
+  },
+  "ui.pair_a_device_first_2": {
+    "en-US": "Pair a device first",
+    "zh-CN": "先配对设备"
+  },
+  "ui.pair_a_device_first_3": {
+    "en-US": "Pair a device first",
+    "zh-CN": "先配对一台设备"
+  },
+  "ui.pair_a_device_first_4": {
+    "en-US": "Pair a device first.",
+    "zh-CN": "请先配对设备。"
+  },
+  "ui.pair_new_device": {
+    "en-US": "Pair new device…",
+    "zh-CN": "配对新设备…"
+  },
+  "ui.pair_now": {
+    "en-US": "Pair now",
+    "zh-CN": "开始配对"
+  },
+  "ui.pair_once_then_pick_a_device": {
+    "en-US": "Pair once, then pick a device",
+    "zh-CN": "一次核对，之后只需选择设备"
+  },
+  "ui.paired": {
+    "en-US": "Paired",
+    "zh-CN": "已配对"
+  },
+  "ui.paired_2": {
+    "en-US": "Paired · ",
+    "zh-CN": "已配对 · "
+  },
+  "ui.paired_3": {
+    "en-US": " · Paired",
+    "zh-CN": " · 已配对"
+  },
+  "ui.paired_4": {
+    "en-US": "Paired",
+    "zh-CN": "配对成功"
+  },
+  "ui.paired_choose_this_device_under_send": {
+    "en-US": "Paired. Choose this device under Send files.",
+    "zh-CN": "已配对，可在「发送文件」中选择此设备。"
+  },
+  "ui.paired_devices": {
+    "en-US": "Paired devices · {0}",
+    "zh-CN": "已配对设备   {0}"
+  },
+  "ui.paired_devices_can_send_files_to": {
+    "en-US": "Paired devices can send files to this folder. Duplicate names will be rejected.",
+    "zh-CN": "开启后，已配对设备可以向下方目录发送文件。同名文件会被拒收。"
+  },
+  "ui.paired_devices_identity_checked_on_connection": {
+    "en-US": "Paired devices · {0} · Identity checked on connection",
+    "zh-CN": "已配对 {0} 台 · 连接时会重新验证身份"
+  },
+  "ui.pairing_address": {
+    "en-US": "Pairing address",
+    "zh-CN": "对方配对地址"
+  },
+  "ui.pairing_address_2": {
+    "en-US": "Pairing address",
+    "zh-CN": "配对地址"
+  },
+  "ui.pairing_cancelled": {
+    "en-US": "Pairing cancelled",
+    "zh-CN": "已取消配对"
+  },
+  "ui.pairing_code": {
+    "en-US": "Pairing code {0}",
+    "zh-CN": "配对码 {0}"
+  },
+  "ui.pairing_code_on_this_device": {
+    "en-US": "Pairing code on this device",
+    "zh-CN": "本机显示的配对码"
+  },
+  "ui.pairing_ended": {
+    "en-US": "Pairing ended.",
+    "zh-CN": "配对已结束。"
+  },
+  "ui.pairing_needs_both_confirmations_reconnect_and": {
+    "en-US": "Pairing needs both confirmations. Reconnect and check the six digits on each screen.",
+    "zh-CN": "配对未获双方确认。请重新连接并核对两端显示的六位数字。"
+  },
+  "ui.pairing_timed_out_restart_on_both": {
+    "en-US": "Pairing timed out. Restart on both devices and confirm within 60 seconds.",
+    "zh-CN": "配对超时。请在两端重新开始配对，并在 60 秒内核对。"
+  },
+  "ui.pairing_unconfirmed": {
+    "en-US": "Pairing unconfirmed.",
+    "zh-CN": "配对未确认。"
+  },
+  "ui.pairing_window_closed_pair_again": {
+    "en-US": "Pairing window closed. Pair again.",
+    "zh-CN": "配对窗口已关闭，请重新配对。"
+  },
+  "ui.pairings_file_transfers_and_shared_notes": {
+    "en-US": "Pairings, file transfers and shared notes appear here.",
+    "zh-CN": "配对、发送文件和便笺操作会显示在这里。"
+  },
+  "ui.pause_queue": {
+    "en-US": "Pause queue",
+    "zh-CN": "暂停队列"
+  },
+  "ui.paused_resume_rechecks_the_file_and": {
+    "en-US": "Paused · resume rechecks the file and device",
+    "zh-CN": "已暂停 · 继续时会重新核对源文件及设备"
+  },
+  "ui.paused_resume_will_verify_the_source": {
+    "en-US": "Paused. Resume will verify the source file and device again",
+    "zh-CN": "已暂停，继续时将重新核对源文件和设备"
+  },
+  "ui.paused_saved": {
+    "en-US": "Paused · Saved {0}/{1}",
+    "zh-CN": "已暂停 · 已保存 {0} / {1}"
+  },
+  "ui.paused_the_source_and_received_data": {
+    "en-US": "Paused. The source and received data will be checked on resume.",
+    "zh-CN": "已暂停，继续时会核对源文件和已收内容。"
+  },
+  "ui.peer": {
+    "en-US": "Peer",
+    "zh-CN": "对端"
+  },
+  "ui.peer_2": {
+    "en-US": "Peer",
+    "zh-CN": "对端设备"
+  },
+  "ui.peer_clipboard_address": {
+    "en-US": "Peer clipboard address",
+    "zh-CN": "对方剪贴板地址"
+  },
+  "ui.peer_controls_this_area": {
+    "en-US": "Peer controls this area",
+    "zh-CN": "对方正在控制本页协作区"
+  },
+  "ui.peer_controls_this_area_edit_locally": {
+    "en-US": "Peer controls this area. Edit locally to take back control.",
+    "zh-CN": "对方正在控制本页协作区，本机编辑即可收回"
+  },
+  "ui.peer_could_not_save_the_file": {
+    "en-US": "Peer could not save the file. Check folder permissions and free space.",
+    "zh-CN": "对方无法保存文件，请检查接收目录权限和可用空间。"
+  },
+  "ui.peer_declined_or_uses_an_older": {
+    "en-US": "Peer declined or uses an older version. Assuming equal screen sizes.",
+    "zh-CN": "对方未授权或版本较旧，仅可按同尺寸估算。"
+  },
+  "ui.peer_did_not_apply": {
+    "en-US": "Peer did not apply",
+    "zh-CN": "对方未应用"
+  },
+  "ui.peer_did_not_apply_2": {
+    "en-US": " · Peer did not apply",
+    "zh-CN": " · 对方未应用"
+  },
+  "ui.peer_did_not_authorize_this_connection": {
+    "en-US": "Peer did not authorize this connection. Check the device and address. Pair again if needed.",
+    "zh-CN": "对端没有授权这次连接。请核对所选设备和地址，必要时重新配对。"
+  },
+  "ui.peer_pairing_address_e_g": {
+    "en-US": "Peer pairing address, e.g. 192.168.1.20:49180",
+    "zh-CN": "对方配对地址示例  192.168.1.20:49180"
+  },
+  "ui.peer_s_note_address": {
+    "en-US": "Peer’s note address",
+    "zh-CN": "对方便笺地址"
+  },
+  "ui.peer_s_six_digits": {
+    "en-US": "Peer’s six digits",
+    "zh-CN": "对方的六位码"
+  },
+  "ui.peer_session_address": {
+    "en-US": "Peer session address",
+    "zh-CN": "对方协作地址"
+  },
+  "ui.permission_cancelled": {
+    "en-US": "Permission cancelled",
+    "zh-CN": "本次授权已取消"
+  },
+  "ui.plain_text_clipboard": {
+    "en-US": "Plain text clipboard",
+    "zh-CN": "纯文本剪贴板"
+  },
+  "ui.point": {
+    "en-US": "Point %",
+    "zh-CN": "试算点 %"
+  },
+  "ui.point_2": {
+    "en-US": "Point {0}%",
+    "zh-CN": "试算点 {0}%"
+  },
+  "ui.point_outside_range": {
+    "en-US": " · Point outside range",
+    "zh-CN": " · 试算点在范围外"
+  },
+  "ui.pointer_area_esc_takes_back_control": {
+    "en-US": "Pointer area · Esc takes back control",
+    "zh-CN": "指针区 · Esc 立即收回"
+  },
+  "ui.port_in_use_choose_another_port": {
+    "en-US": "Port in use. Choose another port and share the new address.",
+    "zh-CN": "这个端口正在使用。请更换监听端口，再把新地址告诉对方。"
+  },
+  "ui.preparing": {
+    "en-US": "Preparing",
+    "zh-CN": "正在准备发送"
+  },
+  "ui.preview": {
+    "en-US": "Preview ",
+    "zh-CN": "预计可交接 "
+  },
+  "ui.preview_2": {
+    "en-US": "Preview {0}–{1}",
+    "zh-CN": "预计可交接 {0}–{1}"
+  },
+  "ui.preview_f_f": {
+    "en-US": "Preview %.1f%%–%.1f%%",
+    "zh-CN": "预计可交接 %.1f%%–%.1f%%"
+  },
+  "ui.preview_outside_range": {
+    "en-US": " · Preview outside range",
+    "zh-CN": " · 试算点在范围外"
+  },
+  "ui.preview_outside_range_2": {
+    "en-US": "{0} · Preview outside range",
+    "zh-CN": "{0} · 试算点在范围外"
+  },
+  "ui.previous_save_confirmed": {
+    "en-US": "Previous save confirmed",
+    "zh-CN": "已核实上次保存"
+  },
+  "ui.previously_saved_file_moved_or_removed": {
+    "en-US": "Previously saved file moved or removed. Check before renaming.",
+    "zh-CN": "已保存的文件被移动或删除。请核对后再改名发送。"
+  },
+  "ui.private_peer_to_peer": {
+    "en-US": "Private · Peer to peer",
+    "zh-CN": "私密 · 点对点"
+  },
+  "ui.profile_folder": {
+    "en-US": "Profile folder",
+    "zh-CN": "资料目录"
+  },
+  "ui.profile_unchanged": {
+    "en-US": "Profile unchanged.",
+    "zh-CN": "未切换资料。"
+  },
+  "ui.progress": {
+    "en-US": "Progress",
+    "zh-CN": "查看进度"
+  },
+  "ui.protected_clipboard": {
+    "en-US": "Protected clipboard",
+    "zh-CN": "拒绝发送敏感剪贴板内容。"
+  },
+  "ui.queue_about_s_left_at_this": {
+    "en-US": "Queue · about {0} s left at this speed",
+    "zh-CN": "按当前速度，队列传输还需约 {0} 秒"
+  },
+  "ui.queue_s": {
+    "en-US": " · Queue ~{0}s",
+    "zh-CN": " · 队列传输约剩 {0} 秒"
+  },
+  "ui.queued": {
+    "en-US": "Queued",
+    "zh-CN": "排队中"
+  },
+  "ui.queued_2": {
+    "en-US": "Queued",
+    "zh-CN": "待发送"
+  },
+  "ui.quick_send": {
+    "en-US": "Quick send",
+    "zh-CN": "快速发送"
+  },
+  "ui.quit_crossdevice": {
+    "en-US": "Quit CrossDevice",
+    "zh-CN": "退出 CrossDevice"
+  },
+  "ui.reading_device_identity": {
+    "en-US": "Reading device identity…",
+    "zh-CN": "正在读取本机身份…"
+  },
+  "ui.ready": {
+    "en-US": "Ready",
+    "zh-CN": "准备就绪"
+  },
+  "ui.receipt_confirmed_again_no_new_file": {
+    "en-US": "Receipt confirmed again · no new file",
+    "zh-CN": "已补发保存回执，未新增文件"
+  },
+  "ui.receive_once": {
+    "en-US": "Receive once…",
+    "zh-CN": "接收一次…"
+  },
+  "ui.receive_only": {
+    "en-US": "Receive only",
+    "zh-CN": "仅接收"
+  },
+  "ui.received": {
+    "en-US": "Received",
+    "zh-CN": "接收"
+  },
+  "ui.received_2": {
+    "en-US": "Received",
+    "zh-CN": "已接收"
+  },
+  "ui.received_3": {
+    "en-US": "Received {0} · {1}",
+    "zh-CN": "已收 {0} 个 · {1}"
+  },
+  "ui.received_4": {
+    "en-US": "{0} · Received",
+    "zh-CN": "{0} · 已接收"
+  },
+  "ui.received_files": {
+    "en-US": "Received {0} files · {1}",
+    "zh-CN": "已接收 {0} 个文件 · {1}"
+  },
+  "ui.receiver": {
+    "en-US": "Receiver",
+    "zh-CN": "接收设备"
+  },
+  "ui.receiving_file": {
+    "en-US": "Receiving file",
+    "zh-CN": "正在接收文件"
+  },
+  "ui.receiving_udp": {
+    "en-US": "Receiving · UDP {0}",
+    "zh-CN": "正在收件 · UDP {0}"
+  },
+  "ui.recent": {
+    "en-US": "Recent ",
+    "zh-CN": "最近活动 "
+  },
+  "ui.recent_activity": {
+    "en-US": "Recent activity",
+    "zh-CN": "最近活动"
+  },
+  "ui.recover_unsaved": {
+    "en-US": "Recover unsaved ({0})",
+    "zh-CN": "恢复未完成项 ({0})"
+  },
+  "ui.refresh": {
+    "en-US": "Refresh",
+    "zh-CN": "刷新"
+  },
+  "ui.refresh_devices": {
+    "en-US": "Refresh devices",
+    "zh-CN": "刷新设备"
+  },
+  "ui.reject": {
+    "en-US": "Reject",
+    "zh-CN": "拒绝"
+  },
+  "ui.remote_inbox": {
+    "en-US": "Remote inbox",
+    "zh-CN": "对方收件地址"
+  },
+  "ui.remote_input_enabled": {
+    "en-US": "Remote input enabled",
+    "zh-CN": "对端输入已启用"
+  },
+  "ui.remove": {
+    "en-US": "Remove {0}",
+    "zh-CN": "移除 {0}"
+  },
+  "ui.remove_from_queue": {
+    "en-US": "Remove from queue",
+    "zh-CN": "从队列移除"
+  },
+  "ui.remove_this_queue_entry_keep_the": {
+    "en-US": "Remove this queue entry. Keep the originals and resume data.",
+    "zh-CN": "移除这份队列记录，保留源文件和续传数据。"
+  },
+  "ui.removing_ends_its_access_pair_again": {
+    "en-US": "Removing “{0}” ends its access. Pair again to collaborate.",
+    "zh-CN": "移除「{0}」会终止它对本机的访问。再次协作需要重新配对。"
+  },
+  "ui.rename_at_destination_the_original_keeps": {
+    "en-US": "Rename at destination. The original keeps its name.",
+    "zh-CN": "可编辑接收文件名，原文件不会更改。"
+  },
+  "ui.request_control": {
+    "en-US": "Request control",
+    "zh-CN": "申请交接"
+  },
+  "ui.requesting_sync": {
+    "en-US": "Requesting sync…",
+    "zh-CN": "正在申请自动同步…"
+  },
+  "ui.reset": {
+    "en-US": "Reset",
+    "zh-CN": "恢复默认"
+  },
+  "ui.restore_from_the_tray_or_app": {
+    "en-US": "Restore from the tray or app launcher. Hiding ends pairing, clipboard and input.",
+    "zh-CN": "关窗时停止配对、剪贴板和输入。可从托盘或应用菜单恢复。"
+  },
+  "ui.restore_unfinished": {
+    "en-US": "Restore unfinished",
+    "zh-CN": "恢复未完成项"
+  },
+  "ui.result": {
+    "en-US": "Result",
+    "zh-CN": "结果"
+  },
+  "ui.results": {
+    "en-US": "{0} results",
+    "zh-CN": "{0} 条"
+  },
+  "ui.resume": {
+    "en-US": "Resume",
+    "zh-CN": "继续发送"
+  },
+  "ui.resume_checks_the_device_and_files": {
+    "en-US": "Resume checks the device and files again. Files under 1 MiB restart from zero.",
+    "zh-CN": "继续时重新验证设备和文件。小于 1 MiB 的文件从头发送。"
+  },
+  "ui.resume_queue": {
+    "en-US": "Resume queue",
+    "zh-CN": "继续队列"
+  },
+  "ui.retry": {
+    "en-US": "Retry",
+    "zh-CN": "重试"
+  },
+  "ui.retry_unsaved": {
+    "en-US": "Retry unsaved",
+    "zh-CN": "重试未保存项"
+  },
+  "ui.retry_unsaved_2": {
+    "en-US": "Retry unsaved",
+    "zh-CN": "重试未完成项"
+  },
+  "ui.return_to_session": {
+    "en-US": "Return to session",
+    "zh-CN": "继续查看协作会话"
+  },
+  "ui.returning_control": {
+    "en-US": "Returning control",
+    "zh-CN": "正在归还控制"
+  },
+  "ui.review_before_sending": {
+    "en-US": "Review before sending.",
+    "zh-CN": "请核对设备、地址和文件后发送。"
+  },
+  "ui.revoke": {
+    "en-US": "Revoke",
+    "zh-CN": "撤销信任"
+  },
+  "ui.revoke_trust_for": {
+    "en-US": "Revoke trust for {0}?",
+    "zh-CN": "撤销对「{0}」的信任？"
+  },
+  "ui.revoke_trust_for_pair_again_before": {
+    "en-US": "Revoke trust for {0}?\n{1}\nPair again before reconnecting.",
+    "zh-CN": "撤销 {0} 的信任？\n{1}\n再次连接前需要重新配对。"
+  },
+  "ui.right": {
+    "en-US": "Right",
+    "zh-CN": "右侧"
+  },
+  "ui.right_2": {
+    "en-US": "Right",
+    "zh-CN": "右"
+  },
+  "ui.s": {
+    "en-US": "{0} s",
+    "zh-CN": "{0} 秒"
+  },
+  "ui.s_about_s_left": {
+    "en-US": " · {0}/s · about {1} s left",
+    "zh-CN": " · {0}/s · 剩余约 {1} 秒"
+  },
+  "ui.save": {
+    "en-US": "Save",
+    "zh-CN": "保存"
+  },
+  "ui.save_2": {
+    "en-US": "Save",
+    "zh-CN": "保存备注"
+  },
+  "ui.save_and_enable_edge": {
+    "en-US": "Save and enable edge",
+    "zh-CN": "保存并启用边缘"
+  },
+  "ui.save_preview": {
+    "en-US": "Save & preview",
+    "zh-CN": "保存并预览"
+  },
+  "ui.save_the_note_outside_the_device": {
+    "en-US": "Save the note outside the device profile.",
+    "zh-CN": "请将便笺保存在设备资料目录以外的位置。"
+  },
+  "ui.save_to": {
+    "en-US": "Save to",
+    "zh-CN": "保存位置"
+  },
+  "ui.save_to_2": {
+    "en-US": "Save to",
+    "zh-CN": "接收目录"
+  },
+  "ui.saved": {
+    "en-US": "{0} · Saved {1}/{2}",
+    "zh-CN": "「{0}」已保存 {1} / {2} 项"
+  },
+  "ui.saved_by_peer": {
+    "en-US": "Saved by peer · {0}/{1}",
+    "zh-CN": "对方已保存 {0} / {1} 份文件"
+  },
+  "ui.saved_by_receiver": {
+    "en-US": "Saved by receiver",
+    "zh-CN": "对方已保存"
+  },
+  "ui.saved_by_receiver_2": {
+    "en-US": "Saved by receiver",
+    "zh-CN": "对方已保存文件"
+  },
+  "ui.saved_files_will_be_skipped": {
+    "en-US": "Saved files will be skipped.",
+    "zh-CN": "已保存的文件不会再次发送。"
+  },
+  "ui.saved_locally": {
+    "en-US": "Saved locally",
+    "zh-CN": "本机已保存"
+  },
+  "ui.saved_locally_b": {
+    "en-US": "Saved locally · {0} · {1} B",
+    "zh-CN": "本机已保存   ·   {0}   ·   {1} B"
+  },
+  "ui.saved_locally_b_2": {
+    "en-US": "Saved locally · {0} B",
+    "zh-CN": "本机已保存 · {0} B"
+  },
+  "ui.saved_unsaved": {
+    "en-US": "Saved {0}/{1} · {2} unsaved",
+    "zh-CN": "已保存 {0}/{1} 项 · 未保存 {2} 项"
+  },
+  "ui.saved_unsaved_total": {
+    "en-US": "Saved {0}/{1} · Unsaved {2} · {3} total",
+    "zh-CN": "已保存 {0} / {1} 项 · 未保存 {2} 项 · 共 {3}"
+  },
+  "ui.saving_to": {
+    "en-US": "Saving to {0}",
+    "zh-CN": "正在保存到 {0}"
+  },
+  "ui.screen_layout": {
+    "en-US": "Screen layout",
+    "zh-CN": "屏幕布局"
+  },
+  "ui.search_activity": {
+    "en-US": "Search activity",
+    "zh-CN": "搜索活动记录"
+  },
+  "ui.search_again": {
+    "en-US": "Search again",
+    "zh-CN": "重新查找"
+  },
+  "ui.search_devices_files_or_locations": {
+    "en-US": "Search devices, files or locations",
+    "zh-CN": "搜索设备、文件或位置"
+  },
+  "ui.search_file_device_or_status": {
+    "en-US": "Search file, device or status",
+    "zh-CN": "搜索文件、设备或状态"
+  },
+  "ui.search_file_fingerprint_or_status": {
+    "en-US": "Search file, fingerprint or status",
+    "zh-CN": "搜索文件、指纹或状态"
+  },
+  "ui.search_history": {
+    "en-US": "Search history",
+    "zh-CN": "搜索记录"
+  },
+  "ui.search_nearby_or_enter_the_pairing": {
+    "en-US": "Search nearby or enter the pairing address",
+    "zh-CN": "在附近寻找或输入对方的配对地址"
+  },
+  "ui.search_the_lan_and_announce_this": {
+    "en-US": "Search the LAN and announce this device’s name and platform while pairing or receiving.",
+    "zh-CN": "开启后在局域网查找设备，并在等待配对或收件时广播本机名称和平台。"
+  },
+  "ui.searching_ask_the_peer_to_choose": {
+    "en-US": "Searching. Ask the peer to choose “Wait to pair”.",
+    "zh-CN": "正在查找。请对方先点击「等待配对」。"
+  },
+  "ui.secure_connection": {
+    "en-US": "Secure connection",
+    "zh-CN": "安全连接"
+  },
+  "ui.send": {
+    "en-US": "Send",
+    "zh-CN": "发送文件"
+  },
+  "ui.send_again": {
+    "en-US": "Send again",
+    "zh-CN": "再次发送"
+  },
+  "ui.send_current_clipboard_text_to_this": {
+    "en-US": "Send current clipboard text to this device once?",
+    "zh-CN": "将当前剪贴板文本发送给此设备一次？"
+  },
+  "ui.send_current_clipboard_text_to_this_2": {
+    "en-US": "Send current clipboard text to this device once?",
+    "zh-CN": "向此设备发送当前剪贴板文本一次？"
+  },
+  "ui.send_failed": {
+    "en-US": "Send failed",
+    "zh-CN": "发送失败"
+  },
+  "ui.send_files": {
+    "en-US": "Send files",
+    "zh-CN": "发送文件"
+  },
+  "ui.send_files_2": {
+    "en-US": "Send files",
+    "zh-CN": "发送文件"
+  },
+  "ui.send_files_3": {
+    "en-US": " Send files",
+    "zh-CN": "   发送文件"
+  },
+  "ui.send_files_and_notes_directly_to": {
+    "en-US": "Send files and notes directly to trusted devices.",
+    "zh-CN": "文件和便笺直连到你信任的设备。"
+  },
+  "ui.send_files_or_open_a_shared": {
+    "en-US": "Send files or open a shared note",
+    "zh-CN": "发送文件或打开共享便笺"
+  },
+  "ui.send_one_line_while_controlling": {
+    "en-US": "Send one line while controlling",
+    "zh-CN": "交接后可发送一行文字"
+  },
+  "ui.send_only": {
+    "en-US": "Send only",
+    "zh-CN": "仅发此项"
+  },
+  "ui.send_only_2": {
+    "en-US": "Send only",
+    "zh-CN": "仅发送"
+  },
+  "ui.send_queue": {
+    "en-US": "Send queue",
+    "zh-CN": "发送队列"
+  },
+  "ui.send_text": {
+    "en-US": "Send text",
+    "zh-CN": "发送文字"
+  },
+  "ui.send_text_2": {
+    "en-US": "Send text…",
+    "zh-CN": "发送剪贴板文本…"
+  },
+  "ui.send_this_file_again": {
+    "en-US": "Send this file again",
+    "zh-CN": "重新发送此文件"
+  },
+  "ui.send_to": {
+    "en-US": "Send to",
+    "zh-CN": "发送至"
+  },
+  "ui.sender_checkpoints_store_metadata_receiver_checkpoints": {
+    "en-US": "Sender checkpoints store metadata. Receiver checkpoints store partial data.",
+    "zh-CN": "发送记录仅占用少量元数据，接收暂存为已写入的文件数据。"
+  },
+  "ui.sending": {
+    "en-US": "Sending…",
+    "zh-CN": "正在发送…"
+  },
+  "ui.sending_cancelled": {
+    "en-US": "Sending cancelled",
+    "zh-CN": "已取消发送"
+  },
+  "ui.sending_files": {
+    "en-US": "Sending files",
+    "zh-CN": "正在发送文件"
+  },
+  "ui.sending_paused": {
+    "en-US": "Sending paused",
+    "zh-CN": "已暂停发送"
+  },
+  "ui.sending_stopped": {
+    "en-US": "Sending stopped",
+    "zh-CN": "已停止发送"
+  },
+  "ui.sent": {
+    "en-US": "Sent",
+    "zh-CN": "发送"
+  },
+  "ui.session_bus_unavailable_closing_exits": {
+    "en-US": "Session bus unavailable. Closing exits.",
+    "zh-CN": "会话总线不可用，关窗即退出。"
+  },
+  "ui.session_ended": {
+    "en-US": "Session ended",
+    "zh-CN": "会话已结束"
+  },
+  "ui.session_ended_2": {
+    "en-US": "Session ended.",
+    "zh-CN": "会话已结束。"
+  },
+  "ui.session_ended_reconnect": {
+    "en-US": "Session ended. Reconnect.",
+    "zh-CN": "会话已结束，请重新连接。"
+  },
+  "ui.session_interrupted_request_control_again_after": {
+    "en-US": "Session interrupted. Request control again after reconnecting.",
+    "zh-CN": "协作连接已中断。请重新连接并申请交接。"
+  },
+  "ui.session_is_locked": {
+    "en-US": "Session is locked",
+    "zh-CN": "当前会话已锁定"
+  },
+  "ui.session_lock_status_unavailable_use_one": {
+    "en-US": "Session lock status unavailable. Use one-time mode.",
+    "zh-CN": "无法确认桌面锁定状态，请用单次授权。"
+  },
+  "ui.session_off": {
+    "en-US": "Session off",
+    "zh-CN": "会话已关闭"
+  },
+  "ui.session_suspended": {
+    "en-US": "Session suspended",
+    "zh-CN": "会话已暂停"
+  },
+  "ui.set_a_local_alias": {
+    "en-US": "Set a local alias",
+    "zh-CN": "为设备设置本机备注"
+  },
+  "ui.set_up_this_device": {
+    "en-US": "Set up\nthis device.",
+    "zh-CN": "先准备好\n这台设备。"
+  },
+  "ui.share_a_local_note": {
+    "en-US": "Share a local note",
+    "zh-CN": "共享本机便笺"
+  },
+  "ui.share_a_note": {
+    "en-US": "Share a note",
+    "zh-CN": "共享便笺"
+  },
+  "ui.share_a_utf_note_and_join": {
+    "en-US": "Share a UTF-8 note and join from the other device.",
+    "zh-CN": "共享一份 UTF-8 便笺，另一台设备加入会话。"
+  },
+  "ui.share_the_session_address_with_the": {
+    "en-US": "Share the session address with the selected device. Take back control at any time.",
+    "zh-CN": "开始后，把会话地址交给所选设备。你可以随时收回便笺控制。"
+  },
+  "ui.shared_note": {
+    "en-US": "Shared note",
+    "zh-CN": "协作便笺"
+  },
+  "ui.shared_note_txt": {
+    "en-US": "Shared note.txt",
+    "zh-CN": "协作便笺.txt"
+  },
+  "ui.shared_text": {
+    "en-US": "Shared text",
+    "zh-CN": "协作文字"
+  },
+  "ui.shortcuts": {
+    "en-US": "Shortcuts",
+    "zh-CN": "快捷操作"
+  },
+  "ui.show_in_finder": {
+    "en-US": "Show in Finder",
+    "zh-CN": "在访达中显示文件"
+  },
+  "ui.show_in_menu_bar_and_keep": {
+    "en-US": "Show in menu bar and keep file transfers running after closing",
+    "zh-CN": "显示菜单栏图标，关窗后保留文件收发"
+  },
+  "ui.show_workspace": {
+    "en-US": "Show workspace",
+    "zh-CN": "显示工作台"
+  },
+  "ui.six_digit_code": {
+    "en-US": "Six-digit code",
+    "zh-CN": "六位配对码"
+  },
+  "ui.six_digits_on_the_other_screen": {
+    "en-US": "Six digits on the other screen",
+    "zh-CN": "输入对方屏幕上的六位数字"
+  },
+  "ui.skipped": {
+    "en-US": "Skipped",
+    "zh-CN": "已跳过"
+  },
+  "ui.skipped_2": {
+    "en-US": " · Skipped",
+    "zh-CN": " · 已跳过"
+  },
+  "ui.skipped_duplicate_or_unsupported_content": {
+    "en-US": "Skipped duplicate or unsupported content",
+    "zh-CN": "已跳过重复或不适合传送的内容"
+  },
+  "ui.skipped_protected_or_unsupported_content": {
+    "en-US": "Skipped protected or unsupported content",
+    "zh-CN": "已跳过受保护或不支持的内容"
+  },
+  "ui.slow_read_check_the_source_drive": {
+    "en-US": "Slow read. Check the source drive or pause and retry.",
+    "zh-CN": "读取较慢。请检查源文件所在磁盘，或暂停后再继续。"
+  },
+  "ui.some_files_were_not_saved": {
+    "en-US": "Some files were not saved",
+    "zh-CN": "部分文件未保存"
+  },
+  "ui.source_changed_check_the_file_before": {
+    "en-US": "Source changed. Check the file before sending with a new name.",
+    "zh-CN": "源文件已改变。请核对内容后改名发送。"
+  },
+  "ui.source_changed_resume_blocked_check_and": {
+    "en-US": "Source changed. Resume blocked. Check and send under a new name.",
+    "zh-CN": "源文件已改变，已阻止续传。请确认后改名发送。"
+  },
+  "ui.source_changed_resume_blocked_check_the": {
+    "en-US": "Source changed. Resume blocked. Check the contents and send under a new name.",
+    "zh-CN": "源文件已改变，已阻止续传。请确认内容后改名发送。"
+  },
+  "ui.start_on_this_mac_the_other": {
+    "en-US": "Start on this Mac. The other device can find it nearby or enter its address.",
+    "zh-CN": "把这台 Mac 设为发起设备。另一台可在附近查找，或输入本机地址。"
+  },
+  "ui.start_over": {
+    "en-US": "Start over",
+    "zh-CN": "重新设置"
+  },
+  "ui.start_receiving": {
+    "en-US": "Start receiving",
+    "zh-CN": "开启收件"
+  },
+  "ui.start_receiving_first_then_enter_that": {
+    "en-US": "Start receiving first, then enter that address on the sender.",
+    "zh-CN": "接收端先开启一次接收，发送端填写对方显示的地址。"
+  },
+  "ui.start_this_sync": {
+    "en-US": "Start this sync",
+    "zh-CN": "开启本次同步"
+  },
+  "ui.starting": {
+    "en-US": "Starting",
+    "zh-CN": "正在启动"
+  },
+  "ui.still_waiting_check_the_network_and": {
+    "en-US": "Still waiting. Check the network and inbox or pause and retry.",
+    "zh-CN": "等待超过 5 秒。请检查网络和对方收件箱，或暂停后再继续。"
+  },
+  "ui.still_waiting_for_a_save_receipt": {
+    "en-US": "Still waiting for a save receipt. Check the inbox before retrying.",
+    "zh-CN": "仍在等待保存回执。重试前请先核对对方收件箱。"
+  },
+  "ui.still_waiting_for_save_receipt": {
+    "en-US": "Still waiting for save receipt",
+    "zh-CN": "仍在等待保存回执"
+  },
+  "ui.stop_receiving": {
+    "en-US": "Stop receiving",
+    "zh-CN": "停止收件"
+  },
+  "ui.stopped": {
+    "en-US": "Stopped",
+    "zh-CN": "已停止"
+  },
+  "ui.stopped_check_the_peer_s_inbox": {
+    "en-US": "Stopped. Check the peer’s inbox to avoid sending a duplicate.",
+    "zh-CN": "已停止发送。若对方已收到文件，请勿重复发送。"
+  },
+  "ui.stored_locally": {
+    "en-US": "Stored locally",
+    "zh-CN": "仅保存在本机"
+  },
+  "ui.submitted_waiting_for_the_other_device": {
+    "en-US": "Submitted. Waiting for the other device to confirm.",
+    "zh-CN": "已提交，等待另一台设备完成核对。"
+  },
+  "ui.suggested_by_device_identity_check_before": {
+    "en-US": "Suggested by device identity. Check before sending.",
+    "zh-CN": "已按设备身份推荐地址。确认后再发送。"
+  },
+  "ui.sync_ended_authorize_again_to_reconnect": {
+    "en-US": "Sync ended. Authorize again to reconnect.",
+    "zh-CN": "自动同步已结束，重新连接需要再次授权。"
+  },
+  "ui.sync_ended_check_both_modes_and": {
+    "en-US": "Sync ended. Check both modes and grant permission again.",
+    "zh-CN": "同步已结束。请核对双方模式并重新授权。"
+  },
+  "ui.sync_ended_grant_permission_again_to": {
+    "en-US": "Sync ended. Grant permission again to reconnect.",
+    "zh-CN": "自动同步已结束，重连需重新授权。"
+  },
+  "ui.sync_incomplete": {
+    "en-US": "Sync incomplete.",
+    "zh-CN": "同步未完成。"
+  },
+  "ui.sync_new_copies_for_seconds_filters": {
+    "en-US": "Sync new copies for 60 seconds? Filters cannot detect every secret.",
+    "zh-CN": "允许自动同步新复制的文本 60 秒？无法识别全部敏感内容。"
+  },
+  "ui.sync_new_copies_for_seconds_sync": {
+    "en-US": "Sync new copies for 60 seconds?\n{0}\n{1}\nSync can read or replace clipboard text. Filters may miss secrets.",
+    "zh-CN": "允许自动同步新复制的文本 60 秒？\n{0}\n{1}\n会读取或覆盖剪贴板。过滤无法识别全部秘密。"
+  },
+  "ui.sync_reads_or_replaces_newly_copied": {
+    "en-US": "{0} · {1}\n{2}\nSync reads or replaces newly copied text. Privacy markers may miss secrets.",
+    "zh-CN": "{0} · {1}\n{2}\n同步会读取或覆盖新复制的文字。敏感标记无法识别全部秘密。"
+  },
+  "ui.system": {
+    "en-US": "System",
+    "zh-CN": "跟随系统"
+  },
+  "ui.system_tray_unavailable": {
+    "en-US": "System tray unavailable. ",
+    "zh-CN": "系统托盘不可用。 "
+  },
+  "ui.take_back": {
+    "en-US": "Take back",
+    "zh-CN": "本机收回"
+  },
+  "ui.task_already_running": {
+    "en-US": "Task already running.",
+    "zh-CN": "该任务正在运行。"
+  },
+  "ui.technical_details": {
+    "en-US": "Technical details",
+    "zh-CN": "技术详情"
+  },
+  "ui.temporary_sync": {
+    "en-US": "Temporary sync",
+    "zh-CN": "临时同步"
+  },
+  "ui.the_last_transfers_are_stored_locally": {
+    "en-US": "The last 100 transfers are stored locally. Select a sent file to queue it again.",
+    "zh-CN": "只在本机保留最近 100 条收发记录。选中发送记录可重新添加到队列。"
+  },
+  "ui.the_original_and_saved_files_are": {
+    "en-US": "The original and saved files are kept.",
+    "zh-CN": "保留源文件和已保存文件。"
+  },
+  "ui.the_other_device_can_find_you": {
+    "en-US": "The other device can find you nearby or enter your pairing address. Both sides have 60 seconds to confirm.",
+    "zh-CN": "开始后，对方可以在「连接对方」中找到本机，或输入你提供的配对地址。双方有 60 秒完成核对。"
+  },
+  "ui.this_device": {
+    "en-US": "This device",
+    "zh-CN": "本机资料"
+  },
+  "ui.this_device_2": {
+    "en-US": "This device",
+    "zh-CN": "本机"
+  },
+  "ui.this_device_3": {
+    "en-US": "This device, {0}",
+    "zh-CN": "本机资料，{0}"
+  },
+  "ui.this_session": {
+    "en-US": "This session",
+    "zh-CN": "本次运行"
+  },
+  "ui.transfer_checkpoints": {
+    "en-US": "Transfer checkpoints",
+    "zh-CN": "续传检查点"
+  },
+  "ui.transfer_failed": {
+    "en-US": "Transfer failed",
+    "zh-CN": "文件未能传输"
+  },
+  "ui.transfer_history": {
+    "en-US": "Transfer history",
+    "zh-CN": "收发记录"
+  },
+  "ui.transfer_incomplete": {
+    "en-US": "Transfer incomplete",
+    "zh-CN": "传送未完成"
+  },
+  "ui.transfer_interrupted_check_the_inbox_then": {
+    "en-US": "Transfer interrupted. Check the inbox, then retry with the same name.",
+    "zh-CN": "发送中断。请先核对对方收件箱，保留原名重试。"
+  },
+  "ui.transferring_files": {
+    "en-US": "Transferring files",
+    "zh-CN": "文件正在传输"
+  },
+  "ui.tray_unavailable_reopen_from_the_launcher": {
+    "en-US": "Tray unavailable. Reopen from the launcher.",
+    "zh-CN": "托盘不可用，可从应用菜单重新打开。"
+  },
+  "ui.trust_revoked": {
+    "en-US": "Trust revoked",
+    "zh-CN": "已撤销信任"
+  },
+  "ui.trusted_devices": {
+    "en-US": "Trusted devices",
+    "zh-CN": "已配对设备"
+  },
+  "ui.trusted_devices_only": {
+    "en-US": "Trusted devices only",
+    "zh-CN": "仅限受信任设备"
+  },
+  "ui.try_other_search_terms_or_filters": {
+    "en-US": "Try other search terms or filters.",
+    "zh-CN": "试试其他关键词或筛选条件。"
+  },
+  "ui.two_way": {
+    "en-US": "Two-way",
+    "zh-CN": "双向同步"
+  },
+  "ui.two_way_2": {
+    "en-US": "Two-way",
+    "zh-CN": "双向"
+  },
+  "ui.type": {
+    "en-US": "Type",
+    "zh-CN": "类型"
+  },
+  "ui.unpair": {
+    "en-US": "Unpair…",
+    "zh-CN": "移除配对…"
+  },
+  "ui.unpair_2": {
+    "en-US": "Unpair",
+    "zh-CN": "移除配对"
+  },
+  "ui.unpair_this_device": {
+    "en-US": "Unpair this device?",
+    "zh-CN": "移除这台设备的配对？"
+  },
+  "ui.unpaired": {
+    "en-US": "Unpaired",
+    "zh-CN": "未配对"
+  },
+  "ui.unpaired_2": {
+    "en-US": " · Unpaired",
+    "zh-CN": " · 未配对"
+  },
+  "ui.unsaved_files": {
+    "en-US": "Unsaved files",
+    "zh-CN": "未保存的文件"
+  },
+  "ui.unsupported_file_name_rename_and_retry": {
+    "en-US": "Unsupported file name. Rename and retry.",
+    "zh-CN": "文件名含不支持的字符，请重命名后重试。"
+  },
+  "ui.usable": {
+    "en-US": "━ Usable",
+    "zh-CN": "━ 可交接"
+  },
+  "ui.usable_edge": {
+    "en-US": "Usable edge ",
+    "zh-CN": "可交接 "
+  },
+  "ui.usable_edge_2": {
+    "en-US": "Usable edge {0}%–{1}%",
+    "zh-CN": "可交接 {0}%–{1}%"
+  },
+  "ui.usable_edge_f_f": {
+    "en-US": "Usable edge %.1f%%–%.1f%%",
+    "zh-CN": "可交接 %.1f%%–%.1f%%"
+  },
+  "ui.use_a_valid_file_name_of": {
+    "en-US": "Use a valid file name of up to 255 UTF-8 bytes.",
+    "zh-CN": "请改用有效的文件名，最多 255 个 UTF-8 字节。"
+  },
+  "ui.use_existing_profile": {
+    "en-US": "Use existing profile…",
+    "zh-CN": "使用已有资料…"
+  },
+  "ui.use_one_line_of_up_to": {
+    "en-US": "Use one line of up to 4096 UTF-8 bytes.",
+    "zh-CN": "每次可发送一行，最多 4096 个 UTF-8 字节。"
+  },
+  "ui.use_pairing_address": {
+    "en-US": "Use pairing address",
+    "zh-CN": "填入配对地址"
+  },
+  "ui.use_pairing_address_2": {
+    "en-US": " Use pairing address",
+    "zh-CN": "   填入配对地址"
+  },
+  "ui.use_suggested": {
+    "en-US": "Use suggested",
+    "zh-CN": "恢复推荐地址"
+  },
+  "ui.utf_text_note": {
+    "en-US": "UTF-8 text note",
+    "zh-CN": "UTF-8 文本便笺"
+  },
+  "ui.verification_failed_file_not_saved_check": {
+    "en-US": "Verification failed. File not saved. Check the resume task.",
+    "zh-CN": "文件校验失败，未保存。请检查续传任务。"
+  },
+  "ui.verification_may_be_underway_check_the": {
+    "en-US": "Verification may be underway. Check the peer’s inbox before retrying.",
+    "zh-CN": "文件可能正在校验。重试前请先核对对方收件箱。"
+  },
+  "ui.verified_and_saved_open_the_inbox": {
+    "en-US": "Verified and saved. Open the inbox to view it.",
+    "zh-CN": "文件已校验并保存。打开收件目录查看。"
+  },
+  "ui.verified_end_to_end_peer_to": {
+    "en-US": "Verified end to end  ·  Peer to peer  ·  No cloud relay",
+    "zh-CN": "端到端核验  ·  点对点传输  ·  无云端中转"
+  },
+  "ui.verify_this_device_s_identity_to": {
+    "en-US": "Verify this device’s identity to connect securely.",
+    "zh-CN": "检查本机身份后，即可安全连接另一台设备。"
+  },
+  "ui.verifying_checkpoint": {
+    "en-US": "Verifying checkpoint",
+    "zh-CN": "正在核对续传数据"
+  },
+  "ui.verifying_file": {
+    "en-US": "Verifying file",
+    "zh-CN": "正在校验文件"
+  },
+  "ui.verifying_source": {
+    "en-US": "Verifying source",
+    "zh-CN": "正在校验源文件"
+  },
+  "ui.view_progress_and_save_location": {
+    "en-US": "View progress and save location",
+    "zh-CN": "查看接收进度与保存位置"
+  },
+  "ui.view_progress_for": {
+    "en-US": "View progress for {0}",
+    "zh-CN": "查看{0}进度"
+  },
+  "ui.view_transfer_progress": {
+    "en-US": "View transfer progress",
+    "zh-CN": "查看当前传输进度"
+  },
+  "ui.wait_for_a_device": {
+    "en-US": "Wait for a device",
+    "zh-CN": "等待设备加入"
+  },
+  "ui.wait_for_peer": {
+    "en-US": "Wait for peer",
+    "zh-CN": "等待加入"
+  },
+  "ui.wait_for_two_way_sync": {
+    "en-US": "Wait for two-way sync…",
+    "zh-CN": "等待双向连接…"
+  },
+  "ui.wait_on_this_device": {
+    "en-US": "Wait on this device",
+    "zh-CN": "在本机等待"
+  },
+  "ui.wait_to_pair": {
+    "en-US": "Wait to pair",
+    "zh-CN": "等待配对"
+  },
+  "ui.wait_to_pair_2": {
+    "en-US": "Wait to pair",
+    "zh-CN": "创建配对入口"
+  },
+  "ui.wait_to_pair_3": {
+    "en-US": "Wait to pair",
+    "zh-CN": "本机等待"
+  },
+  "ui.waiting_for_both_confirmations": {
+    "en-US": "Waiting for both confirmations",
+    "zh-CN": "等待双方确认"
+  },
+  "ui.waiting_for_confirmation": {
+    "en-US": "Waiting for confirmation…",
+    "zh-CN": "等待对方确认…"
+  },
+  "ui.waiting_for_connection": {
+    "en-US": "Waiting for connection ",
+    "zh-CN": "等待连接 "
+  },
+  "ui.waiting_for_connection_2": {
+    "en-US": " · Waiting for connection ",
+    "zh-CN": " · 等待连接 "
+  },
+  "ui.waiting_for_files": {
+    "en-US": "Waiting for files",
+    "zh-CN": "等待文件"
+  },
+  "ui.waiting_for_handoff_approval": {
+    "en-US": "Waiting for handoff approval",
+    "zh-CN": "等待交接确认"
+  },
+  "ui.waiting_for_inbox": {
+    "en-US": "Waiting for inbox",
+    "zh-CN": "等待对方确认收件"
+  },
+  "ui.waiting_for_pairing": {
+    "en-US": "Waiting for pairing",
+    "zh-CN": "等待对方配对"
+  },
+  "ui.waiting_for_peer": {
+    "en-US": "Waiting for peer",
+    "zh-CN": "等待对方加入"
+  },
+  "ui.waiting_for_peer_2": {
+    "en-US": "Waiting for peer · ",
+    "zh-CN": "等待加入   ·   "
+  },
+  "ui.waiting_for_progress": {
+    "en-US": "Waiting for progress",
+    "zh-CN": "等待传输继续"
+  },
+  "ui.waiting_for_receipt": {
+    "en-US": " · Waiting for receipt",
+    "zh-CN": " · 等待保存回执"
+  },
+  "ui.waiting_for_save_receipt": {
+    "en-US": "Waiting for save receipt",
+    "zh-CN": "等待保存回执"
+  },
+  "ui.waiting_for_save_receipt_2": {
+    "en-US": "Waiting for save receipt",
+    "zh-CN": "等待对方确认保存"
+  },
+  "ui.waiting_for_save_receipt_3": {
+    "en-US": " · Waiting for save receipt",
+    "zh-CN": "   ·   等待保存回执"
+  },
+  "ui.waiting_nearby": {
+    "en-US": "Waiting nearby",
+    "zh-CN": "附近正在等待的设备"
+  },
+  "ui.waiting_to_pair": {
+    "en-US": "Waiting to pair ",
+    "zh-CN": "等待配对   "
+  },
+  "ui.waiting_to_receive_once": {
+    "en-US": "Waiting to receive once · ",
+    "zh-CN": "等待一次接收 · "
+  },
+  "ui.waiting_to_receive_once_2": {
+    "en-US": "Waiting to receive once · ",
+    "zh-CN": "等待一次接收   ·   "
+  },
+  "ui.when_enabled_share_name_and_os": {
+    "en-US": "When enabled, share name and OS while pairing or receiving.",
+    "zh-CN": "开启后在等待配对和收件时广播本机名称及平台。"
+  },
+  "ui.withdrawing": {
+    "en-US": "Withdrawing…",
+    "zh-CN": "正在撤回申请…"
+  },
+  "ui.within_seconds": {
+    "en-US": "Within 60 seconds",
+    "zh-CN": "60 秒内完成"
+  },
+  "ui.work_across_your_devices": {
+    "en-US": "Work across\nyour devices.",
+    "zh-CN": "设备之间，\n自然流动。"
+  },
+  "ui.work_together": {
+    "en-US": "Work together",
+    "zh-CN": "开始协作"
+  },
+  "ui.workspace": {
+    "en-US": "Workspace",
+    "zh-CN": "工作台"
+  },
+  "ui.workspace_2": {
+    "en-US": "Workspace",
+    "zh-CN": "工作区"
+  },
+  "ui.your_devices_connected": {
+    "en-US": "Your devices, connected.",
+    "zh-CN": "你的设备，彼此相连。"
+  }
+}

@@ -4,9 +4,15 @@
 import argparse
 from pathlib import Path
 import shutil
+import sys
 from tempfile import NamedTemporaryFile
 
 from gi.repository import GLib
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cd_i18n import RESOURCE, MESSAGES, tr  # noqa: E402
+
+sys.path.pop(0)
 
 
 def install(source, destination, mode=0o644):
@@ -28,13 +34,15 @@ def install(source, destination, mode=0o644):
 
 def main():
     source = Path(__file__).resolve().parent
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=tr("install.description"))
     parser.add_argument("peer", type=Path, nargs="?", default=source / "cd-peer")
     args = parser.parse_args()
     data = Path(GLib.get_user_data_dir())
     target = data / "crossdevice" / "bin"
     entry = data / "applications" / "app.crossdevice.Peer.desktop"
     install(args.peer, target / "cd-peer", 0o755)
+    install(RESOURCE, target / "messages.json")
+    install(source / "cd_i18n.py", target / "cd_i18n.py")
     install(source / "cd_desktop.py", target / "cd_desktop.py")
     install(source / "crossdevice.py", target / "crossdevice.py")
     install(source / "crossdevice.svg", target / "crossdevice.svg")
@@ -46,7 +54,7 @@ def main():
     for key, value in {
         "Type": "Application",
         "Name": "CrossDevice (cd-peer)",
-        "Comment": "Pair trusted devices and transfer files",
+        "Comment": MESSAGES["install.comment"]["en-US"],
         "Exec": f'/usr/bin/python3 -I "{script}"',
         "Icon": str(target / "crossdevice.svg"),
         "Terminal": "false",
@@ -54,11 +62,14 @@ def main():
     }.items():
         desktop.set_string("Desktop Entry", key, value)
     desktop.set_locale_string(
-        "Desktop Entry", "Comment", "zh_CN", "配对可信设备、收发文件和协作文字"
+        "Desktop Entry", "Comment", "zh_CN", MESSAGES["install.comment"]["zh-CN"]
     )
     install(desktop.to_data()[0], entry)
-    print(entry)
+    print(tr("install.complete"), entry)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except OSError:
+        sys.exit(tr("install.failed"))

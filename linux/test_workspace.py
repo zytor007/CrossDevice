@@ -8,7 +8,14 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import time
 
-from crossdevice import GLib, Gtk, Gdk, Gio, Workspace, tr, style, LayoutPreview, Job
+import cd_i18n as i18n  # noqa: E402
+from crossdevice import GLib, Gtk, Gdk, Gio, Workspace, style, LayoutPreview, Job
+
+
+def expected(zh, en):
+    if i18n.language == "qps-ploc":
+        return i18n.pseudo(en).strip("⟦⟧")
+    return zh if i18n.language == "zh-CN" else en
 
 
 def until(condition, *windows):
@@ -32,7 +39,7 @@ def until(condition, *windows):
 def pair(a, b, approve):
     b.wait_peer.emit("clicked")
     until(lambda: "127.0.0.1:" in b.status["pair"].get_text(), b)
-    a.target.set_text(b.status["pair"].get_text().split()[-1])
+    a.target.set_text(b.listeners["pair"][0])
     a.connect_peer.emit("clicked")
     until(lambda: a.code.get_text() and b.code.get_text(), a, b)
     code = b.code.get_text()
@@ -128,6 +135,21 @@ def check(peer, root):
     a = open_window("Studio A")
     b = open_window("工作站 B")
     try:
+        original = i18n.language
+        token = a.identity.get_text()
+        a.target.set_text("192.0.2.7:51200")
+        for idx in (1, 2, 3, i18n.CHOICES.index(original)):
+            a.language_menu.set_selected(idx)
+            assert i18n.read_choice(a.profile_dir) == i18n.language == i18n.CHOICES[idx]
+            assert a.nav["pair"].get_child().get_last_child().get_text() == i18n.tr(
+                "ui.devices"
+            )
+            assert a.target.get_text() == "192.0.2.7:51200"
+            assert token == a.identity.get_text() and not a.jobs
+            assert i18n.read_choice(b.profile_dir) == "system"
+        print(
+            "GTK: live languages, identity, manual address and independent preferences passed"
+        )
         # Replay interface changes while real jobs remain bound to loopback.
         with patch(
             "crossdevice.addresses", return_value=["192.0.2.8", "192.0.2.9"]
@@ -298,11 +320,13 @@ def check(peer, root):
         a.preview_screen()
         until(lambda: not a.map_pending, a)
         assert a.mapped_side is None
-        assert tr("Reduce the offset", "减小偏移") in a.status["layout"].get_text()
+        assert (
+            expected("减小偏移", "Reduce the offset") in a.status["layout"].get_text()
+        )
         a.offset.set_value(10)
         a.preview_screen()
         until(lambda: a.mapped_side == "left", a)
-        assert tr("Usable edge", "可交接") in a.status["layout"].get_text()
+        assert expected("可交接", "Usable edge") in a.status["layout"].get_text()
         a.try_border(60, 50, 120, 100)
         a.try_border(2, 50, 120, 100)
         phase("pending")
@@ -421,7 +445,7 @@ def check(peer, root):
         a.preview_screen()
         until(lambda: not a.jobs, a)
         assert (
-            tr("Preview outside range", "试算点在范围外")
+            expected("试算点在范围外", "Preview outside range")
             in a.status["layout"].get_text()
         )
         a.rename(peer_b, "书房")
@@ -435,7 +459,7 @@ def check(peer, root):
         b.receive.emit("clicked")
         until(lambda: "127.0.0.1:" in b.status["serve"].get_text(), b)
         a.pages.set_visible_child_name("send")
-        a.destination.set_text(b.status["serve"].get_text().split()[-1])
+        a.destination.set_text(b.listeners["serve"][0])
         file = root / "交换 🦀 01.txt"
         file.write_bytes(b"data\x00" * 65537)
         a.select_file(file)
@@ -446,19 +470,32 @@ def check(peer, root):
         a.handle("send", dict(event="preparing", phase="hashing", bytes=2, total=3))
         assert "66%" in a.active_status.get_text() and a.progress.get_fraction() == 0
         for kind, done, label in [
-            ("waiting", 1, tr("Waiting for progress", "等待传输继续")),
-            ("progress", 2, tr("Sending…", "正在发送…")),
-            ("waiting", 3, tr("Waiting for save receipt", "等待保存回执")),
+            (
+                "waiting",
+                1,
+                expected("等待传输继续", "Waiting for progress"),
+            ),
+            ("progress", 2, expected("正在发送…", "Sending…")),
+            (
+                "waiting",
+                3,
+                expected("等待保存回执", "Waiting for save receipt"),
+            ),
         ]:
             a.handle("send", dict(event=kind, bytes=done, total=3))
-            assert a.active_status.get_text() == a.current.status == label
+            assert a.active_status.get_text() == a.current.status
+            assert a.current.status == (
+                "⟦" + label + "⟧" if i18n.language == "qps-ploc" else label
+            )
             assert not a.current.saved
         until(
             lambda: "send" not in a.jobs and file.name in b.status["serve"].get_text(),
             a,
             b,
         )
-        assert tr("Saved by receiver", "对方已保存") in a.status["send"].get_text()
+        assert (
+            expected("对方已保存", "Saved by receiver") in a.status["send"].get_text()
+        )
         assert a.progress.get_fraction() == b.incoming.get_fraction() == 1
         saved = b.inbox / file.name
         assert saved.read_bytes() == file.read_bytes()
@@ -477,9 +514,9 @@ def check(peer, root):
         a.retry(a.history[0])
         a.send.emit("clicked")
         until(lambda: "send" not in a.jobs, a)
-        assert tr("already exists", "同名文件已存在") in a.status["send"].get_text(), (
-            a.status["send"].get_text()
-        )
+        assert (
+            expected("同名文件已存在", "already exists") in a.status["send"].get_text()
+        ), a.status["send"].get_text()
         assert saved.read_bytes() == b"data\x00" * 65537
         small = root / "空 文件.txt"
         small.write_bytes(b"")
@@ -549,7 +586,9 @@ def check(peer, root):
         a.send.emit("clicked")
         a.stop_send.emit("clicked")
         until(lambda: not a.jobs, a)
-        assert not a.queue[0].saved and a.queue[0].status == tr("Stopped", "已停止")
+        assert (
+            not a.queue[0].saved and expected("已停止", "Stopped") in a.queue[0].status
+        )
         assert peer_b not in a.unfinished
         print(
             "GTK: restored only unfinished items on demand after restart, cleared on cancel"

@@ -16,7 +16,8 @@ from unittest.mock import patch
 from interop import check
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux"))
-from test_workspace import GLib, Gtk, Workspace, pair, style, tr, until  # noqa: E402
+import cd_i18n as i18n  # noqa: E402
+from test_workspace import GLib, Gtk, Workspace, pair, style, until  # noqa: E402
 
 
 def run(peer, root, stack, capture=lambda _name: None):
@@ -135,7 +136,9 @@ def run(peer, root, stack, capture=lambda _name: None):
     )
     check_closed(port)
     check(
-        tr("Request", "重新") in b.input_status.get_text(), "Missing recovery guidance"
+        ("重新" if i18n.language == "zh-CN" else "Request")
+        in b.input_status.get_text(),
+        "Missing recovery guidance",
     )
     print("PASS · delayed GTK delivery rejected while helpers were responsive")
 
@@ -148,7 +151,8 @@ def run(peer, root, stack, capture=lambda _name: None):
             "Expired approval briefly enabled input",
         )
         check(
-            tr("Delayed", "已丢弃") in b.input_status.get_text(),
+            ("已丢弃" if i18n.language == "zh-CN" else "Delayed")
+            in b.input_status.get_text(),
             "Missing stale grant warning",
         )
     print("PASS · expired approval never enabled input")
@@ -165,7 +169,9 @@ def run(peer, root, stack, capture=lambda _name: None):
     check_closed(port)
     capture("timeout")
     check(
-        tr("Request", "重新") in b.input_status.get_text(), "Missing timeout guidance"
+        ("重新" if i18n.language == "zh-CN" else "Request")
+        in b.input_status.get_text(),
+        "Missing timeout guidance",
     )
     port = join()
     a.control_command("text fresh")

@@ -1,7 +1,6 @@
 """Process ownership and temporary clipboard permission for the GTK workspace."""
 
 import json
-import locale
 import os
 import signal
 import subprocess
@@ -11,8 +10,7 @@ import time
 from gi.repository import GLib, Gio, Gdk
 
 
-def tr(en, zh):
-    return zh if (locale.getlocale()[0] or "").startswith("zh") else en
+from cd_i18n import tr
 
 
 class Job:
@@ -162,8 +160,8 @@ class TextSync:
     @staticmethod
     def mode(host, both):
         if both:
-            return tr("Two-way", "双向同步")
-        return tr("Receive only", "仅接收") if host else tr("Send only", "仅发送")
+            return tr("ui.two_way")
+        return tr("ui.receive_only") if host else tr("ui.send_only_2")
 
     def __init__(self, window, peer, host, both):
         self.window = window
@@ -242,7 +240,7 @@ class TextSync:
         kind = event["event"]
         if kind == "sync_ready":
             self.changed = self.board.connect("changed", self.on_change)
-            self.status(tr("Connected · new copies only", "已连接，仅同步新复制的文本"))
+            self.status(tr("ui.connected_new_copies_only"))
         elif kind == "sync_apply" and self.receive:
             ok = False
             if self.reader is None:
@@ -252,15 +250,11 @@ class TextSync:
                 except (GLib.Error, ValueError, TypeError):
                     pass
             self.answer(dict(serial=event["serial"], applied=ok))
-            self.status(
-                tr("Received", "已接收")
-                if ok
-                else tr("Kept local copy", "保留了本机内容")
-            )
+            self.status(tr("ui.received_2") if ok else tr("ui.kept_local_copy"))
         elif kind == "sync_receipt" and event["applied"]:
-            self.status(tr("Applied by peer", "对方已写入"))
+            self.status(tr("ui.applied_by_peer_2"))
         else:
-            self.status(tr("Skipped", "已跳过"))
+            self.status(tr("ui.skipped"))
 
 
 class StatusItem:

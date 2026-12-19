@@ -12,7 +12,8 @@ from interop import check, digest
 from receipt_check import drop_after_commit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux"))
-from crossdevice import Gtk, Workspace, style, tr  # noqa: E402
+import cd_i18n as i18n  # noqa: E402
+from crossdevice import Gtk, Workspace, style  # noqa: E402
 from test_workspace import pair, until  # noqa: E402
 
 
@@ -62,7 +63,8 @@ def run(peer, root):
                     "Lost task",
                 )
                 check(
-                    tr("same name", "原名") in a.queue[0].status,
+                    ("原名" if i18n.language == "zh-CN" else "same name")
+                    in a.queue[0].status,
                     "Missing recovery instructions",
                 )
             a.destination.set_text(address)
@@ -70,7 +72,8 @@ def run(peer, root):
             until(
                 lambda: (
                     "send" not in a.jobs
-                    and tr("no new file", "未新增文件") in b.status["serve"].get_text()
+                    and ("未新增文件" if i18n.language == "zh-CN" else "no new file")
+                    in b.status["serve"].get_text()
                 ),
                 a,
                 b,
@@ -82,7 +85,12 @@ def run(peer, root):
             )
             check(
                 a.queue[0].saved
-                and tr("Previous save confirmed", "已核实上次保存") in a.queue[0].status
+                and (
+                    "已核实上次保存"
+                    if i18n.language == "zh-CN"
+                    else "Previous save confirmed"
+                )
+                in a.queue[0].status
                 and not a.unfinished,
                 "Sender recovery failed",
             )

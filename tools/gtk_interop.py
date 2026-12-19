@@ -19,7 +19,8 @@ DATA = "CrossDevice 互传验证\n".encode() * 65537
 
 def gtk(peer, screenshots):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux"))
-    from crossdevice import GLib, Gtk, Workspace, tr, style
+    import cd_i18n as i18n  # noqa: E402
+    from crossdevice import GLib, Gtk, Workspace, style
     from test_workspace import until
 
     def snapshot(page):
@@ -94,7 +95,7 @@ def gtk(peer, screenshots):
             check(request() == "duplicate", "Missing conflict request")
             until(
                 lambda: (
-                    tr("already exists", "同名文件已存在")
+                    ("同名文件已存在" if i18n.language == "zh-CN" else "already exists")
                     in w.status["serve"].get_text()
                 ),
                 w,

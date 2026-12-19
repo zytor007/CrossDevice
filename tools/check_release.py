@@ -128,6 +128,8 @@ def check_deb(path, version, arch, portable):
                             "cd-peer",
                             "crossdevice.py",
                             "cd_desktop.py",
+                            "cd_i18n.py",
+                            "messages.json",
                             "crossdevice.svg",
                         )
                     }
@@ -154,6 +156,8 @@ def check_deb(path, version, arch, portable):
                             "cd-peer",
                             "crossdevice.py",
                             "cd_desktop.py",
+                            "cd_i18n.py",
+                            "messages.json",
                             "crossdevice.svg",
                         ]:
                             require(
@@ -210,6 +214,8 @@ def check_dist(folder, version, linux_arch, expected_mac=None):
             "cd-peer",
             "crossdevice.py",
             "cd_desktop.py",
+            "cd_i18n.py",
+            "messages.json",
             "crossdevice.svg",
             "install.py",
             "LICENSE",
