@@ -1,5 +1,7 @@
 # 当前协议互测矩阵
 
+2026-12-19 的[双语矩阵](validation-2026-12-19.md)补充英文 Mac 与中文 Debian 同机互测、三种语言界面验证、4 GiB 边界、升级回退和 GTK 混合负载。下表保留上一轮的场景范围。
+
 2026-12-18 更新。参见[构建与测试记录](validation-2026-12-18.md)。表中跨系统测试使用 Apple Silicon Mac 与同机 Docker 中的 Debian 13 arm64。两端均使用本轮的 `cd-peer`。三组实体局域网、防火墙弹窗和原生 Windows 运行仍待验收。
 
 | 发送端 ↓ / 接收端 → | macOS | Linux | Windows |
