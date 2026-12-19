@@ -21,6 +21,8 @@ try
     {
         I18n.Save(languages.FullName, language);
         I18n.Load(languages.FullName);
+        Check(I18n.Advice("wrapped: Permission denied (os error 13)") == I18n.T("ui.cannot_access_this_file_or_folder"), "error chain");
+        Check(!I18n.Advice("unknown: /private/fixture").Contains("fixture"), "hide diagnostics");
         Check(I18n.Language == language, "Profile language");
         Check(I18n.T("ui.items","2","{0} 文件 🦀").Contains("{0} 文件 🦀"), "Literal values");
         Check(I18n.T("ui.devices").StartsWith('⟦') == (language == "qps-ploc"), "Pseudo expansion");

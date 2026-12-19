@@ -91,7 +91,7 @@ public partial class MainWindow
                 }
             },screens);
         }
-        catch (Exception ex) { if (!ending) error = ex.Message; }
+        catch (Exception ex) { if (!ending) error = I18n.Advice(ex.Message); }
         finally
         {
             SystemEvents.SessionSwitch -= SessionChanged;
@@ -129,8 +129,8 @@ public partial class MainWindow
     {
         if (session == null || ending) return;
         try { action(session); }
-        catch (ArgumentException e) { InputState.Text = e.Message; }
-        catch (Exception e) { FinishInput(); InputState.Text = e.Message; }
+        catch (ArgumentException e) { InputState.Text = I18n.Advice(e.Message); }
+        catch (Exception e) { FinishInput(); InputState.Text = I18n.Advice(e.Message); }
     }
 
     private void RequestControl(object sender, RoutedEventArgs e) => InputAction(s => s.Request());

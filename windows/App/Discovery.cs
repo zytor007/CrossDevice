@@ -92,7 +92,7 @@ public partial class MainWindow
                 if (e.Event == "nearby") ShowNearby(e.Devices ?? []);
             }, "discover");
         }
-        catch (Exception ex) { if (settings.Discovery) Notice.Text = I18n.T("ui.discovery_unavailable_connect_manually", $"{ex.Message}"); }
+        catch (Exception ex) { if (settings.Discovery) Notice.Text = I18n.T("ui.discovery_unavailable_connect_manually", $"{I18n.Advice(ex.Message)}"); }
         finally
         {
             browsing = false;

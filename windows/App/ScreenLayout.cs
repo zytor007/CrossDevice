@@ -256,7 +256,7 @@ public partial class MainWindow
                 LayoutHint.Text = ev.LayoutCaption();
             }, "layout",d.Fingerprint,sample);
         }
-        catch (Exception ex) { LayoutHint.Text = ex.Message; }
+        catch (Exception ex) { LayoutHint.Text = I18n.Advice(ex.Message); }
         finally { PreviewBox.IsEnabled = true; }
     }
 }

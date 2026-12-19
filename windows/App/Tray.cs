@@ -59,7 +59,7 @@ public partial class MainWindow
             trayFailed = true;
             TrayMode.IsChecked = NotifyInbox.IsChecked = false;
             trayFailed = false;
-            Notice.Text = I18n.T("ui.system_tray_unavailable") + error.Message;
+            Notice.Text = I18n.T("ui.system_tray_unavailable") + I18n.Advice(error.Message);
         }
     }
 }

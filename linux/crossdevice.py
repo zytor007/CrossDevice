@@ -2971,6 +2971,8 @@ class Workspace(Gtk.ApplicationWindow):
                 )
             if "previously saved file moved or removed" in message:
                 message = tr("ui.previously_saved_file_moved_or_removed")
+            elif "permission denied" in message.lower():
+                message = tr("ui.cannot_access_this_file_or_folder")
             elif "source changed" in message:
                 message = tr("ui.source_changed_check_the_file_before")
             elif (
@@ -2999,6 +3001,19 @@ class Workspace(Gtk.ApplicationWindow):
                 )
             elif "already exists" in message:
                 message = tr("ui.a_file_already_exists_retry_with")
+            elif "address already in use" in message.lower():
+                message = tr("ui.port_in_use_choose_another_port")
+            elif "4 gib" in message.lower():
+                message = tr("cli.too_large")
+            elif "checksum" in message.lower():
+                message = tr("ui.file_verification_failed_nothing_saved_send")
+            elif any(
+                x in message.lower()
+                for x in ("connection lost", "timed out", "elapsed")
+            ):
+                message = tr("cli.disconnected")
+            else:
+                message = tr("ui.could_not_finish_check_the_device")
             job.error = message
             status.set_text(message)
             if key == "pair":

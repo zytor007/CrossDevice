@@ -57,6 +57,27 @@ public static class I18n
         _ => T("language.system")
     };
 
+    // Do not display private paths or raw helper errors in alerts and history.
+    public static string Advice(string reason)
+    {
+        var detail = reason.ToLowerInvariant();
+        if (detail.Contains("already exists")) return T("ui.a_file_already_exists_retry_with");
+        if (detail.Contains("source changed")) return T("ui.source_changed_check_the_file_before");
+        if (detail.Contains("missing saved receipt")) return T("ui.no_receipt_check_the_inbox_then");
+        if (detail.Contains("permission") || detail.Contains("access to the path"))
+            return T("ui.cannot_access_this_file_or_folder");
+        if (detail.Contains("disk space") || detail.Contains("space left"))
+            return T("ui.not_enough_disk_space_free_space");
+        if (detail.Contains("address already in use")) return T("ui.port_in_use_choose_another_port");
+        if (detail.Contains("denied") || detail.Contains("revoked")) return T("ui.authorization_lost_check_pairing_on_both");
+        if (detail.Contains("timed out") || detail.Contains("connection lost") || detail.Contains("elapsed"))
+            return T("cli.disconnected");
+        if (detail.Contains("4 gib")) return T("cli.too_large");
+        if (detail.Contains("invalid")) return T("cli.invalid");
+        // Keep an existing, trusted static translation intact.
+        return Keys.Any(key => T(key) == reason) ? reason : T("ui.could_not_finish_check_the_device");
+    }
+
     public static string T(string key, params string[] values)
     {
         if (!Messages.TryGetValue(key, out var pair)) return key;

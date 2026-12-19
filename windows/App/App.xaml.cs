@@ -60,7 +60,7 @@ public partial class App : Application
         }
         catch (Exception error)
         {
-            MessageBox.Show(error.Message, I18n.T("ui.cannot_start_crossdevice"), MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(I18n.Advice(error.Message), I18n.T("ui.cannot_start_crossdevice"), MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }

@@ -134,14 +134,14 @@ public partial class MainWindow : Window
             Discover();
             started.TrySetResult();
         }
-        catch (Exception ex) { Notice.Text = ex.Message; started.TrySetException(ex); }
+        catch (Exception ex) { Notice.Text = I18n.Advice(ex.Message); started.TrySetException(ex); }
     }
 
     private void Save()
     {
         History.Items.Refresh();
         try { settings.Save(metadata); }
-        catch (Exception ex) { Notice.Text = I18n.T("ui.could_not_save_local_settings") + ex.Message; }
+        catch (Exception ex) { Notice.Text = I18n.T("ui.could_not_save_local_settings") + I18n.Advice(ex.Message); }
     }
 
     private void Navigate(object sender, SelectionChangedEventArgs args)
@@ -290,7 +290,7 @@ public partial class MainWindow : Window
             Notice.Text = I18n.T("ui.trust_revoked");
             Save();
         }
-        catch (Exception ex) { Notice.Text = ex.Message; }
+        catch (Exception ex) { Notice.Text = I18n.Advice(ex.Message); }
         finally { DeviceInfo.IsEnabled = PairForm.IsEnabled = true; }
     }
 
@@ -339,7 +339,7 @@ public partial class MainWindow : Window
             RefreshDevices(current);
             Save();
         }
-        catch (Exception ex) { PairState.Text = CancelPair.IsEnabled ? ex.Message : I18n.T("ui.pairing_cancelled"); }
+        catch (Exception ex) { PairState.Text = CancelPair.IsEnabled ? I18n.Advice(ex.Message) : I18n.T("ui.pairing_cancelled"); }
         finally
         {
             pairBind = null;
@@ -356,7 +356,7 @@ public partial class MainWindow : Window
     private void Confirm(object sender, RoutedEventArgs e)
     {
         try { peer.Confirm(Digits.Text); PairState.Text = I18n.T("ui.waiting_for_confirmation"); }
-        catch (Exception ex) { PairState.Text = ex.Message; }
+        catch (Exception ex) { PairState.Text = I18n.Advice(ex.Message); }
         ClearCode();
     }
 
@@ -385,7 +385,7 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(settings.Inbox);
             Process.Start(new ProcessStartInfo(settings.Inbox) { UseShellExecute = true });
         }
-        catch (Exception ex) { Notice.Text = ex.Message; }
+        catch (Exception ex) { Notice.Text = I18n.Advice(ex.Message); }
     }
 
     private static string Progress(PeerEvent ev, ProgressBar bar)
@@ -409,7 +409,7 @@ public partial class MainWindow : Window
     }
 
     private static string InboxError(string message) => message.Contains("insufficient disk space")
-        ? I18n.T("ui.free_space_for_the_checkpoint_and") : message;
+        ? I18n.T("ui.free_space_for_the_checkpoint_and") : I18n.Advice(message);
 
     private async Task ReceiveInbox(string bind, Action<IPEndPoint>? listening = null)
     {
@@ -629,7 +629,7 @@ public partial class MainWindow : Window
             Notice.Text = I18n.T("ui.saved_by_peer", $"{files.Count(f => f.Saved)}", $"{files.Count}");
             Save();
         }
-        catch (Exception ex) { SendState.Text = ex.Message; }
+        catch (Exception ex) { SendState.Text = I18n.Advice(ex.Message); }
         finally
         {
             ShowBatch();

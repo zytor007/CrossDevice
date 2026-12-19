@@ -75,7 +75,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            ClipState.Text = textCancelled ? I18n.T("ui.permission_cancelled") : ex.Message;
+            ClipState.Text = textCancelled ? I18n.T("ui.permission_cancelled") : I18n.Advice(ex.Message);
         }
         finally
         {

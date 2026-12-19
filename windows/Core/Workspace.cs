@@ -223,6 +223,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
                         file.Status = Paused ? I18n.T("ui.paused_resume_will_verify_the_source") : cancelled ? I18n.T("ui.cancelled_check_the_inbox") :
                             ex.Message.Contains("missing saved receipt") ? I18n.T("ui.no_receipt_check_the_inbox_then") :
                             ex.Message.Contains("previously saved file moved or removed") ? I18n.T("ui.previously_saved_file_moved_or_removed") :
+                            ex.Message.Contains("permission denied", StringComparison.OrdinalIgnoreCase) ? I18n.T("ui.cannot_access_this_file_or_folder") :
                             ex.Message.Contains("denied") || ex.Message.Contains("trust was revoked") || ex.Message.Contains("pair this peer")
                                 ? I18n.T("ui.authorization_lost_check_pairing_on_both") :
                             ex.Message.Contains("connection lost") || ex.Message.Contains("timed out") || ex.Message.Contains("elapsed")
@@ -230,7 +231,7 @@ public sealed class Workspace(Peer peer, Preferences settings)
                             ex.Message.Contains("insufficient disk space") ? I18n.T("ui.free_space_for_the_checkpoint_and_2") :
                             ex.Message.Contains("source changed") ? I18n.T("ui.source_changed_resume_blocked_check_and") :
                             ex.Message.Contains("checksum") ? I18n.T("ui.verification_failed_file_not_saved_check") :
-                            ex.Message.Contains("already exists") ? I18n.T("ui.file_already_exists_on_the_peer") : ex.Message;
+                            ex.Message.Contains("already exists") ? I18n.T("ui.file_already_exists_on_the_peer") : I18n.Advice(ex.Message);
                 }
                 settings.Record(new(file.Source, file.Filename, target.Fingerprint, false,
                     file.Saved, file.Status, DateTimeOffset.Now));

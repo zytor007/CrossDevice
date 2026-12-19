@@ -1412,7 +1412,7 @@
     "zh-CN": "开始使用"
   },
   "ui.green_usable_orange_dead_zone_gray": {
-    "en-US": "Green · usable   Orange · dead zone   Gray · no overlap   ● Landing",
+    "en-US": "Green · usable   Orange · dead zone\nGray · no overlap   ● Landing",
     "zh-CN": "绿线 可交接　橙线 死区\n灰线 未重叠　蓝点 预计落点"
   },
   "ui.guide": {
