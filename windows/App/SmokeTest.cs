@@ -10,15 +10,29 @@ public partial class MainWindow
     internal async Task<string> SmokeTest(bool interactivePickers, bool exitFromTray)
     {
         await started.Task;
-        foreach (var width in new[] { 800, 1180 })
+        var initial = I18n.Choice;
+        var identity = desk.Fingerprint;
+        var profile = Path.GetDirectoryName(metadata)!;
+        foreach (var tag in I18n.Choices.Skip(1).Append(initial))
         {
-            Width = width;
-            for (var i = 0; i < Nav.Items.Count; i++)
+            LanguagePicker.SelectedIndex = Array.IndexOf(I18n.Choices, tag);
+            if (I18n.Choice != tag || File.ReadAllText(Path.Combine(profile, "language.txt")).Trim() != tag ||
+                desk.Fingerprint != identity)
+                throw new InvalidOperationException("Profile language did not round-trip");
+            foreach (var width in new[] { 800, 1180 })
             {
-                Nav.SelectedIndex = i;
-                UpdateLayout();
-                if (!Pages.Children[i].IsVisible || Pages.ActualWidth <= 0)
-                    throw new InvalidOperationException("Page not visible");
+                Width = width;
+                for (var i = 0; i < Nav.Items.Count; i++)
+                {
+                    Nav.SelectedIndex = i;
+                    UpdateLayout();
+                    if (!Pages.Children[i].IsVisible || Pages.ActualWidth <= 0)
+                        throw new InvalidOperationException("Page not visible");
+                }
+                if (Nav.Items[0] is not System.Windows.Controls.ListBoxItem firstItem ||
+                    !Equals(firstItem.Content, I18n.T("ui.devices")) ||
+                    !Equals(TrayMode.Content, I18n.T("ui.keep_transfers_running_in_the_tray")))
+                    throw new InvalidOperationException("Translated navigation or settings missing");
             }
         }
         if (string.IsNullOrEmpty(desk.Fingerprint)) throw new InvalidOperationException("Missing identity");
@@ -73,6 +87,16 @@ public partial class MainWindow
             throw new InvalidOperationException("Inbox exited early. " + InboxState.Text);
         var endpoint = await ready.Task;
         TrayMode.IsChecked = true;
+        foreach (var tag in I18n.Choices.Skip(1).Append(initial))
+        {
+            LanguagePicker.SelectedIndex = Array.IndexOf(I18n.Choices, tag);
+            if (tray?.ContextMenuStrip is not { } currentMenu ||
+                currentMenu.Items.Count != 4 ||
+                currentMenu.Items[0].Text != I18n.T("ui.show_workspace") ||
+                currentMenu.Items[3].Text != I18n.T("ui.quit_crossdevice") ||
+                receiver.IsCompleted || !receiving)
+                throw new InvalidOperationException("Tray language change interrupted reception or lost a menu item");
+        }
         if (tray is not { Visible: true, ContextMenuStrip: { } menu })
             throw new InvalidOperationException("Tray creation failed. " + Notice.Text);
         Close();

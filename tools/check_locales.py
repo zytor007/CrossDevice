@@ -156,6 +156,29 @@ def cli(exe):
         require(ui.read_choice(profile) == "system", "Invalid choice")
 
 
+def check_ready_label(path):
+    # The 1040 x 720 pt macOS first-run fixture has a low-contrast status.
+    # Isolate its green channel so the check also catches a missing second line.
+    from PIL import Image, ImageOps
+
+    with Image.open(path) as screen, TemporaryDirectory() as tmp:
+        w, h = screen.size
+        sx, sy = w / 2080, h / 1440
+        area = screen.crop((145 * sx, 1345 * sy, 371 * sx, 1433 * sy))
+        green = ImageOps.autocontrast(area.convert("RGB").getchannel("G"))
+        output = Path(tmp) / "label.png"
+        mask = ImageOps.invert(green).resize((678, 264))
+        mask.save(output, icc_profile=None)
+        status = subprocess.run(
+            ["tesseract", str(output), "stdout", "-l", "eng", "--psm", "6"],
+            capture_output=True,
+            check=True,
+            text=True,
+        ).stdout
+        require("reeaady" in status.lower(), f"Truncated pseudo status at {path}")
+        print("PASS mac qps-ploc · full device status")
+
+
 def screenshots(folder):
     # OCR only disposable fixtures. Never print the recognition results.
     for tag in ui.CHOICES[1:]:
@@ -200,6 +223,8 @@ def screenshots(folder):
             hits = sum(word in text for word in markers[tag])
             require(hits >= 2, f"Check language at {path} ({hits} anchors)")
             print(f"PASS {platform} {tag} first screen · {hits} OCR anchors")
+            if tag == "qps-ploc" and platform == "mac":
+                check_ready_label(path)
 
 
 if __name__ == "__main__":
