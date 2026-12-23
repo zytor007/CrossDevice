@@ -108,7 +108,7 @@ public partial class MainWindow
         Dispatcher.InvokeAsync(FinishInput,System.Windows.Threading.DispatcherPriority.Send);
     private void PowerChanged(object? sender,PowerModeChangedEventArgs args)
     {
-        if (args.Mode == PowerModes.Suspend)
+        if (args.Mode is PowerModes.Suspend or PowerModes.Resume)
             Dispatcher.InvokeAsync(FinishInput,System.Windows.Threading.DispatcherPriority.Send);
     }
     private void EscapeControl(object sender, KeyEventArgs e)

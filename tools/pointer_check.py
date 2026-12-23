@@ -70,7 +70,84 @@ def delayed(address, outage):
             print(f"PASS · simulated outage dropped {dropped} packets")
 
 
-def run(program, jitter):
+def measure_handoffs(a, b, sender, receiver, cycles, outage):
+    """One outstanding command at a time. Timings include both helper pipes."""
+    delays = {k: [] for k in ("request", "grant", "move", "reverse", "local", "both")}
+
+    def record(key, start):
+        delays[key].append(round((monotonic() - start) * 1000, 3))
+
+    def phase(name, serial):
+        for device in (a, b):
+            device.call("phase", name, serial)
+
+    for i in range(cycles):
+        serial = i * 2 + 1
+        start = monotonic()
+        a.call("answer", "handoff")
+        phase("pending", serial)
+        record("request", start)
+        if i:
+            b.call("answer", f"accept {serial - 1}")
+            receiver.event("ignored")
+        start = monotonic()
+        b.call("answer", f"accept {serial}")
+        phase("remote", serial)
+        record("grant", start)
+        if outage is not None and i == cycles // 2:
+            outage.set()
+        for key, x in (("move", 0), ("reverse", 65535)):
+            start = monotonic()
+            a.call("answer", f"move {x} {65535 - x}")
+            event = receiver.event("input")
+            record(key, start)
+            check(
+                event["serial"] == serial
+                and event["input"] == {"Move": dict(x=x, y=65535 - x)},
+                "Unexpected grant or reversed position",
+            )
+        start = monotonic()
+        b.call("answer", "take")
+        b.call("phase", "local", serial)
+        record("local", start)
+        a.call("phase", "local", serial)
+        record("both", start)
+        a.call("answer", "move 7 8")
+        sender.event("ignored")
+
+        # Withdraw the next request before its approval arrives.
+        serial += 1
+        a.call("answer", "handoff")
+        phase("pending", serial)
+        a.call("answer", "take")
+        phase("local", serial)
+        b.call("answer", f"accept {serial}")
+        receiver.event("ignored")
+        a.call("answer", "text stale")
+        sender.event("ignored")
+    a.call("answer", "quit")
+    for helper in (sender, receiver):
+        helper.end(True)
+    print(
+        json.dumps(
+            {
+                "cycles": cycles,
+                "jitter": outage is not None,
+                "p95_ms": {
+                    k: sorted(v)[math.ceil(0.95 * cycles) - 1]
+                    for k, v in delays.items()
+                },
+                "max_ms": {k: max(v) for k, v in delays.items()},
+                "samples_ms": delays,
+            }
+        )
+    )
+    print(
+        "PASS · fresh grants, reversal, immediate reclaim, stale input and late approvals rejected"
+    )
+
+
+def run(program, jitter, handoffs=0):
     with ExitStack() as stack:
         a, sender, _ = loopback(stack, program)
         b, receiver, _ = loopback(stack, program)
@@ -86,6 +163,10 @@ def run(program, jitter):
                 device.call("phase", name, serial)
 
         phase("local", 0)
+        if handoffs:
+            return measure_handoffs(
+                a, b, sender, receiver, handoffs, outage if jitter else None
+            )
         a.call("answer", "handoff")
         phase("pending", 1)
         b.call("answer", "accept 1")
@@ -169,5 +250,13 @@ if __name__ == "__main__":
         action="store_true",
         help="Delay datagrams 20–35 ms with a 200 ms interruption",
     )
+    parser.add_argument(
+        "--handoffs",
+        type=int,
+        default=0,
+        help="Measure N grants and withdrawals instead of the pointer burst",
+    )
     args = parser.parse_args()
-    run(args.peer, args.jitter)
+    if args.handoffs < 0:
+        parser.error("--handoffs must be non-negative")
+    run(args.peer, args.jitter, args.handoffs)

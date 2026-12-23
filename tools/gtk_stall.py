@@ -157,6 +157,22 @@ def run(peer, root, stack, capture=lambda _name: None):
         )
     print("PASS · expired approval never enabled input")
 
+    # Simulate the logind signal callback without suspending the host.
+    with patch("crossdevice.SessionGuard", autospec=True) as guard:
+        port = join()
+        a.control_command("move 100 200")
+        until(lambda: b.marker.get_visible(), a, b)
+        callbacks = [call.args[0] for call in guard.call_args_list]
+        check(len(callbacks) == 2 and b.stop_input in callbacks, "Missing sleep guard")
+        next(callback for callback in callbacks if callback == b.stop_input)()
+        check(
+            not b.control_allowed and not b.marker.get_visible(),
+            "Grant survived sleep signal",
+        )
+        check_closed(port)
+        check(guard.return_value.close.call_count == 2, "Leaked logind subscriptions")
+    print("PASS · simulated sleep callback cleared input before reconnect")
+
     port = join()
     a.control_command("move 100 200")
     until(lambda: b.marker.get_visible(), a, b)
@@ -189,7 +205,7 @@ def run(peer, root, stack, capture=lambda _name: None):
     until(lambda: not a.jobs and not b.jobs, a, b)
     check(inbox.poll() is not None, "Listener survived shutdown")
     print(
-        "PASS · helper timeout, fresh grants, local take-back, five UDP rebinds, inbox remained available"
+        "PASS · helper timeout, fresh grants, local take-back, six UDP rebinds, inbox remained available"
     )
 
 
