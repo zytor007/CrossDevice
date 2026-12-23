@@ -259,3 +259,16 @@ python tools/interop.py --peer target/windows/cd-peer.exe
 - **键鼠**。参见[应用内控制范围](input.md)。系统级跨屏、实际锁屏和多屏权限仍需平台适配和验收。Wayland 优先使用桌面门户，缺少权限时保持禁用。
 
 旧版 `cd-x11-*`、`cd-daemon` 和 `cd-ui` 保持独立。当前客户端不继承旧协议的剪贴板、输入、设备记录或目录续传能力。
+
+### GTK 长时混合负载和统计
+
+在无主机显示、剪贴板和用户资料挂载的 Linux 测试容器中，使用独立 Xvfb、两份临时身份和回环地址。默认不采集增强指标。以下命令约需 3 小时 50 分钟。
+
+```sh
+CD_ISOLATED_DISPLAY=1 GSK_RENDERER=cairo GTK_A11Y=none GDK_BACKEND=x11 \
+  dbus-run-session -- xvfb-run -a python3 -Bu tools/gtk_soak.py \
+  --peer target/release/cd-peer --cycles 460 --interval 30 --metrics > gtk-long.log
+python3 tools/gtk_metrics.py gtk-long.log --group 100
+```
+
+保留每次中断的原始日志。统计按完整轮次和最近秩 P95 计算，缺少结束与清理标记的记录不会标成通过。空闲 RSS、匿名页、文件页和共享内存来自主进程，读取时间略有差异。对象数只统计 Python 垃圾回收器跟踪的对象。排队时间从读线程标记事件到 GTK 主线程处理，单位为毫秒。采样 CPU 只包含主线程读取主进程指标和对象清点，不含子进程、日志序列化或磁盘写入。没有强制回收。

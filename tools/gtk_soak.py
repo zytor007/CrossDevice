@@ -2,6 +2,8 @@
 """Two GTK workspaces in an isolated Xvfb display, with disposable profiles."""
 
 import argparse
+from collections import Counter
+import gc
 from contextlib import ExitStack
 import json
 import os
@@ -9,7 +11,7 @@ from pathlib import Path
 import socket
 import sys
 from tempfile import TemporaryDirectory
-from time import monotonic, sleep
+from time import monotonic, sleep, thread_time_ns, time
 
 from interop import check, digest
 from transfer_check import process_sample
@@ -18,13 +20,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux"))
 from test_workspace import GLib, Gtk, Workspace, pair, style, until  # noqa: E402
 
 
-def run(peer, root, stack, cycles, interval):
+def run(peer, root, stack, cycles, interval, metrics=False):
+    delays = {"pending": [], "remote": [], "input": []}
+
+    class TimedWorkspace(Workspace):
+        def handle(self, key, event):
+            if key == "control" and "_queued_at" in event:
+                phase = event.get("phase", event["event"])
+                if phase in delays:
+                    delays[phase].append(
+                        round((monotonic() - event["_queued_at"]) * 1000, 3)
+                    )
+            return super().handle(key, event)
+
+    workspace = TimedWorkspace if metrics else Workspace
     app = Gtk.Application(application_id="app.crossdevice.Peer")
     app.register()
     style()
 
     def window(name):
-        win = Workspace(
+        win = workspace(
             app,
             peer,
             root / name,
@@ -53,14 +68,47 @@ def run(peer, root, stack, cycles, interval):
     started = monotonic()
 
     def sample(n, phase):
+        # Only charge this thread's main-process probe. Child /proc reads,
+        # serialization and logging are deliberately outside this interval.
+        elapsed = monotonic() - started
+        before = thread_time_ns()
+        data = process_sample(os.getpid())
+        if metrics:
+            data["wall_s"] = time()
+            for line in Path("/proc/self/status").read_text().splitlines():
+                if line.startswith(("RssAnon:", "RssFile:", "RssShmem:", "Threads:")):
+                    key, value, *_ = line.split()
+                    data[key[:-1]] = int(value)
+            for key, values in delays.items():
+                data[key + "_delays_ms"] = values.copy()
+                values.clear()
+            if phase in ("start", "idle"):
+                data["objects"] = len(gc.get_objects())
+                if n % 10 == 0:
+                    counts = Counter(type(item).__name__ for item in gc.get_objects())
+                    data["by_type"] = {
+                        k: counts[k]
+                        for k in (
+                            "Label",
+                            "Button",
+                            "Box",
+                            "Job",
+                            "TimedWorkspace",
+                            "Caption",
+                            "Thread",
+                            "Popen",
+                            "Draft",
+                        )
+                    }
+            data["sampling_us"] = (thread_time_ns() - before) / 1000
         print(
             json.dumps(
                 dict(
                     cycle=n,
                     phase=phase,
-                    elapsed_s=round(monotonic() - started, 3),
+                    elapsed_s=round(elapsed, 3),
                     pid=os.getpid(),
-                    **process_sample(os.getpid()),
+                    **data,
                     inbox_rss_kib=[process_sample(p.pid)["rss_kib"] for p in listeners],
                     history=[len(w.history) for w in (a, b)],
                 )
@@ -147,7 +195,14 @@ if __name__ == "__main__":
     parser.add_argument("--peer", type=Path, required=True)
     parser.add_argument("--cycles", type=int, default=4)
     parser.add_argument("--interval", type=int, default=3)
+    parser.add_argument(
+        "--metrics",
+        action="store_true",
+        help="Record memory, object counts, control queuing and sampling CPU",
+    )
     args = parser.parse_args()
+    if args.cycles < 1 or args.interval < 0:
+        parser.error("Positive cycles and non-negative interval required")
     check(
         os.environ.get("CD_ISOLATED_DISPLAY") == "1"
         and sys.platform.startswith("linux"),
@@ -155,6 +210,6 @@ if __name__ == "__main__":
     )
     with ExitStack() as stack:
         root = Path(stack.enter_context(TemporaryDirectory(prefix="gtk-soak-")))
-        run(args.peer.resolve(), root, stack, args.cycles, args.interval)
+        run(args.peer.resolve(), root, stack, args.cycles, args.interval, args.metrics)
     check(not root.exists(), "Temporary profiles survived shutdown")
     print("PASS · both temporary profiles removed")
