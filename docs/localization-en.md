@@ -1,6 +1,6 @@
 # Language, installation and profile retention
 
-[简体中文](localization.md) · [Acceptance matrix](validation-2026-12-19.md#english) · [Release notes](RELEASE_NOTES.md#english)
+[简体中文](localization.md) · [Acceptance matrix](validation-2026-12-23.md#english) · [Release notes](RELEASE_NOTES.md#english)
 
 ## Choose a language
 

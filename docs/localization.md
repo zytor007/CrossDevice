@@ -1,6 +1,6 @@
 # 界面语言、安装和资料保留
 
-[English](localization-en.md) · [测试矩阵](validation-2026-12-19.md) · [平台指南](platforms.md)
+[English](localization-en.md) · [测试矩阵](validation-2026-12-23.md) · [平台指南](platforms.md)
 
 ## 选择语言
 

@@ -11,7 +11,7 @@
   <a href="README_EN.md">English</a> ·
   <a href="#平台一览">快速开始</a> ·
   <a href="docs/localization.md">语言与升级</a> ·
-  <a href="docs/validation-2026-12-19.md">验收矩阵</a> ·
+  <a href="docs/validation-2026-12-23.md">验收矩阵</a> ·
   <a href="https://github.com/zytor007/CrossDevice/issues/new/choose">反馈问题</a>
 </p>
 
@@ -172,7 +172,7 @@ Linux X11 图形壳的构建还需要 WebKitGTK、X11 与指示器开发包。CI
 
 ## 路线图
 
-[12 月 19 日验收矩阵](docs/validation-2026-12-19.md)记录了三种语言模式、4 GiB 断点恢复和 GTK 压测。两组 GTK 负载测试中断，另一次完成 660 轮，内存增长和排队长尾仍在排查。
+[12 月 23 日验收矩阵](docs/validation-2026-12-23.md)记录了 4 GiB 延迟回执、三种语言界面和两组 3 小时 50 分钟的 GTK 长测。Windows 原生验收和三组实体设备互测仍待完成。
 
 下一步优先验证 Windows 原生安装和桌面交互，再补齐三组实体设备互传、多屏和 Wi-Fi 切换、外接慢盘及更长的 GTK 负载测试。测试场景和命令见[互测矩阵](docs/interop.md)。
 

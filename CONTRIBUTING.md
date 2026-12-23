@@ -1,6 +1,6 @@
 # 参与开发
 
-[English](#english) · [使用指南](docs/guide.md) · [验收矩阵](docs/validation-2026-12-19.md)
+[English](#english) · [使用指南](docs/guide.md) · [验收矩阵](docs/validation-2026-12-23.md)
 
 ## 参与边界
 

@@ -11,7 +11,7 @@
   <a href="README.md">简体中文</a> ·
   <a href="#platform-status">Quick start</a> ·
   <a href="docs/localization-en.md">Language and upgrades</a> ·
-  <a href="docs/validation-2026-12-19.md#english">Test matrix</a> ·
+  <a href="docs/validation-2026-12-23.md#english">Test matrix</a> ·
   <a href="https://github.com/zytor007/CrossDevice/issues/new/choose">Report an issue</a>
 </p>
 
@@ -172,7 +172,7 @@ Building the Linux X11 graphical shell also requires WebKitGTK, X11, and indicat
 
 ## Roadmap
 
-The [December 19 matrix](docs/validation-2026-12-19.md#english) covers the three language modes, a resumed 4 GiB transfer and GTK stress tests. Two GTK runs stopped early. A separate 660-cycle run passed, with memory growth and tail latency still under investigation.
+The [December 23 matrix](docs/validation-2026-12-23.md#english) covers delayed 4 GiB receipts, three language modes and two GTK runs of 3 hours and 50 minutes each. Native Windows checks and all three physical device pairs remain open.
 
 Next steps include native Windows tests, physical device pairs on a LAN, monitor and Wi-Fi changes, slow external storage and longer GTK runs. See [interoperability tests](docs/interop.md) for the scenarios and commands.
 

@@ -5,8 +5,8 @@
 ## 本轮稳定性更新
 
 - 在本机资料选择简体中文、英文或跟随系统。桌面端、终端帮助、Linux 用户安装器和应用负责的菜单、通知文案共用[语言资源](localization.md)。旧记录和部分运行中的状态保留原文。
-- 为大文件的整体验证与回执核对预留最多 64 秒。4 GiB 文件在 Debian 容器中断点恢复通过。过期的控制请求仍按 750 毫秒处理。Mac 休眠会结束协作。
-- [12 月 19 日验收记录](validation-2026-12-19.md)列出未完成的 Windows 原生验证及负载中断。Mac 回退请先退出，再整包替换应用。
+- 为大文件的整体验证与回执核对预留最多 64 秒。4 GiB 文件在 Debian 容器中断点恢复通过。过期的控制请求仍按 750 毫秒处理。Mac 与 Windows 唤醒时也会结束协作。GTK 新回执支持当前语言搜索。
+- [12 月 23 日验收记录](validation-2026-12-23.md)列出未完成的 Windows 原生验证及负载中断。Mac 回退请先退出，再整包替换应用。
 
 - GTK 协作窗口停顿期间，排队达到 750 毫秒的交接申请、批准或输入会触发本机收回，窗口提示重新连接并再次申请。后台收件不受影响。
 
@@ -59,8 +59,8 @@
 ## English
 
 - Choose Simplified Chinese, English or the system default per device. Desktop apps, CLI help and the Linux per-user installer share a [catalog and upgrade guide](localization-en.md). Existing records and some active messages keep their original language.
-- Full-file verification and receipt recovery can now wait up to 64 seconds. A resumed 4 GiB file passed in Debian. The 750 ms stale-control threshold remains in effect. Mac sleep ends collaboration.
-- Quit and replace the entire Mac app when downgrading. See the [December 19 matrix](validation-2026-12-19.md#english) for the native Windows gaps and interrupted workloads.
+- Full-file verification and receipt recovery can now wait up to 64 seconds. A resumed 4 GiB file passed in Debian. The 750 ms stale-control threshold remains in effect. Mac and Windows also end collaboration on wake. GTK can search new receipts in the selected language.
+- Quit and replace the entire Mac app when downgrading. See the [December 23 matrix](validation-2026-12-23.md#english) for the native Windows gaps and interrupted workloads.
 
 This is an unpublished 0.2.0 test build. All three desktops share the Rust `cd-peer` helper. Use separate identities, check the six digits on both devices and verify the SHA-256 manifest for your platform. The original `v0.1.0` X11 package uses an incompatible protocol.
 

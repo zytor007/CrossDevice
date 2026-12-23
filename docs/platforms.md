@@ -1,6 +1,6 @@
 # 跨平台安装与互传
 
-2026-12-19 更新。请先看[语言设置与资料保留](localization.md)和[验收矩阵](validation-2026-12-19.md)。Mac 回退要整包替换，Windows 桌面包需一起保留两个 EXE。
+2026-12-23 更新。请先看[语言设置与资料保留](localization.md)和[验收矩阵](validation-2026-12-23.md)。Mac 回退要整包替换，Windows 桌面包需一起保留两个 EXE。
 
 macOS SwiftUI、Linux GTK 4、Windows WPF 和终端工具共用 `cd-peer` 的 QUIC 双向 TLS、配对和文件传输逻辑。Mac 与同机 Debian 容器已双向传输。Windows 窗口和 GNU 命令行已交叉构建，MSVC 执行和两组 Windows 实机互传待验证。详见[互测矩阵](interop.md)。
 
