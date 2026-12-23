@@ -17,6 +17,8 @@
 
 > **0.2.0 is an unpublished test build.** Build both devices from the same commit. The [v0.1.0 Debian package](https://github.com/zytor007/CrossDevice/releases/tag/v0.1.0) uses the legacy Linux X11 protocol and cannot pair with current clients.
 
+Updates require a manual download and replacement of the app or a rebuild from the selected commit. The client does not check for, download or install updates automatically. Keep the profile and inbox directories when replacing the application.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark-en.webp">

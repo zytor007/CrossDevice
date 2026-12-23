@@ -17,6 +17,8 @@
 
 > **0.2.0 尚未发布。** 请从同一提交构建两端。[v0.1.0 Debian 包](https://github.com/zytor007/CrossDevice/releases/tag/v0.1.0) 使用旧版 Linux X11 协议，无法与当前客户端配对。
 
+更新需要手动获取提交或测试包并替换应用。客户端不会自动检查、下载或安装更新，资料目录和收件目录可以在退出应用后保留。
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">

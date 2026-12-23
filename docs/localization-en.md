@@ -22,6 +22,8 @@ For profile commands, the leading `--lang` overrides `CROSSDEVICE_LANG`, then th
 
 Version 0.2.0 is an unpublished test build. Check the platform SHA-256 manifest, stop transfers and collaboration, then quit the app including its tray process. Use disposable test profiles. Keep the inbox and the profile when replacing the app. Each device needs its own identity.
 
+The app does not check for, download or install updates automatically. Commits in the GitHub repository are not pushed to installed clients, and no package repository or background updater is configured. Source builds, DMGs, portable archives, Debian packages and Windows ZIPs require a manual download and replacement. Quit first, verify SHA-256 and keep the profile directory. The Debian package has no automatic update channel.
+
 | Platform | Application files | Default profile to keep |
 | --- | --- | --- |
 | macOS 13+ | Pick the DMG or ZIP for your CPU. Extract into an empty folder and replace the entire CrossDevice.app. Merging a downgrade can leave resources that break signature verification. Remove only the bundle to uninstall. Ad hoc signature, no notarization | `~/Library/Application Support/CrossDevice/Device` or your chosen directory |

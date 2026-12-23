@@ -8,6 +8,17 @@ macOS SwiftUI、Linux GTK 4、Windows WPF 和终端工具共用 `cd-peer` 的 QU
 
 [GitHub Releases](https://github.com/zytor007/CrossDevice/releases) 中的 `v0.1.0` Debian 包属于[旧版 Linux X11 工作台](linux.md)。它使用 `crossdev` 协议，不能和当前 `cd-peer` 直接配对。当前协议的三平台包尚未发布。现在请从同一提交构建两端。
 
+## 更新方式
+
+当前客户端不会自动检查、下载或替换新版本。GitHub 仓库的提交不会推送到已经安装的应用，当前也没有配置软件包仓库或后台更新服务。0.2.0 仍是未发布测试版，更新需要人工取得对应提交或归档、核对 SHA-256，然后在退出应用后替换程序。
+
+- 源码安装需要在仓库中执行 `git pull --ff-only origin main`，再按平台重新构建。
+- macOS 需要退出应用并完整替换 `CrossDevice.app`。合并解压可能留下旧资源，回退时会导致签名校验失败。
+- Linux 需要重新运行用户安装器或安装新的 Debian 包。单独安装的 Debian 包不会从 `apt` 自动获得本项目更新。
+- Windows 需要退出托盘并同时替换 `CrossDevice.exe` 和 `cd-peer.exe`。
+
+升级前保留设备资料目录和收件目录，更新后核对身份、语言、配对、备注、历史和收件路径。不要让新旧版本同时运行，也不要把设备资料复制到另一台设备。
+
 ## 从源码启动
 
 在仓库根目录使用 Rust stable。Windows 需安装 Visual Studio C++ Build Tools 和 Windows SDK。macOS 原生应用需安装 Xcode Command Line Tools。
