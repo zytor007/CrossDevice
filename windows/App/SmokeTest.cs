@@ -2,17 +2,52 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace CrossDevice;
 
 public partial class MainWindow
 {
-    internal async Task<string> SmokeTest(bool interactivePickers, bool exitFromTray)
+    private void CapturePage(string path)
+    {
+        // Only render the visible client of this temporary, unpaired workspace.
+        // Never capture the desktop, other windows, or an actual host/address.
+        if (!IsVisible || desk.Trusted.Count != 0 || Code.Text.Length != 0 ||
+            Nav.SelectedIndex is not (0 or 3) || Notice.Text.Length != 0)
+            throw new InvalidOperationException("Unexpected contents for test capture");
+        var (name, address) = (MyName.Text, Ip.Text);
+        try
+        {
+            MyName.Text = "Studio A";
+            Ip.Text = "192.0.2.10";
+            UpdateLayout();
+            var client = (FrameworkElement)Content;
+            var dpi = VisualTreeHelper.GetDpi(client);
+            var image = new RenderTargetBitmap((int)Math.Ceiling(client.ActualWidth * dpi.DpiScaleX),
+                (int)Math.Ceiling(client.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY,
+                PixelFormats.Pbgra32);
+            image.Render(client);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+            encoder.Save(file);
+        }
+        finally { (MyName.Text, Ip.Text) = (name, address); }
+    }
+
+    internal async Task<string> SmokeTest(bool interactivePickers, bool exitFromTray, string? snapshots)
     {
         await started.Task;
         var initial = I18n.Choice;
         var identity = desk.Fingerprint;
         var profile = Path.GetDirectoryName(metadata)!;
+        settings.History.Clear();
+        var timestamp = new DateTimeOffset(2026, 12, 19, 12, 34, 56, TimeSpan.Zero);
+        settings.Record(new("", "A-报告.txt", "fixture-a", false, true, "✓", timestamp));
+        settings.Record(new("", "B-résumé.txt", "fixture-b", true, true, "✓", timestamp));
+        History.Items.Refresh();
         foreach (var tag in I18n.Choices.Skip(1).Append(initial))
         {
             LanguagePicker.SelectedIndex = Array.IndexOf(I18n.Choices, tag);
@@ -25,7 +60,30 @@ public partial class MainWindow
                 for (var i = 0; i < Nav.Items.Count; i++)
                 {
                     Nav.SelectedIndex = i;
+                    if (i == 3)
+                    {
+                        foreach (var direction in new[] { 1, 2 })
+                        {
+                            HistoryFilter.SelectedIndex = direction;
+                            if (History.Items.Count != 1 || History.Items[0] is not Transfer row ||
+                                row.Incoming != (direction == 2))
+                                throw new InvalidOperationException("History direction filter failed");
+                        }
+                        HistoryFilter.SelectedIndex = 0;
+                        HistorySearch.Text = "résumé";
+                        if (History.Items.Count != 1 || History.Items[0] is not Transfer { Incoming: true })
+                            throw new InvalidOperationException("History search failed");
+                        HistorySearch.Clear();
+                    }
                     UpdateLayout();
+                    if (snapshots != null && tag != "system" && i is 0 or 3)
+                    {
+                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                        if (Math.Abs(ActualWidth - width) > 1)
+                            throw new InvalidOperationException("Unexpected window width");
+                        var page = i == 0 ? "devices" : "history";
+                        CapturePage(Path.Combine(snapshots, $"{tag}-{width}-{page}.png"));
+                    }
                     if (!Pages.Children[i].IsVisible || Pages.ActualWidth <= 0)
                         throw new InvalidOperationException("Page not visible");
                 }

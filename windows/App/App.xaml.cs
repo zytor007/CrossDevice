@@ -16,6 +16,7 @@ public partial class App : Application
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 var pickers = e.Args.Length == 2;
+                var snapshots = Environment.GetEnvironmentVariable("CROSSDEVICE_SMOKE_SNAPSHOTS");
                 string? previous = null;
                 foreach (var name in new[] { "first", "second", "first" })
                 {
@@ -23,8 +24,8 @@ public partial class App : Application
                     try
                     {
                         test.Show();
-                        var id = await test.SmokeTest(pickers && previous == null, name == "second")
-                            .WaitAsync(TimeSpan.FromSeconds(pickers ? 150 : 18));
+                        var id = await test.SmokeTest(pickers && previous == null, name == "second", previous == null ? snapshots : null)
+                            .WaitAsync(TimeSpan.FromSeconds(pickers ? 150 : snapshots != null ? 40 : 18));
                         if (previous == null) previous = id;
                         else if ((id == previous) != (name == "first"))
                             throw new InvalidOperationException("Profile isolation or reopen failed");

@@ -72,6 +72,18 @@ Windows x64 使用 .NET 10 WPF。系统提供原生文件和文件夹选择器�
 
 `test.ps1` 构建 MSVC release 程序，执行 Rust 进程测试与 C# 双资料目录测试，再用两份独立临时资料打开和重开 WPF 窗口，检查身份、页面、DPI 与逻辑尺寸、托盘隐藏与恢复、从窗口和托盘退出后 UDP 端口复用。默认只检查选择器配置。在有交互桌面的 Windows 上运行 `./windows/test.ps1 -InteractivePickers`，按窗口提示多选两个测试文件并选中临时收件箱，验证原生选择器。打包脚本输出到 `target/dist`，逐项解压比对后生成 SHA-256。本轮在 macOS 使用 .NET 10.0.405 交叉发布 WPF 单文件并用 PowerShell 7.6.11 校验 ZIP 内容，但没有在 Windows 上运行该程序。MSVC 和 WPF 窗口测试仍待 Windows 执行。合成测试覆盖 100%、125%、150%、175%、200% 主屏和四屏等长共边。系统主题、真实混合 DPI、中文输入、选择器、托盘、剪贴板与防火墙提示仍需实机核验。
 
+#### Windows 原生验收
+
+在独立的 Windows 桌面使用 PowerShell 7.4 以上版本运行 `./windows/test.ps1 -InteractivePickers -CaptureWindows`。只选择脚本生成的两份测试文件与临时收件箱。测试在 `target/windows/snapshots-<本次编号>` 下保存三种语言、两种宽度的设备和历史页共 12 张 PNG。截图只渲染已显示的 WPF 客户区，使用合成设备名和示例地址。另行人工核对跨屏拖动后的 DPI、系统托盘、实际通知和原生弹窗。截图不包括这些系统界面。
+
+用同一协议的两份可信桌面 ZIP，分别从已核对的清单取得摘要。退出所有工作台后运行下列命令。
+
+```powershell
+dotnet run -c Release --project windows/Tests -- --portable $oldZip $oldSha256 $newZip $newSha256
+```
+
+该测试先对两个归档检查 SHA-256 和双 EXE 结构，在临时目录依次安装旧版、升级、回退、重装和移除。用各自的 helper 验证身份和双向信任，使用当前 C# 设置库核对语言、备注、历史和收件文件。旧版 WPF 写入、实际系统安装和窗口交互仍需单独核实。其他平台可将 `--portable` 换成 `--check-archives`，仅校验并解压，不会启动 Windows 程序。
+
 ### 三端协作与收件管理
 
 两端配对后可在协作会话中分别授权[交换显示器布局](input.md#布局与边缘)，按屏幕选择边缘。授权仅限当次会话，批准交接后也只在应用内传递输入。系统级控制保持关闭。

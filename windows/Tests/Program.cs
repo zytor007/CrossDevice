@@ -2,6 +2,12 @@ using CrossDevice;
 using System.Net;
 using System.Net.Sockets;
 
+if (args.FirstOrDefault() is "--portable" or "--check-archives" or "--upgrade-helpers")
+{
+    await Portable.Run(args);
+    return;
+}
+
 static void Check(bool success, string reason)
 {
     if (!success) throw new InvalidDataException(reason);
@@ -132,21 +138,7 @@ try
 
     async Task Pair(bool reject)
     {
-        var ready = Signal();
-        var x = Signal();
-        var y = Signal();
-        var wait = b.Pair(true, "127.0.0.1:0", e =>
-        {
-            if (e.Event == "listening") ready.TrySetResult(e.Address);
-            if (e.Event == "compare") y.TrySetResult(e.Code);
-        });
-        var connect = a.Pair(false, await ready.Task, e =>
-        {
-            if (e.Event == "compare") x.TrySetResult(e.Code);
-        });
-        Check(await x.Task == await y.Task, "compare");
-        pb.Confirm(await x.Task);
-        pa.Confirm(reject ? ((int.Parse(await y.Task) + 1) % 1000000).ToString("D6") : await y.Task);
+        var (wait, connect) = await Portable.ConfirmPair(pa, pb, a, b, reject);
         if (reject)
         {
             await Task.WhenAll(Failed(wait), Failed(connect));
