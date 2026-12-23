@@ -6,7 +6,7 @@
 
 Open **This device** and use **Language**. System default selects Simplified Chinese for a Chinese system preference and English otherwise. Choose Simplified Chinese, English or the pseudo-localized test option per profile. The test option doubles vowels in English and adds ⟦ ⟧ to expose clipping.
 
-The app saves the selection in a separate `language.txt` inside the device profile. Invalid content falls back to the system setting. Check profile write permissions if saving fails. Changing languages preserves identities, pairing digits, typed addresses and filenames. Existing history and some live messages retain their original language. Revisit a GTK page to refresh it. End collaboration before reopening a Mac input panel. The OS controls permission prompts, native pickers and notification chrome.
+The app saves the selection in a separate `language.txt` inside the device profile. Invalid content falls back to the system setting. Check profile write permissions if saving fails. Changing languages preserves identities, pairing digits, typed addresses and filenames. In GTK, new saved and reconfirmed receipts switch languages with the interface. Searches match the displayed status. Older entries, errors and some live messages retain their original language. Revisit a GTK page to refresh it. End collaboration before reopening a Mac input panel. The OS controls permission prompts, native pickers and notification chrome.
 
 For a single command, use one of the following without changing preferences.
 

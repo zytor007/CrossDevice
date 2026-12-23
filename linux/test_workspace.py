@@ -583,6 +583,45 @@ def check(peer, root):
         assert a.destination.get_text() == addr
         assert len(a.history) == 1 and a.history[0]["file"] == file.name
         assert (a.metadata.stat().st_mode & 0o777) == 0o600
+        from crossdevice import history_status
+
+        row = a.history[0]
+        assert row["receipt"] == "sent" and row["bytes"] == file.stat().st_size
+        assert b.history[0]["receipt"] == "received"
+        previous = a.language_menu.get_selected()
+        a.go("history")
+        for idx in (1, 2, 3, previous):
+            a.language_menu.set_selected(idx)
+            a.filter.set_selected(1)
+            a.search.set_text(i18n.tr("ui.saved_by_receiver"))
+            a.show_history()
+            assert len(a.visible_history) == 1
+            shown = (
+                a.history_rows.get_row_at_index(0)
+                .get_child()
+                .get_first_child()
+                .get_next_sibling()
+            )
+            assert (
+                shown.get_text()
+                == f"{i18n.tr('ui.saved_by_receiver')} · {row['bytes']:,} B"
+            )
+            assert i18n.tr("ui.saved_locally") in history_status(b.history[0])
+            assert i18n.tr("ui.previous_save_confirmed") in history_status(
+                dict(row, receipt="confirmed")
+            )
+            assert history_status({"status": "legacy {1}"}) == "legacy {1}"
+            for size in (-1, True, 2**32 + 1, "4"):
+                assert history_status(dict(row, bytes=size)) == row["status"]
+        a.search.set_text("")
+        a.filter.set_selected(0)
+        print(
+            "GTK: reopened receipt history, translated filter, invalid and legacy rows passed"
+        )
+        # Reopen before checking lazy creation on a never-visited history page.
+        a.close()
+        a = open_window("Studio A")
+        assert a.destination.get_text() == addr
         file.write_bytes(b"replacement")
         a.retry(a.history[0])
         a.send.emit("clicked")

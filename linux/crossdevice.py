@@ -211,6 +211,30 @@ class Draft:
     queried: bool = False
 
 
+def receipt_status(kind, size):
+    if kind == "confirmed":
+        saved = tr("ui.previous_save_confirmed")
+    elif kind == "sent":
+        saved = tr("ui.saved_by_receiver")
+    else:
+        saved = tr("ui.saved_locally")
+    return f"{saved} · {size:,} B"
+
+
+def history_status(item):
+    # Older versions and errors store only the original display string.
+    kind = item.get("receipt")
+    size = item.get("bytes")
+    if (
+        kind in ("sent", "received", "confirmed")
+        and type(size) is int
+        and 0 <= size <= 4 * 1024**3
+        and item["direction"] == ("receive" if kind == "received" else "send")
+    ):
+        return receipt_status(kind, size)
+    return item["status"]
+
+
 def row(*widgets, vertical=False):
     box = Gtk.Box(
         spacing=12,
@@ -992,7 +1016,7 @@ class Workspace(Gtk.ApplicationWindow):
         GLib.idle_add(self.refresh_language_menu)
         self.ips = None
         self.refresh_addresses()
-        self.history_dirty = True
+        self.show_history()
 
     def refresh_language_menu(self):
         if not self.closed:
@@ -2522,7 +2546,7 @@ class Workspace(Gtk.ApplicationWindow):
             vertical=True,
         )
 
-    def record(self, path, name, peer, status, direction):
+    def record(self, path, name, peer, status, direction, *, receipt=None, size=None):
         self.history.insert(
             0,
             dict(
@@ -2534,6 +2558,8 @@ class Workspace(Gtk.ApplicationWindow):
                 direction=direction,
             ),
         )
+        if receipt is not None:
+            self.history[0].update(receipt=receipt, bytes=size)
         del self.history[100:]
         self.update_presence()
         self.persist()
@@ -2552,7 +2578,7 @@ class Workspace(Gtk.ApplicationWindow):
             if (not kind or (x["direction"] == "send") == (kind == 1))
             and query
             in (
-                " ".join(x[k] for k in ("file", "status", "peer"))
+                " ".join((x["file"], history_status(x), x["peer"]))
                 + " "
                 + self.label(x["peer"])
             ).casefold()
@@ -2566,6 +2592,7 @@ class Workspace(Gtk.ApplicationWindow):
                 id(item),
                 self.label(item["peer"]),
                 item["direction"] == "send" and item["peer"] in self.trusted,
+                history_status(item),
             )
             for item in filtered
         ]
@@ -2575,7 +2602,7 @@ class Workspace(Gtk.ApplicationWindow):
         for index, (key, item) in enumerate(zip(keys, filtered, strict=True)):
             if key in self.visible_history:
                 continue
-            _, name, retry = key
+            _, name, retry, status = key
             title = text(item["file"], "title-3")
             title.set_hexpand(True)
             title.set_tooltip_text(item["path"])
@@ -2584,7 +2611,7 @@ class Workspace(Gtk.ApplicationWindow):
                 top.append(button(tr("ui.send_again"), lambda i=item: self.retry(i)))
             meta = f"{item['time']}   ·   {name}"
             widget = Gtk.ListBoxRow(
-                child=section(top, text(item["status"]), text(meta, "dim-label"))
+                child=section(top, text(status), text(meta, "dim-label"))
             )
             self.history_rows.insert(widget, index)
             # Retain the record while its id is used, including hidden pages.
@@ -2939,10 +2966,8 @@ class Workspace(Gtk.ApplicationWindow):
             if sent and (peer != self.batch_peer or path != self.current.path):
                 return
             (self.progress if sent else self.incoming).set_fraction(1)
-            saved = tr("ui.saved_by_receiver") if sent else tr("ui.saved_locally")
-            if sent and event.get("reconfirmed"):
-                saved = tr("ui.previous_save_confirmed")
-            result = f"{saved} · {event['bytes']:,} B"
+            receipt = "confirmed" if sent and event.get("reconfirmed") else kind
+            result = receipt_status(receipt, event["bytes"])
             name = self.current.name if sent else path.name
             status.set_text(f"{result} · {name}\n{peer}")
             if sent:
@@ -2956,7 +2981,15 @@ class Workspace(Gtk.ApplicationWindow):
             else:
                 self.incoming_item = None
                 self.notify_received()
-            self.record(path, name, peer, result, "send" if sent else "receive")
+            self.record(
+                path,
+                name,
+                peer,
+                result,
+                "send" if sent else "receive",
+                receipt=receipt,
+                size=event["bytes"],
+            )
         elif kind == "error":
             job.error = event["message"]
             message = job.error
