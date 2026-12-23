@@ -26,6 +26,64 @@ def loopback(stack, program):
     return Device(worker.run, "127.0.0.1", "127.0.0.1"), worker, root
 
 
+def storage_changes(peer, kind):
+    """Change only the private source or inbox after transfer negotiation."""
+    with ExitStack() as stack:
+        a, sender, source = loopback(stack, peer)
+        b, receiver, target = loopback(stack, peer)
+        pair(a, b, "accept")
+        path = sender.files[LARGE]
+        alias = kind + ".bin"
+        with path.open("r+b") as file:
+            original = file.read(4)
+            file.truncate(64 * 1024**2)
+        expected = digest(path)
+        mode = receiver.inbox.stat().st_mode & 0o777
+        sender.start("send", b.listen(), b.fp, str(path), "--as", alias)
+        first = sender.event("progress")
+        check(first["task"] and first["bytes"] == 0, "Missing initial task")
+        try:
+            try:
+                receiver.child.send_signal(signal.SIGSTOP)
+                if kind == "permission":
+                    receiver.inbox.chmod(0o500)
+                    check(
+                        not os.access(receiver.inbox, os.W_OK), "Run as a non-root user"
+                    )
+                elif kind == "replace":
+                    replacement = source / "replacement"
+                    shutil.copy2(path, replacement)
+                    replacement.replace(path)
+                else:
+                    with path.open("r+b") as file:
+                        file.write(b"test")
+            finally:
+                receiver.child.send_signal(signal.SIGCONT)
+            sent = sender.event("error")
+            sender.end(False)
+            received = receiver.event("error")
+            receiver.end(False)
+            if kind == "permission":
+                check(
+                    "os error 13" in received["message"], "Expected permission failure"
+                )
+            else:
+                check("source changed" in sent["message"], "Source change not detected")
+        finally:
+            receiver.inbox.chmod(mode)
+        b.verify()
+        if kind == "overwrite":
+            # A changed digest must not be adopted by the interrupted task.
+            sender.start("send", "127.0.0.1:1", b.fp, str(path), "--as", alias)
+            a.call("done", "error", "source changed since interruption")
+            with path.open("r+b") as file:
+                file.write(original)
+        check(digest(path) == expected, "Source not restored")
+        transfer(a, b, LARGE, alias)
+        check(not checkpoint_count((source, target)), "Incomplete recovery")
+        print(f"PASS · {kind} stopped the transfer, original content recovered")
+
+
 def low_space(stack, mount, sender, receiver, a, b, target):
     """Exercise an existing small filesystem without filling or resizing it."""
     free = shutil.disk_usage(mount).free
@@ -690,6 +748,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--peer", type=Path, required=True)
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
+        "--storage-changes",
+        action="store_true",
+        help="Non-root Unix test of inbox permissions and source changes",
+    )
     mode.add_argument("--previous", type=Path, help="Older cd-peer from this protocol")
     mode.add_argument(
         "--limit",
@@ -802,6 +865,12 @@ def main():
         parser.error("--resources requires --batch and a Linux procfs")
     if args.batch is not None and args.batch < 1:
         parser.error("--batch must be positive")
+    if args.storage_changes:
+        if not hasattr(signal, "SIGSTOP") or os.geteuid() == 0:
+            parser.error("--storage-changes requires a non-root Unix user")
+        for kind in ("permission", "replace", "overwrite"):
+            storage_changes(args.peer, kind)
+        return
     with ExitStack() as stack:
         a, worker, source = loopback(stack, args.peer)
         b, receiver, target = loopback(stack, args.previous or args.peer)

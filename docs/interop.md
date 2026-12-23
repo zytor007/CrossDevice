@@ -47,6 +47,9 @@ dbus-run-session -- xvfb-run -a python3 tools/gtk_soak.py --peer "$peer" --cycle
 ```sh
 python3 tools/pointer_check.py --peer "$peer"
 python3 tools/pointer_check.py --peer "$peer" --jitter
+# 同一单调时钟下分别计时申请、同意、移动、快速反向、本端和双方收回。每轮另撤回一次待批准请求。
+python3 tools/pointer_check.py --peer "$peer" --handoffs 64
+python3 tools/pointer_check.py --peer "$peer" --handoffs 64 --jitter
 python3 tools/transfer_check.py --peer "$peer" --duplex-control
 python3 tools/transfer_check.py --peer "$peer" --cancel-hash
 ```
@@ -139,6 +142,11 @@ python3 tools/transfer_check.py --peer target/release/cd-peer --batch 721 --inte
 ```sh
 python3 tools/transfer_check.py --peer target/release/cd-peer --previous /path/to/previous/cd-peer
 python3 tools/transfer_check.py --peer target/release/cd-peer --limit
+# 非 root Unix 进程，撤销临时收件目录权限、等长改写和替换路径
+python3 tools/transfer_check.py --peer target/release/cd-peer --storage-changes
+# 逐项运行，每次需要临时卷至少 14 GiB 可用
+python3 tools/receipt_budget.py --peer target/release/cd-peer
+python3 tools/receipt_budget.py --peer target/release/cd-peer --expire
 python3 tools/transfer_check.py --peer target/release/cd-peer --crash-receiver
 python3 tools/transfer_check.py --peer target/release/cd-peer --cancel-stalled
 # Unix 专用，暂停独立接收进程，出现提示后恢复同一连接
@@ -149,6 +157,8 @@ python3 tools/transfer_check.py --peer target/release/cd-peer --slow-start
 python3 tools/transfer_check.py --peer target/release/cd-peer --busy-control
 cargo test --locked -p cd-sync --test quic_process discover -- --ignored --test-threads=1
 ```
+
+在 Unix 上，`receipt_budget.py` 只对自己启动的收件进程分段暂停，保留 QUIC 心跳的机会。默认在 4 GiB 提交阶段引入约 33 秒延迟，检查最后进度之后超过 30 秒仍能取得回执。`--expire` 延迟约 68 秒，检查超时、收件端已保存的文件、原任务补回执、检查点清理和文件未改写。计时从观察到最后进度到收到结果事件，包含进程调度和退出前的等待。协议从发完最终摘要开始计时，4 GiB 上限为 64 秒。该测试不代表真实慢盘或断电。
 
 空间不足场景可在隔离的 Debian 测试容器运行 `python3 tools/transfer_check.py --peer /build/release/cd-peer --small-volume /dev/shm`。请使用空余 1 至 128 MiB 的专用小卷。用大于卷剩余空间的合成源文件验证首块之前拒收、没有空检查点，随后传小文件确认恢复。若收件卷与资料目录分属不同文件系统，且起初至少有 16 MiB 可用，还会在首块确认后中断发送并重新连接。测试文件占起初空余空间的 5/8，最大 64 MiB。此轮在 64 MiB 的独立收件卷上验证了 40 MiB 续传。在支持 posix_fallocate 和 SIGSTOP 的 Linux 上，还会临时预留专用小卷的部分空间，验证预检之后、落盘之前空间不足时拒绝保存，释放预留后从完整检查点继续。仅在专用临时卷执行。
 
